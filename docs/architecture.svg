@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 447" width="840" height="447" role="img" aria-labelledby="title desc">
+<title id="title">Hermes architecture at a glance</title>
+<desc id="desc">The operator sends a scoped project request to Hermes. The hub routes it through a policy check before a device may execute. The device reports evidence and the operator sees one summary. A local record stores jobs, approvals and events.</desc>
+<defs><pattern id="grid" width="21" height="21" patternUnits="userSpaceOnUse"><path d="M21 0H0V21" fill="none" stroke="#1b3047"/></pattern><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="m0 0 8 4-8 4z" fill="#84a9cf"/></marker></defs>
+<rect x="1" y="1" width="838" height="445" rx="22" fill="#0b1727" stroke="#394e69"/>
+<rect x="2" y="2" width="836" height="443" rx="21" fill="url(#grid)" opacity=".45"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="39" y="41" fill="#65e5bd" font-weight="700" font-size="14" letter-spacing="2">AGENT PMO / SYSTEM DESIGN</text>
+<text x="38" y="85" fill="#f3f7ff" font-size="37" font-weight="700">Hermes, at a glance</text>
+<g><rect x="39" y="126" width="235" height="105" rx="14" fill="#122337" stroke="#334964"/><text x="56" y="151" font-size="14" fill="#65e5bd" font-weight="700">01</text><text x="56" y="178" font-size="25" fill="#f3f7ff" font-weight="700">Operator</text><text x="56" y="200" font-size="16" fill="#c7d7ea">iPhone / desktop chat</text><text x="56" y="220" font-size="15" fill="#adbed2">Request + project context</text></g>
+<g><rect x="303" y="126" width="235" height="105" rx="14" fill="#122337" stroke="#334964"/><text x="320" y="151" font-size="14" fill="#7eb8ff" font-weight="700">02</text><text x="320" y="178" font-size="25" fill="#f3f7ff" font-weight="700">Hermes hub</text><text x="320" y="200" font-size="16" fill="#c7d7ea">Route agent + device</text><text x="320" y="220" font-size="15" fill="#adbed2">Track progress and state</text></g>
+<g><rect x="567" y="126" width="235" height="105" rx="14" fill="#122337" stroke="#334964"/><text x="584" y="151" font-size="14" fill="#efc17d" font-weight="700">03</text><text x="584" y="178" font-size="25" fill="#f3f7ff" font-weight="700">Policy gate</text><text x="584" y="200" font-size="16" fill="#c7d7ea">Allow / review / deny</text><text x="584" y="220" font-size="15" fill="#adbed2">Ask for human approval</text></g>
+<g><rect x="567" y="286" width="235" height="105" rx="14" fill="#122337" stroke="#334964"/><text x="584" y="311" font-size="14" fill="#81b4ff" font-weight="700">04</text><text x="584" y="338" font-size="25" fill="#f3f7ff" font-weight="700">Project device</text><text x="584" y="360" font-size="16" fill="#c7d7ea">Scoped agent adapter</text><text x="584" y="380" font-size="15" fill="#adbed2">Run on authorized device</text></g>
+<g><rect x="303" y="286" width="235" height="105" rx="14" fill="#122337" stroke="#334964"/><text x="320" y="311" font-size="14" fill="#b0a2fa" font-weight="700">05</text><text x="320" y="338" font-size="25" fill="#f3f7ff" font-weight="700">Local record</text><text x="320" y="360" font-size="16" fill="#c7d7ea">Jobs / approvals / events</text><text x="320" y="380" font-size="15" fill="#adbed2">SQLite + evidence links</text></g>
+<g><rect x="39" y="286" width="235" height="105" rx="14" fill="#122337" stroke="#334964"/><text x="56" y="311" font-size="14" fill="#65e5bd" font-weight="700">06</text><text x="56" y="338" font-size="25" fill="#f3f7ff" font-weight="700">Result</text><text x="56" y="360" font-size="16" fill="#c7d7ea">One summary</text><text x="56" y="380" font-size="15" fill="#adbed2">Status + redacted evidence</text></g>
+<g fill="none" stroke="#84a9cf" stroke-width="2" marker-end="url(#arrow)"><path d="M274 178h26"/><path d="M538 178h26"/><path d="M687 231v52"/><path d="M567 338h-26"/><path d="M303 338h-26"/></g>
+<text x="697" y="264" fill="#efc17d" font-size="15" font-weight="700">If allowed</text>
+<path d="M421 232v52" stroke="#b0a2fa" stroke-width="1.5" stroke-dasharray="4 5"/>
+<text x="433" y="263" fill="#b0a2fa" font-size="14">State updates</text>
+<text x="39" y="425" fill="#adbed2" font-size="15">Target architecture. Approvals and results are inspectable outside the agent’s response.</text>
+</g></svg>

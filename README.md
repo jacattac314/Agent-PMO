@@ -1,13 +1,22 @@
-# Agent-PMO
+# Agent PMO · Hermes
 
-Architecture blueprints, orchestration specs, and system design documents for local-first multi-agent workflows and remote operator control planes.
+![Architecture: an iPhone or desktop operator sends a request to a local-first coordinator. Policy gates route approved work to a selected project device. A durable record holds approvals, jobs and results for the operator.](docs/architecture.svg)
 
-## Architecture & Design Documents
+**A local-first control plane design for supervising AI-assisted development from a phone.** One request goes in. Hermes picks the agent and project device, puts consequential actions in front of the operator, and returns one result with evidence.
 
-- **Hermes Agent v2 Blueprint** — [Google Doc](https://docs.google.com/document/d/19oM-BUUCC0OrXR9YFqdFjjFR1bQDtCJxsnRHas5RCqI/edit)
-- **tri-chat iMessage-Style Group Chat** — [Google Doc](https://docs.google.com/document/d/13qhYtFUSOvwJcmaOshGiuloeE8KWaTQcpz7McvxMgdo/edit)
-- **Local-First Voice CLI System Design** — [Google Doc](https://docs.google.com/document/d/1zbbGP94O5NqeMg-ueoPaybil3z0C7jlZxFfrzZKh7Ak/edit)
+**Portfolio case study by Jack McCarthy.** This repository contains the architecture and interaction design, not a deployed runtime. No verified benchmarks or production use are claimed here.
 
-## Scope
+[Example run](docs/walkthrough.md) · [Architecture decisions](docs/architecture.md) · [Open-source roadmap](docs/tooling.md)
 
-This repository serves as the central documentation and PMO index for coordinating multi-agent runtimes, local/remote compute nodes, and operator interfaces across Mac Studio, MacBook, and mobile surfaces.
+## The problem
+
+When work spans several AI tools and computers, it’s hard to know what’s running, what needs approval, and whether “done” means anything actually passed. Hermes separates those decisions from the agents doing the work.
+
+| Design decision | Why it matters |
+| --- | --- |
+| Route by active project, not just the last device used | Work follows the checkout that owns the project; device context stays visible. |
+| Check policy before dispatch | The operator approves sensitive requests. Denied, expired, or out-of-scope requests do not run. |
+| Pause when a node is unavailable | Show the job as queued, not successful. Recheck scope and authorization before resuming. |
+| Lead with the result and attach evidence | Report the device, outcome, and test evidence separately from the agent's explanation. |
+
+The proposed stack is a mobile web client, a FastAPI/WebSocket coordination hub, device-local agent adapters, and SQLite for job and approval state. Voice and native lock-screen approval are extensions, not features demonstrated by this repository.

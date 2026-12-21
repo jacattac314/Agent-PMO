@@ -2,7 +2,7 @@
 
 - **Status:** Proposed | Accepted | Superseded by [NNNN](NNNN-title.md) | Deprecated
 - **Date:** YYYY-MM-DD
-- **Tracks:** `pmo` | `hermes` | `tri-chat` | `voice-cli`
+- **Tracks:** `pmo` | `hermes` | `tri-chat` | `voice`
 
 ## Context
 

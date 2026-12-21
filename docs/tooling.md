@@ -1,6 +1,6 @@
-# Open-source roadmap
+# Open-source shortlist
 
-[Back to the showcase](../README.md)
+[Back to the overview](../README.md)
 
 These are candidates, not installed integrations. Keep the first implementation to one project and one authorized device. Add one tool at a time and keep it only if it passes the check below.
 

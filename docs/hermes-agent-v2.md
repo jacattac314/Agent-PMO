@@ -1,8 +1,10 @@
 # Hermes Agent v2
 
+[Back to the overview](../README.md)
+
 - **Status:** Active (`v2.0.0`)
-- **Source Document:** [Hermes Agent v2 Blueprint (Google Doc)](https://docs.google.com/document/d/19oM-BUUCC0OrXR9YFqdFjjFR1bQDtCJxsnRHas5RCqI/edit)
-- **Implementation Surface:** `overseer/hermes_v2/` (`app_main.py`, `chat_engine.py`, `checklist.py`, `readiness.py`, `node_agent.py`)
+- **Implementation:** private, `overseer/hermes_v2/` (`app_main.py`, `chat_engine.py`, `checklist.py`, `readiness.py`, `storage.py`, `events.py`, `security.py`, `heartbeat.py`, `node_agent.py`)
+- **Related:** [architecture](architecture.md) · [example run](walkthrough.md) · [ADRs](../adrs/README.md) · [hub runbook](../runbooks/0001-hub-operations.md)
 
 ## Overview
 
@@ -22,7 +24,8 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
   - **Verification & Consolidation:** `verify_deliverables()` checks non-empty replies and error status; `consolidate_response()` combines multi-agent replies into a single `hermes` message while retaining worker `details`.
 - **Per-Project Checklist Engine (`checklist.py`):** Manages per-project task lists (`pending`, `in_progress`, `done`, `failed`), reports Git branch/dirty status, and executes single or next-pending items via `dispatch_turn()`, storing truncated `last_result` (`<= 2000` chars) and progress counters.
 - **Memory & State:**
-  - `~/.overseer/tri-chat/history.jsonl` (override: `HERMES_HISTORY_FILE`) — Append-only shared channel transcript; injects the last `MAX_CONTEXT_TURNS = 8` turns into prompts and truncates stored entries at `MAX_MSG_CHARS = 4000`.
+  - `storage.py` — SQLite in WAL mode: multi-thread isolation, restart recovery and online backups. `events.py` streams changes to the PWA over Server-Sent Events (`/chat/events`, `/chat/runs/{id}/stream`).
+  - `~/.overseer/tri-chat/history.jsonl` (override: `HERMES_HISTORY_FILE`) — Shared channel transcript with the terminal tri-chat client; injects the last `MAX_CONTEXT_TURNS = 8` turns into prompts and truncates stored entries at `MAX_MSG_CHARS = 4000`.
   - `~/.overseer/tri-chat/checklists.json` (override: `HERMES_CHECKLIST_FILE`) — Project-keyed checklist persistence.
   - `config/hermes_instructions.md` — Permanent Hermes operating instructions exposed at `/hermes/instructions`.
   - `config/nodes.json` — Hub/worker node registry.
@@ -30,6 +33,8 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 - **Tooling & Security Controls:**
   - **Workspace Sandboxing:** `ALLOWED_PROJECT_ROOTS` (defaults to `~/Projects`) enforced by `validate_project_path()` and `resolve_project_by_name()`; out-of-root paths or traversal segments return HTTP `403`.
   - **Subscription-First Spending Guardrail:** `clean_env()` strips `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `CLAUDE_API_KEY` before launching subscription CLIs to prevent unintended API billing.
+  - **Operator Auth:** HttpOnly session cookie (unlocked with an access token), Bearer tokens for programmatic clients, and Tailscale as the network perimeter; state-changing requests are checked against `Origin` to block CSRF.
+  - **Change Isolation:** `worktree_sandbox.py` builds each agent change in its own git worktree; the operator chooses **Approve & Merge** or **Discard**. Agent-built previews are served from a sandboxed `/preview/` path with a strict Content Security Policy.
   - **Worker Node Auth:** `node_agent.py` requires `Authorization: Bearer <NODE_AUTH_TOKEN>` (loaded from `.env` or `~/.hermes_node_token`) verified with `hmac.compare_digest`, returning `503` if unconfigured and `401` on invalid/missing tokens.
 
 ## HTTP Interface Contracts
@@ -65,7 +70,7 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 
 ## Interfaces & Integrations
 
-- **tri-chat:** Shares the `~/.overseer/tri-chat/history.jsonl` channel log and multi-mention routing conventions with `overseer/bin/tri-chat` (see [tri-chat.md](tri-chat.md)).
+- **tri-chat (terminal client):** `overseer/bin/tri-chat` is a terminal REPL on the same channel as the PWA. It shares `history.jsonl`, the `@claude` / `@codex` / `@gemini` / `@grok` / `@muse` / `@all` / `@auto` mention syntax, keyword auto-routing, and the `coordinate` and `parallel` modes described above, so a conversation can move between desk and phone without losing context.
 - **Voice CLI:** Planned `POST /chat/voice` integration accepting mobile/desktop audio → local `mlx-whisper` transcription → `dispatch_turn()` (see [voice-cli.md](voice-cli.md)).
 - **Compute Nodes (Mac Studio / MacBook / Mobile):**
   - *Mac Studio (Primary Hub):* Runs `app_main.py` on `127.0.0.1:8765`, exposed via Tailscale Serve at `https://<hub-host>.<tailnet>.ts.net:8443`.
@@ -75,8 +80,9 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 
 ## Open Questions
 
-- **Control-plane authentication:** `/chat/*` and `/projects/*` on the primary hub currently rely on Tailscale network isolation rather than per-request auth; promote the auth & tool-approval boundary decision to `../adrs/`.
-- **Hub-to-worker turn forwarding:** `node_agent.py` exposes `POST /chat/send`, but hub `/chat/send` does not yet accept a `node_id` selector to proxy turns to remote workers.
-- **Streaming responses:** `POST /chat/send` currently blocks until all stages complete; decide between SSE and WebSockets for progressive multi-agent updates.
-- **Mobile push delivery:** Standardize `NTFY_TOPIC_URL` support in `send_notification()` alongside existing `osascript` banners/iMessage.
-- **Concurrent workspace isolation:** Define how parallel checklist executions should acquire isolated Git worktrees / `tmux` sessions without colliding on dirty working trees.
+- **Hub-to-worker turn forwarding:** `node_agent.py` exposes `POST /chat/send`, but the hub's `/chat/send` does not yet accept a `node_id` selector to proxy turns to remote workers.
+- **Mobile push delivery:** Standardize `NTFY_TOPIC_URL` support in `send_notification()` alongside the existing macOS banners and iMessage.
+- **Concurrent checklist runs:** Worktrees isolate a single change today; define how several checklist items run in parallel (worktree plus `tmux` session per run) without colliding.
+- **Transcript search:** Index the channel and checklists with SQLite FTS5 (optionally a semantic index) for cross-project recall.
+
+Resolved and moved out of this list: per-request control-plane auth (now HttpOnly session, Bearer and Tailscale) and progressive multi-agent replies (now Server-Sent Events).

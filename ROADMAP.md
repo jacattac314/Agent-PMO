@@ -1,39 +1,47 @@
 # Roadmap
 
-Phased delivery plan across all `Agent-PMO` tracks and compute surfaces.
+[Back to the overview](README.md)
 
-## Phase 0 — PMO & Spec Foundation (Complete)
+Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (local speech input), `pmo` (docs, decisions, operations).
 
-- [x] Initialize `Agent-PMO` repository structure (`docs/`, `adrs/`, `runbooks/`, `ROADMAP.md`, `TASKS.md`)
-- [x] Map active local implementation (`overseer/hermes_v2`, `overseer/bin/tri-chat`) and compute surfaces into `docs/`
-- [x] Record foundational ADRs for repo structure, subscription-first multi-agent routing, and hub-and-spoke Tailscale topology
-- [x] Publish Mac Studio startup, verification, and recovery runbook
+## Now
 
-## Phase 1 — Core Runtimes & Operator Surfaces (In Progress)
+- [ ] `[hermes]` Route a turn to a chosen worker: add a `node_id` selector to `/chat/send` that forwards to `node_agent.py`
+- [ ] `[hermes]` Deliver mobile alerts through self-hosted `ntfy` (`NTFY_TOPIC_URL`) alongside macOS banners
+- [ ] `[hermes]` Enable the hourly heartbeat for one pilot project and review a week of runs
 
-### Hermes Agent v2
-- [x] FastAPI control plane (`:8765`), iMessage-style PWA (`/chat`), and project-root sandboxing (`ALLOWED_PROJECT_ROOTS`)
-- [x] Per-project checklist CRUD & step execution engine (`/projects/{name}/checklist/*`)
-- [x] Worker node daemon (`node_agent.py` on `:8766`) with Bearer token auth and `/nodes/{id}/health` probing
-- [x] Unit & project-checklist E2E pytest suite (`scripts/run_tests.sh`)
-- [ ] Remote turn dispatch from primary hub to worker nodes (e.g., `node` selector on `/chat/send`)
-- [ ] Reliable mobile push notifications via self-hosted `ntfy` alongside macOS banners
+## Next
 
-### tri-chat
-- [x] Shared JSONL channel history (`~/.overseer/tri-chat/history.jsonl`) across terminal REPL and PWA
-- [x] Multi-mention (`@claude`, `@codex`, `@gemini`, `@grok`, `@muse`, `@all`, `@auto`) and keyword auto-routing
-- [x] Staged multi-agent coordination (`coordinate` 3-stage handoff vs `parallel` mode) with limit-marker failover
-- [ ] Server-Sent Events (SSE) / WebSocket streaming so multi-agent replies appear progressively instead of blocking HTTP calls
-- [ ] Searchable transcript & checklist recall via SQLite FTS5 (+ optional Qdrant semantic index)
+- [ ] `[hermes]` Run several checklist items in parallel, each in its own worktree and `tmux` session
+- [ ] `[tri-chat]` Search transcripts and checklists with SQLite FTS5 (optional semantic index)
+- [ ] `[voice]` Prototype `POST /chat/voice` with `mlx-whisper` → `dispatch_turn()` ([spec](docs/voice-cli.md))
+- [ ] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook
 
-### Local-First Voice CLI
-- [ ] Finalize local STT/TTS pipeline (`mlx-whisper` on Apple Silicon) and latency budget
-- [ ] Add `POST /chat/voice` endpoint in Hermes v2 accepting mobile PWA `MediaRecorder` audio
-- [ ] Build standalone terminal push-to-talk / wake-word Voice CLI bridging into `tri-chat` / Hermes
+## Later
 
-## Phase 2 — Cross-Node Integration & Reliability
+- [ ] `[hermes]` Lightweight tracing and metrics: latency, exit codes, quota failovers ([shortlist](docs/tooling.md))
+- [ ] `[hermes]` Shared policy across hub and workers (evaluate Open Policy Agent)
+- [ ] `[pmo]` Failure-recovery drills: node disconnect, quota exhaustion, mid-run restart
+- [ ] `[voice]` Benchmark `mlx-whisper` vs `whisper.cpp`; push-to-talk vs wake word on desktop
 
-- [ ] Control-plane authentication & per-surface access policy across Mac Studio, MacBook, and mobile
-- [ ] Parallel agent isolation with `tmux` + Git worktrees for concurrent project checklist execution
-- [ ] Lightweight execution tracing & evaluation metrics (latency, error rates, failover counts)
-- [ ] End-to-end failure-recovery drills (node disconnect, quota exhaustion, mid-run restart)
+## Done
+
+**Control plane**
+- [x] FastAPI control plane (`:8765`, private Tailscale Serve on `:8443`) with an installable chat PWA
+- [x] Project-root sandboxing (`ALLOWED_PROJECT_ROOTS`) and path-traversal rejection
+- [x] HttpOnly session, Bearer and Tailscale auth; `Origin` CSRF checks; sandboxed `/preview/` with CSP
+- [x] SQLite WAL persistence with restart recovery and online backups; Server-Sent Events for live updates
+- [x] Isolated git worktree per change with **Approve & Merge** / **Discard**
+
+**Agents and checklists**
+- [x] Multi-agent routing (`@mentions`, `@all`, `@auto`, keywords) with staged `coordinate` and `parallel` modes and limit-based failover
+- [x] Per-project checklists with evidence-backed verification and operator-configured check commands
+- [x] Heartbeat pilot (opt-in): planning, approval holds, checkpoints, stall recovery, two-fix stop, single notification
+- [x] Worker daemon (`node_agent.py`, `:8766`) with constant-time Bearer auth and hub health probing
+
+**Quality**
+- [x] pytest suite (61/61) and 13 Playwright gates across phone and desktop, light and dark, XSS sanitization
+
+**PMO**
+- [x] Repository structure, architecture case study and example run
+- [x] ADRs 0001–0004 and the hub operations runbook

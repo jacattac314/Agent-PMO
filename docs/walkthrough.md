@@ -1,6 +1,6 @@
 # Example run: from phone to evidence
 
-[Back to the showcase](../README.md)
+[Back to the overview](../README.md)
 
 This is an illustrative test scenario, not a recorded execution. The project name and test counts are synthetic.
 

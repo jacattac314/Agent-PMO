@@ -1,7 +1,9 @@
 # Runbooks
 
-Operational procedures for starting, monitoring, upgrading, and recovering `Agent-PMO` services and nodes.
+Step-by-step procedures for starting, verifying and recovering Agent PMO services.
 
-## Index
+| Runbook | Covers |
+| :--- | :--- |
+| [0001](0001-hub-operations.md) | Start, verify and recover the Hermes hub on the Mac Studio |
 
-_No operational runbooks yet. Use [0000-template.md](0000-template.md) to add the first one (e.g., Mac Studio runtime startup, tri-chat service restart, or remote tunnel recovery)._
+To add one, copy [0000-template.md](0000-template.md).

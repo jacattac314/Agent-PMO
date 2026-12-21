@@ -1,0 +1,36 @@
+# Hermes System Architecture — v1.2
+
+Status: proposed; private implementation and live Antigravity contracts unverified. Baseline v1.0: owner screenshot, 2026-12-21.
+
+```mermaid
+flowchart TD
+ U[User experience: iPhone, Mac, Surface] --> G[Secure gateway: auth, encryption, routing]
+ G --> H[Hermes: planning, portfolio, delegation, permissions, scheduler, memory]
+ H --> E[EAC: blind proposals, evidence, challenge, deterministic decision]
+ E --> A[Antigravity provider adapter: proposed]
+ E --> D[Direct agents: Claude, Codex/GPT, Gemini, Grok, Muse, local]
+ A --> W[Execution: Mac Studio, MacBook, Surface]
+ D --> W
+ W --> Q[AEIL: test, independent audit, correct, retest, verify]
+ Q -->|failure| W
+ Q --> S[GitHub, SQLite, evidence, audit logs]
+ S --> H
+```
+
+## P0 Antigravity integration plan
+1. Verify official CLI/SDK/MCP contracts, authentication, licensing, quotas and sandbox behavior before enabling live execution. References: https://antigravity.google/ and https://antigravity.google/docs/cli/headless/ (not reverified in this change).
+2. Implement vendor-neutral provider interface: capabilities, plan, execute, cancel, health, structured evidence. Antigravity is optional; existing direct agents remain available.
+3. Build injectable subprocess adapter with explicit argument allowlist, no shell, timeouts, bounded output, redacted logs and fail-closed permission checks. Test with fake runner before any live invocation.
+4. Integrate with existing node_id routing, isolated worktrees and heartbeat; no competing scheduler. Keep authorization outside provider; no automatic merge or spending.
+5. Register proposals and evidence with EAC; independent reviewer must not be the implementing agent. AEIL runs actual checks and records command, exit status, commit and diff.
+6. Verify authenticated live execution on approved worker only; benchmark latency, reliability and quota failover. Do not claim integration until tested.
+
+## Acceptance gates
+- Mocked contract tests: successful dispatch, timeout, malformed output, denied permission, cancellation, redaction, failover and no shell injection.
+- Live gates: verified CLI version and flags, sandbox enforcement, isolated repository, real test evidence, independent review. NOT RUN.
+- Hourly: update diagram/status, preserve checkpoint, report functional diff, tests, commit and PR. Documentation-only updates are INCOMPLETE for engineering.
+
+## Version history
+- v1.0: owner seven-layer baseline.
+- v1.1: optional Antigravity execution route proposed.
+- v1.2: EAC governance, provider abstraction and explicit direct-agent fallback; plan only, no code or live tests.

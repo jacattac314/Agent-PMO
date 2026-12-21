@@ -1,6 +1,6 @@
 """Durable, idempotent hourly assurance history."""
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 def record(path, hour, passed):
     parsed = datetime.strptime(hour, "%Y-%m-%dT%H:00Z").replace(tzinfo=timezone.utc)
@@ -10,10 +10,16 @@ def record(path, hour, passed):
         db.execute("CREATE TABLE IF NOT EXISTS runs(hour TEXT PRIMARY KEY, passed INTEGER NOT NULL)")
         db.execute("BEGIN IMMEDIATE")
         db.execute("INSERT OR IGNORE INTO runs VALUES (?,?)", (hour, int(passed)))
-        rows = db.execute("SELECT passed FROM runs ORDER BY hour DESC").fetchall()
+        rows = db.execute("SELECT hour, passed FROM runs ORDER BY hour DESC").fetchall()
         count = 0
-        for (ok,) in rows:
+        expected = parsed
+        for stamp, ok in rows:
+            actual = datetime.strptime(stamp, "%Y-%m-%dT%H:00Z").replace(tzinfo=timezone.utc)
+            if actual > expected:
+                continue
+            count += int((expected - actual).total_seconds() // 3600)
             if ok:
                 break
             count += 1
+            expected = actual - timedelta(hours=1)
         return count, count >= 2

@@ -16,3 +16,9 @@ class HistoryTests(unittest.TestCase):
             record(":memory:","bad",False)
         with self.assertRaises(ValueError):
             record(":memory:","2026-12-21T20:00Z",1)
+
+    def test_missing_hour(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"history.db"
+            record(p,"2026-12-21T20:00Z",True)
+            self.assertEqual(record(p,"2026-12-21T22:00Z",False),(2,True))

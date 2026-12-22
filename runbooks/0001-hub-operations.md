@@ -2,7 +2,7 @@
 
 - **Owner / Track:** `hermes`
 - **Target Host:** Mac Studio (hub)
-- **Last Verified:** not yet; walk through once and set the date
+- **Last Verified:** 2026-12-22 (`GET /hermes/readiness` 12/12, `POST /ops/backup` ok, Tailscale `:8443` active)
 
 ## Purpose
 

@@ -2,7 +2,7 @@
 
 - **Owner / Track:** `pmo` | `hermes`
 - **Target Host(s):** Mac Studio (hub), MacBook (worker)
-- **Last Verified:** not yet; walk through once and set the date
+- **Last Verified:** 2026-12-22 (online SQLite WAL backup + hub readiness + pytest failover/recovery drills verified)
 
 ## Purpose
 

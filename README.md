@@ -3,6 +3,8 @@
 **A local-first control plane for supervising AI coding agents from a phone.**
 One request goes in. Hermes picks the agent and the device, holds anything consequential for human approval, and returns one result with evidence.
 
+![CI](https://github.com/jacattac314/Agent-PMO/actions/workflows/ci.yml/badge.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-0b1727)
 ![Python](https://img.shields.io/badge/Python-FastAPI-0b1727?logo=python&logoColor=white)
 ![SQLite](https://img.shields.io/badge/State-SQLite%20WAL-0b1727?logo=sqlite&logoColor=white)
 ![Tests](https://img.shields.io/badge/pytest-61%2F61%20(local)-65e5bd)
@@ -82,9 +84,12 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 | Path | What's there |
 | --- | --- |
 | [`docs/`](docs/README.md) | Architecture, the Hermes v2 interface spec, an example run, the voice design and the tooling shortlist |
+| [`schemas/`](schemas/openapi.yaml) | Machine-readable OpenAPI 3.1 contract and JSON Schemas for checklists and nodes |
 | [`adrs/`](adrs/README.md) | Architecture Decision Records: why the system is shaped this way |
-| [`runbooks/`](runbooks/README.md) | How to start, verify and recover the hub |
+| [`runbooks/`](runbooks/README.md) | How to start, bootstrap workers, drill recovery, and operate the Heartbeat pilot |
 | [`ROADMAP.md`](ROADMAP.md) | Phases, what's next and what's done |
+| [`SECURITY.md`](SECURITY.md) | Vulnerability reporting and public-repo hygiene rules |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to propose ADRs, update runbooks, and run local hygiene checks |
 
 ## Public-repo hygiene
 

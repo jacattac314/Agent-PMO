@@ -39,6 +39,8 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 
 ## HTTP Interface Contracts
 
+Machine-readable specification: [`schemas/openapi.yaml`](../schemas/openapi.yaml) (plus JSON Schemas in [`schemas/`](../schemas/)).
+
 ### Primary Hub (`app_main.py`, `:8765` / Tailscale `:8443`)
 
 | Method & Path | Purpose | Key Parameters / Error Codes |
@@ -50,8 +52,10 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 | `GET /chat/health` | Hub status, `agents`, `allowed_project_roots`, `projects`, `nodes`, `history_count` | `node_auth_configured` boolean |
 | `GET /chat/history` | Read recent shared transcript | Query `limit` (`1..500`, default `100`) |
 | `DELETE /chat/history` | Clear `history.jsonl` and reset `EXHAUSTED` agents | Returns `{"ok": true}` |
-| `POST /chat/send` | Run single- or multi-agent turn via `dispatch_turn()` | Body: `message` (`1..8000`), `project?`, `agents?`, `mode` (`coordinate`\|`parallel`), `timeout` (`5..600`, default `120`); errors: `400`, `403`, `503` |
-| `POST /chat/notify` | Send macOS banner (`osascript`) and optional iMessage | Body: `message`, `title`, `imessage_to?` (fallback `HERMES_IMESSAGE_TO`) |
+| `POST /chat/send` | Run single- or multi-agent turn via `dispatch_turn()` or forward to a worker | Body: `message` (`1..8000`), `project?`, `agents?`, `mode` (`coordinate`\|`parallel`), `timeout` (`5..600`, default `120`), `node_id?`; errors: `400`, `403`, `502`, `503` |
+| `GET /chat/events` | Server-Sent Events stream for live channel updates | `text/event-stream` |
+| `GET /chat/runs/{run_id}/stream` | Server-Sent Events stream for a specific run | `text/event-stream`; `404` for unknown `run_id` |
+| `POST /chat/notify` | Send macOS banner (`osascript`), optional iMessage, and optional `ntfy` push | Body: `message`, `title`, `imessage_to?` (fallback `HERMES_IMESSAGE_TO`) |
 | `GET /projects/{project_name}/checklist` | Get project git summary, checklist items, and progress | Errors: `403`, `404` |
 | `POST /projects/{project_name}/checklist` | Add one (`title`) or batch (`items`) checklist entries | `agent` in `auto\|claude\|codex\|gemini\|grok\|muse\|local\|all`; errors: `400`, `403`, `404` |
 | `PATCH /projects/{project_name}/checklist/{item_id}` | Update item `status`, `title`, or `agent` | Errors: `400`, `403`, `404` |
@@ -60,6 +64,7 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 | `POST /projects/{project_name}/checklist/{item_id}/run` | Execute a specific checklist item by ID | Optional `timeout` (`5..600`); errors: `403`, `404`, `503` |
 | `GET /nodes` | Return registered nodes from `config/nodes.json` | `{"nodes": [...]}` |
 | `GET /nodes/{node_id}/health` | Return local hub status or probe worker `/health` (4s timeout) | Sends `Bearer <NODE_AUTH_TOKEN>`; `404` for unknown `node_id` |
+| `GET /preview/{project_name}/{asset_path}` | Serve sandboxed agent-built preview with strict CSP | Errors: `403`, `404` |
 
 ### Worker Node Daemon (`node_agent.py`, `:8766`)
 
@@ -80,9 +85,7 @@ Hermes Agent v2 is the local-first central orchestrator and HTTP control plane r
 
 ## Open Questions
 
-- **Hub-to-worker turn forwarding:** `node_agent.py` exposes `POST /chat/send`, but the hub's `/chat/send` does not yet accept a `node_id` selector to proxy turns to remote workers.
-- **Mobile push delivery:** Standardize `NTFY_TOPIC_URL` support in `send_notification()` alongside the existing macOS banners and iMessage.
 - **Concurrent checklist runs:** Worktrees isolate a single change today; define how several checklist items run in parallel (worktree plus `tmux` session per run) without colliding.
 - **Transcript search:** Index the channel and checklists with SQLite FTS5 (optionally a semantic index) for cross-project recall.
 
-Resolved and moved out of this list: per-request control-plane auth (now HttpOnly session, Bearer and Tailscale) and progressive multi-agent replies (now Server-Sent Events).
+Resolved and moved out of this list: per-request control-plane auth (now HttpOnly session, Bearer and Tailscale), progressive multi-agent replies (now Server-Sent Events), hub-to-worker turn forwarding (`node_id` on `/chat/send`), and mobile push delivery (`NTFY_TOPIC_URL` in `send_notification()`).

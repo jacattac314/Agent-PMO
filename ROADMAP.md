@@ -6,8 +6,6 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
-- [ ] `[hermes]` Route a turn to a chosen worker: add a `node_id` selector to `/chat/send` that forwards to `node_agent.py`
-- [ ] `[hermes]` Deliver mobile alerts through self-hosted `ntfy` (`NTFY_TOPIC_URL`) alongside macOS banners
 - [ ] `[hermes]` Enable the hourly heartbeat for one pilot project and review a week of runs
 
 ## Next
@@ -15,7 +13,7 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [ ] `[hermes]` Run several checklist items in parallel, each in its own worktree and `tmux` session
 - [ ] `[tri-chat]` Search transcripts and checklists with SQLite FTS5 (optional semantic index)
 - [ ] `[voice]` Prototype `POST /chat/voice` with `mlx-whisper` → `dispatch_turn()` ([spec](docs/voice-cli.md))
-- [ ] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook
+- [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
 
@@ -37,7 +35,8 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] Multi-agent routing (`@mentions`, `@all`, `@auto`, keywords) with staged `coordinate` and `parallel` modes and limit-based failover
 - [x] Per-project checklists with evidence-backed verification and operator-configured check commands
 - [x] Heartbeat pilot (opt-in): planning, approval holds, checkpoints, stall recovery, two-fix stop, single notification
-- [x] Worker daemon (`node_agent.py`, `:8766`) with constant-time Bearer auth and hub health probing
+- [x] Worker daemon (`node_agent.py`, `:8766`) with constant-time Bearer auth, hub health probing, and `node_id` turn forwarding from `/chat/send`
+- [x] Mobile alerts via `ntfy` (`NTFY_TOPIC_URL`) alongside macOS banners and optional iMessage
 
 **Quality**
 - [x] pytest suite (61/61) and 13 Playwright gates across phone and desktop, light and dark, XSS sanitization

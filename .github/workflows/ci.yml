@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene-and-index:
+    name: Hygiene & Index Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run repo hygiene and ADR/Runbook index checks
+        run: python3 scripts/check_repo_hygiene.py
+
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  markdown-lint:
+    name: Markdown Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DavidAnson/markdownlint-cli2-action@v19
+        with:
+          globs: "**/*.md"
+
+  link-check:
+    name: Link Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Markdown links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --verbose --no-progress '**/*.md'
+          fail: true
+
+  schema-validation:
+    name: OpenAPI & JSON Schema Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install validators
+        run: python3 -m pip install --no-cache-dir openapi-spec-validator jsonschema pyyaml
+      - name: Validate OpenAPI and JSON schemas
+        run: |
+          openapi-spec-validator schemas/openapi.yaml
+          python3 -c "
+          import glob, json
+          from jsonschema import Draft202012Validator
+          for path in sorted(glob.glob('schemas/*.schema.json')):
+              with open(path, 'r', encoding='utf-8') as f:
+                  Draft202012Validator.check_schema(json.load(f))
+              print(f'OK: {path}')
+          "

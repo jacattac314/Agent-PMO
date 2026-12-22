@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jacattac314/Agent-PMO/blob/main/schemas/checklist.schema.json",
+  "title": "Hermes Project Checklists",
+  "description": "Schema for per-project checklists persisted by checklist.py.",
+  "type": "object",
+  "additionalProperties": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "required": ["id", "title", "status", "agent"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "in_progress", "done", "failed"]
+        },
+        "agent": {
+          "type": "string",
+          "enum": ["auto", "claude", "codex", "gemini", "grok", "muse", "local", "all"]
+        },
+        "last_result": { "type": ["string", "null"], "maxLength": 2000 },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

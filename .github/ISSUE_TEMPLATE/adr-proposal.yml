@@ -1,0 +1,33 @@
+name: ADR Proposal
+description: Propose a new Architecture Decision Record for Agent PMO / Hermes
+title: "[ADR]: "
+labels: ["adr", "pmo"]
+body:
+  - type: input
+    id: tracks
+    attributes:
+      label: Affected Tracks
+      placeholder: "hermes, tri-chat, voice, pmo"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: What problem, constraint, or trade-off makes this decision necessary?
+    validations:
+      required: true
+  - type: textarea
+    id: decision
+    attributes:
+      label: Proposed Decision
+      description: What is the recommended approach?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: List options evaluated and their trade-offs.
+    validations:
+      required: false

@@ -1,0 +1,368 @@
+"""Unified AEIL Autonomous Execution Controller: queue, isolated worktrees, corrective loop, evidence gate, watchdog."""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from .agents import AgentRunResult, discover_available_agents, invoke_cli_agent
+from .db import ControllerDB
+from .evidence import (
+    IndependentReviewResult,
+    evaluate_evidence_gate,
+    run_regression_tests,
+)
+from .policy import check_task_authorization
+from .watchdog import DEFAULT_STALL_TIMEOUT_SECONDS, ExecutionWatchdog
+from .worktrees import (
+    WorktreeSpec,
+    commit_worktree_changes,
+    create_task_worktree,
+    inspect_worktree_diff,
+    remove_task_worktree,
+)
+
+DISTINCT_STRATEGIES = [
+    "initial_implementation",
+    "corrective_targeted_root_cause_fix",
+    "corrective_alternative_design_fix",
+]
+
+
+def select_distinct_strategy(history: list[str], corrective_attempts: int) -> str:
+    """Choose a distinct execution strategy; never repeat an already-failed corrective strategy."""
+    if corrective_attempts == 0:
+        return DISTINCT_STRATEGIES[0]
+    for candidate in DISTINCT_STRATEGIES[1:]:
+        if candidate not in history:
+            return candidate
+    return f"corrective_strategy_{corrective_attempts + 1}"
+
+
+class HermesExecutionController:
+    """Autonomous AEIL execution controller reusing Hermes policy, SQLite WAL, and isolated Git worktrees.
+
+    Runs on-demand (`run_once`) or in a stoppable foreground loop (`run_loop`). Does NOT install any background daemon.
+    """
+
+    def __init__(
+        self,
+        db: ControllerDB | None = None,
+        *,
+        allowed_roots: list[Path] | None = None,
+        stall_timeout_seconds: float = DEFAULT_STALL_TIMEOUT_SECONDS,
+        agent_executor: Callable[[str, str, Path, dict[str, Any]], AgentRunResult] | None = None,
+        review_fn: Callable[..., IndependentReviewResult] | None = None,
+    ) -> None:
+        self.db = db or ControllerDB()
+        self.allowed_roots = allowed_roots
+        self.watchdog = ExecutionWatchdog(self.db, stall_timeout_seconds=stall_timeout_seconds)
+        self.agent_executor = agent_executor
+        self.review_fn = review_fn
+        self._stop_event = threading.Event()
+
+    def submit_task(
+        self,
+        *,
+        project_name: str,
+        repo_path: str | Path,
+        title: str,
+        description: str = "",
+        acceptance_criteria: str = "",
+        test_command: str = "",
+        assigned_agent: str = "auto",
+        reviewer_agent: str = "independent",
+        source: str = "manual",
+        priority: int = 100,
+        max_corrective_attempts: int = 2,
+    ) -> tuple[dict[str, Any], bool]:
+        denial = check_task_authorization(
+            repo_path=repo_path,
+            title=title,
+            description=description,
+            acceptance_criteria=acceptance_criteria,
+            test_command=test_command,
+            allowed_roots=self.allowed_roots,
+        )
+        return self.db.enqueue_task(
+            project_name=project_name,
+            repo_path=str(repo_path),
+            title=title,
+            description=description,
+            acceptance_criteria=acceptance_criteria,
+            test_command=test_command,
+            assigned_agent=assigned_agent,
+            reviewer_agent=reviewer_agent,
+            source=source,
+            priority=priority,
+            max_corrective_attempts=max_corrective_attempts,
+            status="approval_required" if denial else "queued",
+            approved=denial is None,
+            approval_reason=denial,
+        )
+
+    def _choose_agent(self, requested: str) -> str:
+        req = (requested or "auto").strip().lower()
+        if req and req != "auto":
+            return req
+        avail = discover_available_agents()
+        for preferred in ("codex", "claude", "gemini", "local"):
+            if avail.get(preferred, {}).get("available"):
+                return preferred
+        return "codex"
+
+    def _build_prompt(
+        self,
+        task: dict[str, Any],
+        strategy: str,
+        pending_correctives: list[dict[str, Any]],
+    ) -> str:
+        lines = [
+            f"Task ID: {task['id']}",
+            f"Project: {task['project_name']}",
+            f"Title: {task['title']}",
+            f"Strategy: {strategy}",
+        ]
+        if task.get("description"):
+            lines.append(f"Description:\n{task['description']}")
+        if task.get("acceptance_criteria"):
+            lines.append(f"Acceptance criteria:\n{task['acceptance_criteria']}")
+        if task.get("test_command"):
+            lines.append(f"Verification command: {task['test_command']}")
+        if pending_correctives:
+            lines.append("MANDATORY CORRECTIVE ACTIONS FROM PRIOR ATTEMPTS:")
+            for idx, ca in enumerate(pending_correctives, 1):
+                lines.append(f"{idx}. Root cause: {ca['root_cause']} | Required strategy: {ca['strategy']}")
+        lines.append(
+            "Make actual functional code changes inside this isolated worktree so all tests pass. "
+            "Do not weaken tests, do not push, and do not touch main."
+        )
+        return "\n\n".join(lines)
+
+    def _execute_single_attempt(
+        self,
+        task: dict[str, Any],
+        *,
+        baseline_test_count: int = 0,
+        timeout: int = 180,
+    ) -> dict[str, Any]:
+        # Re-verify authorization before touching disk or invoking any agent
+        denial = check_task_authorization(
+            repo_path=task["repo_path"],
+            title=task["title"],
+            description=task["description"],
+            acceptance_criteria=task["acceptance_criteria"],
+            test_command=task["test_command"],
+            allowed_roots=self.allowed_roots,
+        )
+        if denial:
+            updated = self.db.update_task(
+                task["id"],
+                status="approval_required",
+                approved=False,
+                approval_reason=denial,
+                last_error=denial,
+            )
+            return {"task": updated, "verified": False, "blocked": True, "reason": denial}
+
+        # Mandatory corrective-action retrieval before dispatch
+        pending_correctives = self.db.list_corrective_actions(task_id=task["id"], status="pending")
+        history = list(task.get("strategy_history") or [])
+        corrective_attempts = int(task.get("corrective_attempts") or 0)
+        strategy = select_distinct_strategy(history, corrective_attempts)
+        history.append(strategy)
+
+        agent = self._choose_agent(task["assigned_agent"])
+        attempt_no = int(task["attempt_count"])
+        execution = self.db.create_execution(
+            task_id=task["id"],
+            attempt_no=attempt_no,
+            agent=agent,
+            strategy=strategy,
+        )
+        run_id = execution["run_id"]
+        spec: WorktreeSpec | None = None
+        keep_worktree = False
+
+        try:
+            spec = create_task_worktree(Path(task["repo_path"]), task["id"], attempt_no)
+            self.db.update_task(
+                task["id"],
+                worktree_path=str(spec.worktree_dir),
+                branch_name=spec.branch_name,
+                base_commit=spec.base_commit,
+                strategy_history=history,
+            )
+            self.db.touch_execution_heartbeat(run_id)
+
+            prompt = self._build_prompt(task, strategy, pending_correctives)
+            context = {
+                "task": task,
+                "run_id": run_id,
+                "attempt_no": attempt_no,
+                "corrective_attempts": corrective_attempts,
+                "strategy": strategy,
+                "pending_correctives": pending_correctives,
+                "worktree": spec,
+                "heartbeat": lambda pid=None: self.db.touch_execution_heartbeat(run_id, worker_pid=pid),
+            }
+
+            if self.agent_executor is not None:
+                agent_res = self.agent_executor(agent, prompt, spec.worktree_dir, context)
+            else:
+                agent_res = invoke_cli_agent(
+                    agent,
+                    prompt,
+                    spec.worktree_dir,
+                    timeout=timeout,
+                    on_heartbeat=lambda pid: self.db.touch_execution_heartbeat(run_id, worker_pid=pid),
+                )
+            self.db.touch_execution_heartbeat(run_id)
+
+            if pending_correctives:
+                self.db.mark_corrective_actions(task["id"], "consumed")
+
+            # Independently execute real regression tests inside the isolated worktree
+            test_res = run_regression_tests(spec.worktree_dir, task["test_command"], timeout=timeout)
+            changed_files, _ = inspect_worktree_diff(spec)
+
+            commit_sha: str | None = None
+            if changed_files and test_res.passed and agent_res.ok:
+                commit_sha = commit_worktree_changes(
+                    spec,
+                    f"Hermes [{task['id']}] {task['title'][:64]} ({strategy})",
+                )
+
+            verdict = evaluate_evidence_gate(
+                spec=spec,
+                worker_agent=agent,
+                reviewer_agent=task["reviewer_agent"],
+                commit_sha=commit_sha,
+                test_result=test_res,
+                baseline_test_count=baseline_test_count,
+                review_fn=self.review_fn,
+            )
+
+            if not agent_res.ok:
+                verdict.passed = False
+                verdict.reasons.insert(0, f"Agent @{agent} failed: {agent_res.error or 'non-zero exit'}")
+
+            if verdict.passed and commit_sha:
+                keep_worktree = True
+                fin_exec = self.db.finish_execution(
+                    run_id,
+                    status="verified",
+                    changed_files=verdict.changed_files,
+                    diff_stat=verdict.diff_stat,
+                    test_exit_code=test_res.exit_code,
+                    test_count=test_res.test_count,
+                    test_summary=test_res.summary,
+                    test_output=test_res.output,
+                    commit_sha=commit_sha,
+                    review_approved=bool(verdict.review_result and verdict.review_result.approved),
+                    review_notes=verdict.review_result.notes if verdict.review_result else "",
+                    evidence_gate_passed=True,
+                    evidence_reasons=[],
+                )
+                updated_task = self.db.update_task(
+                    task["id"],
+                    status="verified",
+                    verified_commit=commit_sha,
+                    last_error=None,
+                    next_corrective_action=None,
+                )
+                return {"task": updated_task, "execution": fin_exec, "verdict": verdict, "verified": True}
+
+            # Evidence Gate or Agent failed -> record exact root cause & schedule distinct corrective attempt or escalate
+            root_cause = "; ".join(verdict.reasons) or "Evidence gate failed"
+            fin_exec = self.db.finish_execution(
+                run_id,
+                status="failed",
+                changed_files=verdict.changed_files,
+                diff_stat=verdict.diff_stat,
+                test_exit_code=test_res.exit_code,
+                test_count=test_res.test_count,
+                test_summary=test_res.summary,
+                test_output=test_res.output,
+                commit_sha=commit_sha,
+                review_approved=bool(verdict.review_result and verdict.review_result.approved),
+                review_notes=verdict.review_result.notes if verdict.review_result else "",
+                evidence_gate_passed=False,
+                evidence_reasons=verdict.reasons,
+                error=root_cause,
+            )
+
+            max_corr = int(task["max_corrective_attempts"])
+            if corrective_attempts < max_corr:
+                next_corr = corrective_attempts + 1
+                next_strategy = select_distinct_strategy(history, next_corr)
+                self.db.add_corrective_action(
+                    task_id=task["id"],
+                    source_run_id=run_id,
+                    root_cause=root_cause,
+                    strategy=next_strategy,
+                )
+                updated_task = self.db.update_task(
+                    task["id"],
+                    status="queued",
+                    corrective_attempts=next_corr,
+                    last_error=root_cause,
+                    next_corrective_action=f"Corrective attempt {next_corr}/{max_corr} ({next_strategy}): {root_cause[:180]}",
+                )
+                return {"task": updated_task, "execution": fin_exec, "verdict": verdict, "verified": False, "retry_scheduled": True}
+
+            updated_task = self.db.update_task(
+                task["id"],
+                status="escalated",
+                last_error=root_cause,
+                next_corrective_action=f"Escalated after {corrective_attempts} distinct corrective attempts: {root_cause[:180]}",
+            )
+            return {"task": updated_task, "execution": fin_exec, "verdict": verdict, "verified": False, "escalated": True}
+        finally:
+            if spec is not None and not keep_worktree:
+                remove_task_worktree(spec, delete_branch=True)
+
+    def run_once(self, *, task_id: str | None = None, baseline_test_count: int = 0, run_corrective_loop: bool = True) -> dict[str, Any]:
+        """Run one watchdog sweep and execute the next eligible queued task through its bounded AEIL loop."""
+        self.db.record_controller_heartbeat(status="running", note="Executing tick")
+        wd = self.watchdog.sweep()
+        claimed = self.db.claim_next_queued_task(task_id=task_id)
+        if claimed is None:
+            self.db.record_controller_heartbeat(status="idle", note="No queued tasks")
+            return {"status": "idle", "watchdog": wd, "attempts": []}
+
+        attempts: list[dict[str, Any]] = []
+        current: dict[str, Any] | None = claimed
+        while current is not None:
+            res = self._execute_single_attempt(current, baseline_test_count=baseline_test_count)
+            attempts.append(res)
+            if not run_corrective_loop or not res.get("retry_scheduled"):
+                break
+            current = self.db.claim_next_queued_task(task_id=claimed["id"])
+
+        final_task = self.db.get_task(claimed["id"])
+        self.db.record_controller_heartbeat(
+            status="idle",
+            note=f"Finished {claimed['id']} -> {final_task['status'] if final_task else 'unknown'}",
+        )
+        return {"status": final_task["status"] if final_task else "unknown", "task": final_task, "watchdog": wd, "attempts": attempts}
+
+    def run_loop(self, *, poll_seconds: float = 5.0, max_ticks: int | None = None) -> None:
+        """Foreground stoppable controller loop (never installs a background service)."""
+        self._stop_event.clear()
+        self.watchdog.recover_on_restart()
+        self.db.record_controller_heartbeat(status="running", note="Foreground loop started")
+        ticks = 0
+        try:
+            while not self._stop_event.is_set():
+                self.run_once()
+                ticks += 1
+                if max_ticks is not None and ticks >= max_ticks:
+                    break
+                self._stop_event.wait(timeout=poll_seconds)
+        finally:
+            self.db.record_controller_heartbeat(status="stopped", note="Foreground loop stopped")
+
+    def request_stop(self) -> None:
+        self._stop_event.set()

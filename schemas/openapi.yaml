@@ -114,6 +114,69 @@ paths:
       responses:
         "200":
           description: "HTML PWA shell (`Cache-Control: no-store`)"
+  /home:
+    get:
+      summary: Serve Apple-meets-Linear Mission Control landing page
+      security: []
+      responses:
+        "200":
+          description: "HTML Mission Control page (`Cache-Control: no-store`)"
+  /goals/clarify:
+    post:
+      summary: Generate 2-3 multiple-choice clarification questions for a goal (recommended option first)
+      responses:
+        "200":
+          description: Clarification questions and target project
+        "400":
+          description: Empty goal
+  /goals/launch:
+    post:
+      summary: Plan and launch a clarified (or Enter-skipped) goal into the prioritized queue
+      responses:
+        "200":
+          description: Planned checklist items and initial parallel execution result
+  /heartbeat/queue:
+    get:
+      summary: List prioritized active tasks, verified tasks, and pending worktree approvals across all projects
+      responses:
+        "200":
+          description: Cross-project Heartbeat queue
+  /heartbeat/queue/reorder:
+    post:
+      summary: Persist drag-and-drop task priority order across projects
+      responses:
+        "200":
+          description: Reordered queue
+  /heartbeat/queue/prioritize:
+    post:
+      summary: Re-rank cross-project tasks via Hermes (@local)
+      responses:
+        "200":
+          description: Prioritized queue
+  /projects/{project_name}/build:
+    post:
+      summary: Decompose a spec into checklist tasks and execute local-first in parallel
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Planned tasks and execution result
+  /projects/{project_name}/checklist/autopopulate:
+    post:
+      summary: Auto-populate an empty checklist with @local improvement tasks
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Populated checklist
   /chat:
     get:
       summary: Serve standalone PWA (`/chat`)

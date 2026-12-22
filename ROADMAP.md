@@ -6,11 +6,14 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
-- [ ] `[hermes]` Review 1 week of Heartbeat pilot runs (`hermes-pong`, enabled via `HERMES_HEARTBEAT_SCHEDULER_ENABLED=1`)
+- [ ] `[hermes]` Review 1 week of `hermes-digest` Heartbeat pilot runs (`local_first=1`, escalation rate, `ntfy` alerts)
+- [ ] `[pmo]` Walk through [runbooks 0001–0004](runbooks/README.md) end-to-end and record `Last Verified` dates
 
 ## Next
 
-- [ ] `[voice]` Install `mlx-whisper` + benchmark latency on Mac Studio and MacBook (`POST /chat/voice` endpoint is ready)
+- [ ] `[voice]` Install `mlx-whisper`, benchmark latency on Mac Studio & MacBook, and wire mic button in `/home`
+- [ ] `[hermes]` Parse explicit `dependencies` in `plan_project_from_spec()` so parallel tasks never touch the same file
+- [ ] `[pmo]` Enable GitHub branch protection on `main` and tag release `v0.3.0`
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
@@ -38,9 +41,13 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] SQLite FTS5 full-text search across transcripts and checklists (`GET /search`)
 - [x] Parallel checklist execution in isolated git worktrees with optional `tmux` sessions (`POST /projects/{project_name}/checklist/run-parallel`)
 - [x] Local-first Voice endpoint (`POST /chat/voice` via `voice.py` / `mlx-whisper` adapter)
+- [x] Apple-meets-Linear Mission Control (`/home`) with Emerald Heartbeat hero, cross-project drag-and-drop, and 1-tap `Approve & Merge`
+- [x] Goal Clarify → Enter-to-Launch (`POST /goals/clarify`, `POST /goals/launch`)
+- [x] Qwen3 30B (`qwen3:30b` on `:11434`) local-first Attempt 1 with hosted escalation on Attempt 2+
+- [x] 5-stage Debate decision engine (blind proposals, cross-exam, 5-criteria ranking, 2-round cap, single expandable verdict)
 
 **Quality**
-- [x] pytest suite (61/61) and 13 Playwright gates across phone and desktop, light and dark, XSS sanitization
+- [x] pytest suite (91/91) and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
 **PMO**
 - [x] Repository structure, architecture case study and example run

@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+- **Vision & Mission Control (`/home`):** Apple-meets-Linear landing page with Emerald Heartbeat hero card, cross-project prioritized queue, iOS touch drag-and-drop, inline task actions, 1-tap `Approve & Merge` / `Discard`, and `Completed` evidence inspection.
+- **Goal Clarify → Enter-to-Launch:** `POST /goals/clarify` and `POST /goals/launch` endpoints for idea-to-execution with recommended top options.
+- **Local-First Autonomous Builds & `qwen3:30b`:** Attempt 1 runs locally on `qwen3:30b` (`127.0.0.1:11434`), escalating to hosted CLIs on Attempt 2+ with local-only history privacy filtering.
+- **5-Stage Debate Decision Engine:** Blind independent proposals, cross-examination, 5-criteria ranking (Impact, Feasibility, Effort, Risk, Evidence), 2-round cap with early convergence stop, and single expandable verdict.
+- **Runtime Milestones:** SQLite FTS5 `GET /search`, `POST /chat/voice` (`mlx-whisper` adapter), `POST /projects/{project_name}/checklist/run-parallel`, and `node_id` worker forwarding (91/91 tests passing locally).
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

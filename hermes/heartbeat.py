@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
+import threading
 from typing import Any, Callable
 
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
 from hermes.providers import AgentProvider
 from hermes.storage import HermesStore
+from hermes.verification import last_json
 
 
 class HeartbeatScheduler:
@@ -27,6 +29,8 @@ class HeartbeatScheduler:
         clock: Callable[[], dt.datetime] | None = None,
         notify_fn: Callable[[str, dict[str, Any]], bool] | None = None,
         check_fn: Callable[[Path], tuple[bool, str]] | None = None,
+        delivery: Any = None,
+        digest_fn: Callable[[], Any] | None = None,
     ) -> None:
         if worker_provider.name == reviewer_provider.name:
             raise ValueError("Heartbeat reviewer agent must be distinct from the implementing worker agent")
@@ -38,6 +42,37 @@ class HeartbeatScheduler:
         self.clock = clock or (lambda: dt.datetime.now(dt.timezone.utc))
         self.notify_fn = notify_fn
         self.check_fn = check_fn
+        self.delivery = delivery  # hermes.controller.DeliveryController, for projects run from the system of record
+        self.digest_fn = digest_fn
+        self._running: dict[str, threading.Thread] = {}
+
+    def start(self, projects: Callable[[], list[Path]], *, device: str, interval: float = 3600.0) -> threading.Event:
+        """Tick every enabled project now and then every `interval` seconds, until the returned event is set."""
+        stop = threading.Event()
+
+        def one(path: Path) -> None:
+            try:
+                self.tick(path.name, device=device, repo_path=path)
+            except Exception as exc:
+                self.store.append_audit(event_type="heartbeat_error", actor="hermes", project=path.name, details={"error": type(exc).__name__})
+
+        def loop() -> None:
+            while not stop.is_set():
+                if self.digest_fn is not None:
+                    try:
+                        self.digest_fn()
+                    except Exception as exc:
+                        self.store.append_audit(event_type="digest_error", actor="hermes", details={"error": type(exc).__name__})
+                for path in projects():
+                    busy = self._running.get(path.name)
+                    if self.store.get_heartbeat_state(path.name)["enabled"] and not (busy and busy.is_alive()):
+                        self._running[path.name] = threading.Thread(target=one, args=(path,), daemon=True)
+                        self._running[path.name].start()
+                stop.wait(interval)
+
+        if self.scheduler_enabled:
+            threading.Thread(target=loop, daemon=True, name="hermes-heartbeat").start()
+        return stop
 
     def set_project_enabled(self, project: str, enabled: bool) -> dict[str, Any]:
         st = self.store.get_heartbeat_state(project)
@@ -67,6 +102,16 @@ class HeartbeatScheduler:
 
         if not self.scheduler_enabled or not hb["enabled"]:
             return {"status": "disabled", "project": project, "notified": False}
+
+        if self.delivery is not None and self.delivery.handles(project):
+            if repo_path is None:
+                return {"status": "blocked", "project": project, "blocker": "no repository path", "notified": False}
+            result = self.delivery.tick(project, repo_path=repo_path, device=device)
+            hb = self.store.get_heartbeat_state(project)
+            hb["last_tick_at"] = now_iso
+            hb["checkpoint"] = {"stage": result["status"], "task_id": result.get("task_id", "")}
+            self.store.save_heartbeat_state(hb)
+            return result
 
         # Check for interrupted/stalled active job — never blindly replay unknown side effects.
         if hb["active_job_id"]:
@@ -103,6 +148,13 @@ class HeartbeatScheduler:
             hb["last_tick_at"] = now_iso
             self.store.save_heartbeat_state(hb)
             return {"status": "idle", "project": project, "notified": False}
+
+        if self.check_fn is None or repo_path is None:
+            blocker = "no operator-configured checks, so nothing here could be verified"
+            notified = self._emit_once(f"hb-no-checks:{project}", {"type": "blocker", "project": project, "message": blocker})
+            hb["last_blocker"], hb["last_tick_at"] = blocker, now_iso
+            self.store.save_heartbeat_state(hb)
+            return {"status": "blocked_no_checks", "project": project, "blocker": blocker, "notified": notified}
 
         # 1. Plan before dispatching.
         plan_res = self.worker.plan(
@@ -196,18 +248,20 @@ class HeartbeatScheduler:
             cwd=str(repo_path or "."),
         )
         review_res = self.reviewer.plan(
-            f"Read-only independent review of {self.worker.name} output for [{pending['id']}]:\n{exec_res.output[:1200]}",
+            f"Read-only independent review of {self.worker.name} output for [{pending['id']}]:\n{exec_res.output[:1200]}\n"
+            'Read the files yourself. End with one JSON object: {"verdict": "approve" or "reject", "reason": "..."}',
             project=project,
             cwd=str(repo_path or "."),
         )
 
         # 4. Deterministic verification outside both models.
-        checks_passed = True
-        check_detail = "worker output verified"
-        if self.check_fn is not None and repo_path is not None:
-            checks_passed, check_detail = self.check_fn(repo_path)
+        checks_passed, check_detail = self.check_fn(repo_path)
+        verdict = (last_json(review_res.output, "verdict") or {}) if review_res.ok else {}
+        approved = verdict.get("verdict") == "approve"
+        if checks_passed and not approved:
+            check_detail = f"the reviewer did not approve: {str(verdict.get('reason', 'no readable verdict'))[:300]}"
 
-        verified = exec_res.ok and checks_passed and bool(exec_res.output.strip())
+        verified = exec_res.ok and checks_passed and approved
         if verified:
             self.store.update_job(
                 job["job_id"],

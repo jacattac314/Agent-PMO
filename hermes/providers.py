@@ -27,6 +27,9 @@ STRIPPED_API_KEY_VARS = (
     "XAI_API_KEY",
 )
 
+# Agents never need these, so they never see them.
+HERMES_SECRET_VARS = ("ASANA_ACCESS_TOKEN", "HERMES_ACCESS_TOKEN", "NODE_AUTH_TOKEN", "NTFY_AUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN")
+
 LIMIT_MARKERS = (
     "rate limit",
     "usage limit",
@@ -42,9 +45,9 @@ LIMIT_MARKERS = (
 
 
 def clean_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
-    """Return an environment dictionary with metered provider API keys stripped."""
+    """Return an environment without metered provider API keys or Hermes's own secrets."""
     env = dict(os.environ if base_env is None else base_env)
-    for var in STRIPPED_API_KEY_VARS:
+    for var in (*STRIPPED_API_KEY_VARS, *HERMES_SECRET_VARS):
         env.pop(var, None)
     return env
 
@@ -175,12 +178,15 @@ class SubscriptionCLIProvider(AgentProvider):
         name: str,
         binary: str,
         base_args: list[str] | None = None,
+        plan_args: list[str] | None = None,
         runner: SubprocessRunner | None = None,
         max_output_chars: int = 4000,
     ) -> None:
         self.name = name
         self.binary = binary
         self.base_args = list(base_args or [])
+        # Planning and review can run with narrower rights than execution.
+        self.plan_args = list(plan_args) if plan_args is not None else self.base_args
         self.runner = runner or default_subprocess_runner
         self.max_output_chars = max_output_chars
         self._active_cancels: dict[str, threading.Event] = {}
@@ -230,7 +236,7 @@ class SubscriptionCLIProvider(AgentProvider):
         with self._lock:
             self._active_cancels[run_id] = ev
         full_prompt = f"{context}\n\n[{mode.upper()}][project={project}]\n{prompt}".strip()
-        argv = [self.binary, *self.base_args, full_prompt]
+        argv = [self.binary, *(self.plan_args if mode == "plan" else self.base_args), full_prompt]
         env = clean_env()
         t0 = time.perf_counter()
         try:

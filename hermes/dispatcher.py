@@ -287,6 +287,11 @@ class NodeDispatcher:
         if job["state"] in (State.VERIFIED.value, State.DENIED.value, State.EXPIRED.value):
             return {"job": job, "dispatched": False, "idempotent_replay": True}
 
+        if job["payload"].get("pmo_task_id"):
+            # The delivery controller owns this job. An approval lets its next heartbeat continue; a chat turn
+            # must never run in its place or mark it verified.
+            return {"job": job, "dispatched": False, "reason": "resumes on the next heartbeat"}
+
         now = self.clock()
         pol = self.policy.evaluate(PolicyRequest(action=job["action"], project=job["project"], device=job["node_id"]))
         if pol.decision == Decision.DENY:

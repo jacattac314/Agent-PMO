@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 import shutil
 import subprocess
 import time
@@ -12,7 +13,7 @@ from typing import Any
 
 from hermes.policy import PolicyEngine
 from hermes.providers import clean_env
-from hermes.redaction import bound_text, redact_text
+from hermes.redaction import redact_text
 from hermes.storage import HermesStore
 
 
@@ -45,6 +46,21 @@ def git_summary(repo_path: Path) -> dict[str, Any]:
     }
 
 
+def count_tests(output: str) -> int:
+    """Passing tests reported by unittest or pytest. Skipped tests do not count."""
+    ran = re.findall(r"^Ran (\d+) tests? in ", output, re.M)
+    if ran:
+        skipped = re.findall(r"^OK \(.*?skipped=(\d+)", output, re.M)
+        return max(0, int(ran[-1]) - (int(skipped[-1]) if skipped else 0))
+    passed = re.findall(r"(?<!\S)(\d+) passed\b", output)
+    return int(passed[-1]) if passed else 0
+
+
+def _tail(text: str, max_chars: int) -> str:
+    """Keep the end of long output: that is where test runners put the result."""
+    return text if len(text) <= max_chars else f"[cut {len(text) - max_chars} chars]... {text[-max_chars:]}"
+
+
 def run_trusted_checks(
     cwd: Path,
     commands: list[list[str]],
@@ -62,6 +78,7 @@ def run_trusted_checks(
             results.append({"command": str(cmd), "exit_code": 2, "passed": False, "output": "invalid command list"})
             continue
         t0 = time.perf_counter()
+        tests_run = 0
         try:
             proc = subprocess.run(
                 cmd,
@@ -73,7 +90,9 @@ def run_trusted_checks(
                 env=clean_env(),
             )
             code = int(proc.returncode)
-            out = bound_text(redact_text(f"{proc.stdout}\n{proc.stderr}".strip()), 1500)
+            full = redact_text(f"{proc.stdout}\n{proc.stderr}".strip())
+            tests_run = count_tests(full)
+            out = _tail(full, 1500)
         except subprocess.TimeoutExpired:
             code = 124
             out = f"check timed out after {timeout}s"
@@ -90,6 +109,7 @@ def run_trusted_checks(
                 "passed": passed,
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                 "output": out,
+                "tests_run": tests_run if passed else 0,
             }
         )
     return {
@@ -207,6 +227,13 @@ class WorktreeManager:
             raise ValueError("Merge blocked: trusted checks have not passed for this worktree")
 
         wt_path = Path(wt["path"])
+        verified_sha = evidence.get("commit_sha")
+        if verified_sha:
+            # Verified by the delivery controller: merge exactly that commit, never later or uncommitted edits.
+            tip = _run_git(repo_path, "rev-parse", wt["branch"]).stdout.strip()
+            dirty = wt_path.exists() and _run_git(wt_path, "status", "--porcelain").stdout.strip()
+            if tip != verified_sha or dirty:
+                raise ValueError("Merge blocked: the branch changed after it was verified")
         # Ensure any unstaged worktree changes are committed on the worktree branch first.
         if wt_path.exists():
             st = _run_git(wt_path, "status", "--porcelain")

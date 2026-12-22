@@ -1,0 +1,25 @@
+{
+  "tracker": "asana",
+  "project_id": "<asana-project-id>",
+  "owner": "mac-studio",
+  "heartbeat_seconds": 3600,
+  "workstreams": { "<asana-workstream-task-id>": "<folder-name-under-your-projects-root>" },
+  "links": { "<folder-name-under-your-projects-root>": "https://github.com/<owner>/<repo>/pull/<number>" },
+  "checks": {
+    "suite": { "argv": ["{python}", "-m", "unittest", "discover", "-s", "tests"], "protects": [] }
+  },
+  "agents": {
+    "codex": {
+      "family": "openai",
+      "binary": "codex",
+      "execute_args": ["exec", "--sandbox", "workspace-write"],
+      "review_args": ["exec", "--sandbox", "read-only"]
+    },
+    "claude": {
+      "family": "anthropic",
+      "binary": "claude",
+      "execute_args": ["-p", "--permission-mode", "acceptEdits", "--allowedTools=Read,Glob,Grep,Edit,Write,Bash(python3 -m unittest:*)"],
+      "review_args": ["-p", "--allowedTools=Read,Glob,Grep", "--disallowedTools=Edit,Write,Bash"]
+    }
+  }
+}

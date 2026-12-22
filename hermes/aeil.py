@@ -131,6 +131,7 @@ class AEILGate:
         auditor_agent: str = "claude",
         max_attempts: int = 3,
         notify_fn: Callable[[str, dict[str, Any]], bool] | None = None,
+        stop_fn: Callable[[], str] | None = None,
     ) -> None:
         if implementer_agent.strip().lower() == auditor_agent.strip().lower():
             raise ValueError("AEIL independent auditor must be distinct from the implementing agent")
@@ -144,6 +145,7 @@ class AEILGate:
         self.auditor_agent = auditor_agent.strip().lower()
         self.max_attempts = max(1, max_attempts)
         self.notify_fn = notify_fn
+        self.stop_fn = stop_fn or (lambda: "")
 
     def _notify_once(self, event_key: str, payload: dict[str, Any]) -> bool:
         if not self.store.record_notification_once(event_key, "aeil", payload):
@@ -199,6 +201,9 @@ class AEILGate:
             feedback = existing[-1]["error"] if existing else ""
 
             for iteration in range(used + 1, self.max_attempts + 1):
+                stop = self.stop_fn()
+                if stop:
+                    return {"status": "stopped", "job_key": job_key, "project": project, "error": stop}
                 attempt_id = f"aeil-{utc_now_iso().replace(':', '').replace('-', '')}-{uuid.uuid4().hex[:8]}"
                 ev_dir = self.evidence_root / attempt_id
                 ev_dir.mkdir(parents=True, exist_ok=True)
@@ -340,6 +345,10 @@ class AEILGate:
                     "eac": eac_decision,
                     "summary": summary_payload,
                 }
+
+            stop = self.stop_fn()
+            if stop:
+                return {"status": "stopped", "job_key": job_key, "project": project, "error": stop}
 
             # Retry budget exhausted
             last_attempts = self.store.list_aeil_attempts(job_key)

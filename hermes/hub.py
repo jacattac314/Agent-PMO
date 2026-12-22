@@ -21,6 +21,8 @@ from hermes.events import EventBus
 from hermes.github_readonly import GitHubReadOnlyClient
 from hermes.heartbeat import HeartbeatScheduler
 from hermes.notifications import NotificationDispatcher
+from hermes.ops_brief import build_brief, send_digest
+from hermes.pmo import load_config, make_controller
 from hermes.policy import AGENT_ACTORS, Decision, PolicyEngine, PolicyRequest, State, resolve_project_by_name
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.readiness import run_readiness_audit
@@ -30,7 +32,7 @@ from hermes.security import PREVIEW_CSP, SessionManager, check_csrf_origin, veri
 from hermes.storage import HermesStore
 from hermes.telemetry import HermesTracer
 from hermes.voice import MLXWhisperBackend, VoicePipeline
-from hermes.worktree import WorktreeManager
+from hermes.worktree import WorktreeManager, run_trusted_checks
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
@@ -132,6 +134,8 @@ def create_hub_app(
     worktree_root: Path | None = None,
     heartbeat_scheduler_enabled: bool | None = None,
     dispatcher_http_call: Any = None,
+    pmo_config: dict[str, Any] | None = None,
+    pmo_tracker: Any = None,
     clock: Any = None,
 ) -> FastAPI:
     hub_store = store or HermesStore(":memory:")
@@ -198,6 +202,28 @@ def create_hub_app(
     )
     worker_prov = hub_providers.get("codex") or next(iter(hub_providers.values()))
     reviewer_prov = next((p for name, p in hub_providers.items() if name != worker_prov.name), FakeProvider("reviewer"))
+
+    def _notify(key: str, payload: dict[str, Any]) -> bool:
+        # The heartbeat has already recorded its own keys, so the channel uses a separate one. Sharing it made every
+        # heartbeat alert look like a repeat, and none was ever sent.
+        sent = notif.send(
+            title=str(payload.get("title") or "Hermes needs you"), message=str(payload.get("message", "")),
+            priority=str(payload.get("priority", "default")), event_key=f"sent:{key}",
+        )
+        return bool(sent.get("ok")) and not sent.get("deduplicated")
+
+    def _checks_for(repo: Path) -> tuple[bool, str]:
+        ran = run_trusted_checks(repo, (project_checks or {}).get(repo.name, []))
+        return bool(ran["passed"]), str(ran.get("reason") or f"{ran.get('passed_count', 0)} of {ran.get('total_count', 0)} checks passed")
+
+    pmo = (
+        make_controller(
+            pmo_config, store=hub_store, policy=policy, worktrees=worktrees, evidence_root=wt_dir.parent / "evidence", tracker=pmo_tracker,
+            agents=providers, notify_fn=_notify, clock=clock,
+        )
+        if pmo_config
+        else None
+    )
     heartbeat = HeartbeatScheduler(
         store=hub_store,
         policy=policy,
@@ -205,7 +231,10 @@ def create_hub_app(
         reviewer_provider=reviewer_prov,
         scheduler_enabled=hb_enabled,
         clock=clock,
-        notify_fn=lambda k, p: bool(notif.send(title="Hermes Heartbeat", message=str(p.get("message", "")), event_key=k).get("ok")),
+        notify_fn=_notify,
+        check_fn=_checks_for if project_checks else None,
+        delivery=pmo,
+        digest_fn=(lambda: send_digest(pmo)) if pmo else None,
     )
 
     app = FastAPI(title="Hermes Agent PMO Hub", version="2.1.0")
@@ -216,6 +245,7 @@ def create_hub_app(
     app.state.worktrees = worktrees
     app.state.checklists = checklists
     app.state.heartbeat = heartbeat
+    app.state.pmo = pmo
     app.state.notifier = notif
     app.state.voice = voice
     app.state.github_client = github_client
@@ -283,6 +313,29 @@ def create_hub_app(
         html_path = STATIC_DIR / "index.html"
         content = html_path.read_text(encoding="utf-8") if html_path.is_file() else "<h1>Hermes PMO</h1>"
         return HTMLResponse(content=content, headers={"Cache-Control": "no-store"})
+
+    @app.get("/ops", response_class=HTMLResponse)
+    def serve_ops() -> Response:
+        return HTMLResponse(content=(STATIC_DIR / "ops.html").read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
+    @app.get("/pmo/brief")
+    def pmo_brief(request: Request, authorization: str | None = Header(default=None), hermes_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        if pmo is None:
+            raise HTTPException(status_code=503, detail="Asana is not set up for this hub yet")
+        return build_brief(pmo)
+
+    @app.post("/pmo/tasks/{task_id}/{command}")
+    def pmo_command(
+        task_id: str, command: str, request: Request, authorization: str | None = Header(default=None), hermes_session: str | None = Cookie(default=None)
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        if pmo is None or command not in ("cancel", "retry"):
+            raise HTTPException(status_code=404, detail="not found")
+        done = (pmo.cancel if command == "cancel" else pmo.retry)(task_id, actor=actor)
+        if done is None:
+            raise HTTPException(status_code=404, detail="unknown task")
+        return {"task_id": task_id, "state": done["state"], "cancel_requested": bool(done["cancel_requested"])}
 
     @app.get("/manifest.webmanifest")
     def serve_manifest() -> Response:
@@ -855,5 +908,12 @@ def main() -> None:  # pragma: no cover - CLI entrypoint
         if args.demo_fake
         else None
     )
-    app = create_hub_app(store=HermesStore(args.db), allowed_roots=roots, providers=providers)
+    config = load_config()
+    app = create_hub_app(store=HermesStore(args.db), allowed_roots=roots, providers=providers, pmo_config=config)
+    beat = app.state.heartbeat
+
+    def projects() -> list[Path]:
+        return [p for r in roots for p in sorted(Path(r).expanduser().iterdir()) if p.is_dir() and not p.name.startswith(".")]
+
+    beat.start(projects, device="mac-studio", interval=float((config or {}).get("heartbeat_seconds", 3600)))
     uvicorn.run(app, host=args.host, port=args.port)

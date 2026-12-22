@@ -60,3 +60,6 @@ venv/
 Thumbs.db
 *.swp
 *.log
+
+# PMO config holds private project IDs
+config/pmo.json

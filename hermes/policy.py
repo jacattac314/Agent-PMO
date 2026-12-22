@@ -38,6 +38,8 @@ LOW_RISK_ACTIONS = frozenset(
         "git_status",
         "lint_check",
         "read_audit",
+        # Edits confined to an isolated worktree. Merge, push and everything outside it stay sensitive.
+        "isolated_delivery",
     }
 )
 

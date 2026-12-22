@@ -6,13 +6,11 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
-- [ ] `[hermes]` Enable the hourly heartbeat for one pilot project and review a week of runs
+- [ ] `[hermes]` Review 1 week of Heartbeat pilot runs (`hermes-pong`, enabled via `HERMES_HEARTBEAT_SCHEDULER_ENABLED=1`)
 
 ## Next
 
-- [ ] `[hermes]` Run several checklist items in parallel, each in its own worktree and `tmux` session
-- [ ] `[tri-chat]` Search transcripts and checklists with SQLite FTS5 (optional semantic index)
-- [ ] `[voice]` Prototype `POST /chat/voice` with `mlx-whisper` → `dispatch_turn()` ([spec](docs/voice-cli.md))
+- [ ] `[voice]` Install `mlx-whisper` + benchmark latency on Mac Studio and MacBook (`POST /chat/voice` endpoint is ready)
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
@@ -37,6 +35,9 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] Heartbeat pilot (opt-in): planning, approval holds, checkpoints, stall recovery, two-fix stop, single notification
 - [x] Worker daemon (`node_agent.py`, `:8766`) with constant-time Bearer auth, hub health probing, and `node_id` turn forwarding from `/chat/send`
 - [x] Mobile alerts via `ntfy` (`NTFY_TOPIC_URL`) alongside macOS banners and optional iMessage
+- [x] SQLite FTS5 full-text search across transcripts and checklists (`GET /search`)
+- [x] Parallel checklist execution in isolated git worktrees with optional `tmux` sessions (`POST /projects/{project_name}/checklist/run-parallel`)
+- [x] Local-first Voice endpoint (`POST /chat/voice` via `voice.py` / `mlx-whisper` adapter)
 
 **Quality**
 - [x] pytest suite (61/61) and 13 Playwright gates across phone and desktop, light and dark, XSS sanitization

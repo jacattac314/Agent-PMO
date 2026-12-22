@@ -146,6 +146,60 @@ paths:
       responses:
         "200":
           description: Hub health summary
+  /search:
+    get:
+      summary: Full-text search across transcripts and checklists (SQLite FTS5)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: project
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Matching message and checklist snippets
+  /chat/voice:
+    post:
+      summary: Transcribe local audio via mlx-whisper and dispatch turn
+      responses:
+        "200":
+          description: Consolidated agent response with voice transcript metadata
+        "400":
+          description: Empty, oversized, or unsupported audio payload
+        "503":
+          description: mlx-whisper not installed
+  /projects/{project_name}/checklist/run-parallel:
+    post:
+      summary: Run up to max_parallel pending checklist items concurrently in isolated worktrees
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: max_parallel
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+            default: 2
+      responses:
+        "200":
+          description: Parallel execution results and updated checklist progress
   /chat/history:
     get:
       summary: Read recent shared transcript

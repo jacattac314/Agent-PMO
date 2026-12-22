@@ -118,9 +118,9 @@ class FailureRecoveryDrillsTests(unittest.TestCase):
                 hub_store.upsert_node({"node_id": "macbook", "role": "worker", "platform": "macos", "url": worker_srv.url, "online": False})
                 flushed = disp.flush_queued_for_node("macbook")
                 self.assertTrue(flushed["online"])
-                # Short-TTL job rejected as expired without running; long-TTL job dispatched & verified!
+                # Short-TTL job rejected as expired without running; long-TTL job ran, but an agent reply is not proof
                 self.assertEqual(hub_store.get_job(j_short["job"]["job_id"])["state"], State.EXPIRED.value)
-                self.assertEqual(hub_store.get_job(j_long["job"]["job_id"])["state"], State.VERIFIED.value)
+                self.assertEqual(hub_store.get_job(j_long["job"]["job_id"])["state"], State.UNVERIFIED.value)
                 # Note: turn_off was also queued as low-risk chat_read, so worker ran j_long + turn_off (never j_short!)
                 self.assertIsNone(worker_store.get_job(j_short["job"]["job_id"]))
                 self.assertIsNotNone(worker_store.get_job(j_long["job"]["job_id"]))

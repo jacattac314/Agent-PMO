@@ -17,6 +17,7 @@ class State(str, Enum):
     RUNNING = "running"
     INTERRUPTED = "interrupted"
     FAILED = "failed"
+    UNVERIFIED = "unverified"  # the agent finished, but no check has confirmed the result
     VERIFIED = "verified"
     DENIED = "denied"
     EXPIRED = "expired"

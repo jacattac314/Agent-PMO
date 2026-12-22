@@ -284,7 +284,7 @@ class NodeDispatcher:
         job = self.store.get_job(job_id)
         if not job:
             raise KeyError(f"Unknown job_id '{job_id}'")
-        if job["state"] in (State.VERIFIED.value, State.DENIED.value, State.EXPIRED.value):
+        if job["state"] in (State.VERIFIED.value, State.UNVERIFIED.value, State.DENIED.value, State.EXPIRED.value):
             return {"job": job, "dispatched": False, "idempotent_replay": True}
 
         if job["payload"].get("pmo_task_id"):
@@ -330,7 +330,8 @@ class NodeDispatcher:
                 mode=str(job["payload"].get("mode", "coordinate")),
                 sender="job-dispatcher",
             )
-            final_state = State.VERIFIED.value if turn.get("ok") else State.FAILED.value
+            # An agent's reply is a claim, not proof.
+            final_state = State.UNVERIFIED.value if turn.get("ok") else State.FAILED.value
             job = self.store.update_job(
                 job_id,
                 state=final_state,
@@ -358,7 +359,10 @@ class NodeDispatcher:
 
         if status == 200:
             self.store.set_node_status(job["node_id"], online=True)
-            final_state = State.VERIFIED.value if resp.get("ok") else State.FAILED.value
+            # Judged from the check results themselves, so an older worker's "verified" is not taken on trust.
+            checks = (resp.get("evidence") or {}).get("checks") or {}
+            proven = checks.get("passed") is True and bool(checks.get("checks"))
+            final_state = State.FAILED.value if not resp.get("ok") else State.VERIFIED.value if proven else State.UNVERIFIED.value
             job = self.store.update_job(
                 job_id,
                 state=final_state,

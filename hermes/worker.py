@@ -167,7 +167,7 @@ def create_worker_app(
         existing = worker_store.get_job(req.job_id)
         if existing is not None:
             return {
-                "ok": existing["state"] == State.VERIFIED.value,
+                "ok": existing["state"] in (State.VERIFIED.value, State.UNVERIFIED.value),
                 "idempotent_replay": True,
                 "job_id": existing["job_id"],
                 "node_id": node_id,
@@ -239,7 +239,7 @@ def create_worker_app(
             timeout=int(req.payload.get("timeout", 120)),
             sender="worker-job",
         )
-        final_state = State.VERIFIED.value if turn.get("ok") else State.FAILED.value
+        final_state = State.UNVERIFIED.value if turn.get("ok") else State.FAILED.value
         worker_store.update_job(
             req.job_id,
             state=final_state,

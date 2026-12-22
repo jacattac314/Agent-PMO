@@ -34,3 +34,22 @@ flowchart TD
 - v1.0: owner seven-layer baseline.
 - v1.1: optional Antigravity execution route proposed.
 - v1.2: EAC governance, provider abstraction and explicit direct-agent fallback; plan only, no code or live tests.
+
+## v1.3 checkpoint — 2026-12-22
+Research intake implemented and published; eight isolated tests passed locally before publication. Independent review and exact-head CI pending. Private Mac code and live Antigravity execution remain unverified.
+```mermaid
+flowchart TD
+ U[User experience] --> G[Secure gateway: unverified]
+ G --> H[Hermes control plane]
+ R[Research intake: implemented, locally tested] --> H
+ H --> E[EAC: proposed]
+ E --> A[Antigravity: proposed]
+ E --> D[Direct agents]
+ A --> W[Distributed execution: unverified]
+ D --> W
+ W --> Q[AEIL gate: evidence collector pending]
+ Q -->|failure| W
+ Q --> S[GitHub and SQLite]
+ S --> H
+```
+See EAC-AEIL.md. Next: independent evidence collection and durable incomplete-run tracking. No new scheduler.

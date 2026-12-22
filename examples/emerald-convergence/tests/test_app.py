@@ -59,6 +59,10 @@ class Project(unittest.TestCase):
         for line in ("import os", "from subprocess import run", "open('x')", "eval('1')", "().__class__", "from . import x"):
             self.assertIsNone(contest.extract(f"```python\n{line}\ndef standings(r):\n    return []\n```"), line)
 
+    def test_size_ignores_comments_and_layout(self):
+        long = "def standings(r):\n    'what it does'\n    # note\n    return  []\n"
+        self.assertEqual(contest.size(long), contest.size("def standings(r): return []"))
+
     def test_endless_code_is_stopped(self):
         self.assertFalse(contest.run_check("def standings(r):\n    while True: pass\n", "empty"))
 

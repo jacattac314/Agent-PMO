@@ -177,19 +177,23 @@ class Run:
                             f"Reviews of everyone's work:\n\n{notes}\n\nFix anything the reviews got right about yours. Ignore anything they got wrong. {CODE_RULE}")
         for n, text in revised.items():
             self._keep(self.final, n, text)
+        # Evidence before opinion: agents argued that working rivals were broken until the results were on the ballot
+        passed = {o: sum(run_check(self.final[o], c) for c in CHECK_NAMES) for o in order}
+        for o in order:
+            self.emit("candidate.checked", agent=o, passed=passed[o], total=len(CHECK_NAMES), size=size(self.final[o]))
         reasons = ""
         for round_no in range(1, MAX_VOTE_ROUNDS + 1):
-            listing = "\n\n".join(f"### Solution {i + 1}\n```python\n{self.final[o]}```" for i, o in enumerate(order))
+            listing = "\n\n".join(f"### Solution {i + 1} (passed {passed[o]} of {len(CHECK_NAMES)} checks, {size(self.final[o])} characters)\n```python\n{self.final[o]}```" for i, o in enumerate(order))
             votes = {}
 
             def count(n, text, votes=votes, round_no=round_no):
                 m = re.search(r"VOTE:\s*(\d+)", text)
                 if m and 1 <= int(m[1]) <= len(order):
                     votes[n] = order[int(m[1]) - 1]
-                    self.emit("agent.vote", agent=n, choice=votes[n], round=round_no)
+                    self.emit("agent.vote", agent=n, choice=votes[n], round=round_no, reason=text.strip()[:300])
 
-            voters = self._all("vote", lambda n: f"{SPEC}\nPick the one solution to ship. A solution that breaks the spec can't win. "
-                               f"If several meet it, pick the shortest of those, and if that is close, the lowest number. Taste doesn't count.\n\n{listing}\n{reasons}\nReply with one line: VOTE: <number> because <reason in under 25 words>", count)
+            voters = self._all("vote", lambda n: f"{SPEC}\nPick the one solution to ship. Hermes ran the same checks on each. The most checks passed wins. "
+                               f"On a tie, the fewest characters wins. Use the numbers in the headings, not taste.\n\n{listing}\n{reasons}\nReply with one line: VOTE: <number> because <reason in under 25 words>", count)
             if len(self.live) > 1 and set(votes) == set(self.live) and len(set(votes.values())) == 1:
                 choice = next(iter(votes.values()))
                 self.emit("consensus.reached", choice=choice, round=round_no)
@@ -233,6 +237,15 @@ class Run:
     def record(self):
         return {"run": self.id, "started": self.started, "goal": self.goal, "source": "real agents",
                 "events": self.events, "stats": self.stats, "drafts": self.draft, "finals": self.final}
+
+
+def size(code):
+    """Length without comments, docstrings or layout, so agents compare a measured number and not a guess."""
+    tree = ast.parse(code)
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.FunctionDef)) and ast.get_docstring(n, clean=False) is not None:
+            n.body = n.body[1:] or [ast.Pass()]
+    return len(re.sub(r"\s+", "", ast.unparse(tree)))
 
 
 def extract(text):

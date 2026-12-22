@@ -403,5 +403,7 @@
     return () => src.close();
   }
 
-  return { View, reduce, initial, agreement, describe, spoken, agentWord, follow, v10, COLORS, DWELL };
+  const outcome = (events) => events.reduce(reduce, initial()).phase;
+
+  return { View, outcome, reduce, initial, agreement, describe, spoken, agentWord, follow, v10, COLORS, DWELL };
 });

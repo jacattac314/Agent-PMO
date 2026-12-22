@@ -125,6 +125,7 @@ async function send(message, names, mode) {
   controls();
 }
 
+const ENDING = { verified: 'Verified', unresolved: 'No agreement', failed: 'Not verified', cancelled: 'Stopped' };
 const busy = () => run && !run.over;
 function controls() {
   const b = busy(), text = $('msg').value.trim(), g = $('go');
@@ -143,14 +144,14 @@ const chip = (text, f) => { const b = el('button', '', text); b.type = 'button';
 function choose() {
   const v = $('pick').value;
   if (v.startsWith('case:')) showCase(v.slice(5));
-  else if (v === 'rec') showRecording(window.RECORDING);
+  else if (v.startsWith('saved:')) showRecording(window.RECORDINGS[+v.slice(6)]);
   else if (v.startsWith('rec:')) fetch(`/recordings/${v.slice(4)}`).then((r) => r.json()).then(showRecording);
 }
 $('pick').onchange = choose;
 (async function start() {
   try { const r = await fetch('/agents'); if (r.ok) { agents = await r.json(); live = Array.isArray(agents); } } catch { /* a saved preview has no server */ }
   const real = el('optgroup'), test = el('optgroup'); real.label = 'Real runs'; test.label = 'Test events'; const opt = (g, v, t) => { const o = el('option', '', t); o.value = v; g.append(o); };
-  if (window.RECORDING) opt(real, 'rec', 'Recorded contest');
+  (window.RECORDINGS || []).forEach((r, i) => opt(real, `saved:${i}`, `${ENDING[EC.outcome(r.events)] || 'Contest'}, ${r.events[0].data.agents.length} agent${r.events[0].data.agents.length > 1 ? 's' : ''}`));
   if (live) { const ids = await (await fetch('/recordings')).json(); ids.forEach((id, i) => opt(real, `rec:${id}`, i ? `Recording ${id.slice(0, 4)}` : 'Latest contest')); }
   Object.entries(FX.CASES).forEach(([k, c]) => opt(test, `case:${k}`, c[0]));
   $('pick').append(...(real.children.length ? [real, test] : [test]));

@@ -12,7 +12,9 @@ python3 server.py
 
 Open `http://127.0.0.1:8799` and choose **Run the practice project**. It needs Python 3.10 or later and at least one agent from `agents.json`. Agents that aren't installed are left out.
 
-The practice project asks every agent to write the same league table function. They review each other's code, revise, and vote for up to two rounds. If every running agent picks the same solution, 13 checks run against it. The standings score each agent's first draft and final version with the same checks.
+The practice project asks every agent to write the same league table function. They review each other's code and revise. Hermes runs 13 checks on every version and puts the results and sizes on the ballot, then the agents vote for up to two rounds. If every running agent picks the same solution, the checks run on it again before it counts as verified. The standings score each agent's first draft and final version with the same checks.
+
+The checks come before the vote for a reason. In the first four contests here with more than one agent, that evidence wasn't on the ballot, and all four ended split although every solution worked. Those runs are in `recordings/` with the later ones. The latest, `00f0ba3d63d5`, had the evidence and agreed in the first round. One run is a good sign, not proof.
 
 ## What the motion means
 
@@ -53,6 +55,7 @@ Events look like `{"id": 7, "t": 12.4, "event": "agent.delta", "data": {...}}`, 
 | `agent.delta` | `agent`, `chars`, `thinking` (lengths, not text) |
 | `agent.failed` | `agent`, `reason` |
 | `debate.started`, `collaboration.started` | none |
+| `candidate.checked` | `agent`, `passed`, `total`, `size` (recorded, not drawn) |
 | `agent.vote` | `agent`, `choice` |
 | `consensus.reached`, `consensus.failed` | `choice` or `reason` |
 | `verify.started`, `check.result`, `verify.passed`, `verify.failed` | `total`, `ok`, `passed` |

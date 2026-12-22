@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Hermes operations</title>
+<style>
+:root{--bg:#080B10;--line:#1D2530;--text:#E8EDF3;--soft:#98A4B3;--strand:#00F590;--good:#00F590;--warn:#F5B84B;--bad:#FF7A70}
+@media (prefers-color-scheme:light){:root{--bg:#F5F2EA;--line:#DAD4C5;--text:#142334;--soft:#55616F;--strand:#00A862;--good:#00744A;--warn:#8A5300;--bad:#B3261E}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
+h1{font-size:20px;line-height:1.3;margin:0 0 2px}
+#note{margin:0 0 20px;color:var(--soft);font-size:14px}
+details{border-top:1px solid var(--line)}
+#rows>details:last-child{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;padding:14px 0 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+summary::-webkit-details-marker{display:none}
+summary:focus-visible,a:focus-visible{outline:2px solid var(--strand);outline-offset:3px;border-radius:4px}
+.name{font-weight:600;overflow-wrap:anywhere}
+.status{font-size:13px;font-weight:700;letter-spacing:.03em;line-height:23px;white-space:nowrap}
+.NOMINAL{color:var(--good)}.CAUTION{color:var(--warn)}.NO-GO{color:var(--bad)}.STANDBY,.UNCONFIRMED{color:var(--soft)}
+.do{grid-column:1/-1;margin-top:2px;overflow-wrap:anywhere}
+canvas{grid-column:1/-1;display:block;width:200px;height:44px;margin-top:6px}
+.links{grid-column:1/-1;display:flex;gap:20px}
+a{color:var(--text);text-underline-offset:3px;display:inline-block;padding:10px 0;font-size:14px}
+.more{padding:0 0 18px;font-size:14px}
+.more h2{font-size:15px;margin:12px 0 4px;overflow-wrap:anywhere}
+.more p,.more li{margin:2px 0;overflow-wrap:anywhere}
+.more ul{margin:4px 0;padding-left:18px}
+.quiet{color:var(--soft)}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+</style>
+</head>
+<body>
+<main>
+<h1>Operations</h1>
+<p id="note" role="status">Loading…</p>
+<div id="rows"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), nodes = new Map(), still = matchMedia('(prefers-reduced-motion: reduce)');
+const make = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
+const link = (text, url) => { const a = make('a', text); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
+const safe = (url) => /^https:\/\//.test(url || '');
+const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const STATE = { claiming: 'Assigned', running: 'In progress', ready: 'Waiting to start', verified: 'Verified, saving to Asana', delivered: 'Verified and saved to Asana', escalated: 'Needs a decision', cancelled: 'Cancelled' };
+
+// The Emerald V10 loop, same formula and speed. Drawn only while an agent is really working.
+function v10(u, span, ph) {
+  const s = span / 100, env = Math.pow(Math.sin(Math.PI * u), 1.35), edge = Math.min(1, u * 15, (1 - u) * 15), tap = edge * edge * (3 - 2 * edge),
+    h = (1.5 + 10 * env) * tap * s, w = (3.7 + 2.8 * env) * tap * s, a = u * 20 * Math.PI + ph;
+  return [span * u + w * Math.sin(a), -h * (1 - Math.cos(a))];
+}
+let frame = 0;
+function draw(t) {
+  frame = 0;
+  const live = [...document.querySelectorAll('canvas')];
+  for (const c of live) {
+    const d = devicePixelRatio || 1, g = c.getContext('2d');
+    if (c.width !== 200 * d) { c.width = 200 * d; c.height = 44 * d; }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, 200, 44); g.beginPath();
+    for (let i = 0; i <= 500; i++) { const [x, y] = v10(i / 500, 176, still.matches ? 0 : -t / 1000 * 28); g.lineTo(12 + x, 41 + y); }
+    g.strokeStyle = getComputedStyle(document.body).getPropertyValue('--strand'); g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
+  }
+  if (live.length && !still.matches && !document.hidden) frame = requestAnimationFrame(draw);
+}
+const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
+
+function deliverable(d) {
+  const box = make('section');
+  box.append(make('h2', d.title), make('p', `${STATE[d.state] || d.state}. ${when(d.updated_at)}.`));
+  if (d.blocker) box.append(make('p', d.blocker));
+  if (d.commit_sha) { const p = make('p', 'Commit '); p.append(make('code', d.commit_sha.slice(0, 12)), `, ${d.files.join(', ')}`); box.append(p); }
+  const list = make('ul');
+  for (const c of d.checks) list.append(make('li', `Check ${c.name}: exit ${c.exit_code}, ${c.tests_run} tests passed`));
+  for (const [id, text] of Object.entries(d.criteria)) list.append(make('li', `${id}: ${text}`));
+  for (const o of d.outstanding) list.append(make('li', `Outstanding: ${o}`));
+  for (const a of d.attempts) list.append(make('li', `Attempt ${a.attempt}, ${a.agent}: ${a.state}${a.cause ? '. ' + a.cause : ''} (${a.run_id})`, 'quiet'));
+  box.append(list);
+  if (d.reviewer) box.append(make('p', `Built by ${d.agent}, reviewed by ${d.reviewer}${d.same_vendor_review ? ' (same vendor)' : ''}.`, 'quiet'));
+  if (d.unsaved_writes) box.append(make('p', `${d.unsaved_writes} ${d.unsaved_writes === 1 ? 'update is' : 'updates are'} still waiting to be saved to Asana.`));
+  if (safe(d.url)) box.append(link('Open this task in Asana', d.url));
+  return box;
+}
+
+function row(r) {
+  let n = nodes.get(r.id);
+  if (!n) { n = { el: make('details'), json: '' }; nodes.set(r.id, n); }
+  const json = JSON.stringify(r);
+  if (json === n.json) return n.el;
+  n.json = json;
+  const head = make('summary'), links = make('div', '', 'links'), more = make('div', '', 'more');
+  head.append(make('span', r.name, 'name'), make('span', r.status, `status ${r.status}`), make('span', r.remediation, 'do'));
+  if (r.active) { const c = make('canvas'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'An agent is working'); head.append(c); }
+  if (safe(r.asana_url)) links.append(link('Asana', r.asana_url));
+  if (safe(r.evidence_url)) links.append(link('Evidence', r.evidence_url));
+  more.append(make('p', `Status ${r.source}.`, 'quiet'), ...r.deliverables.map(deliverable));
+  for (const h of r.held) more.append(make('p', `Not started: ${h.title}. ${h.reason}.`));
+  if (!r.deliverables.length && !r.held.length) more.append(make('p', 'Hermes has not verified anything here yet.'));
+  if (links.children.length) head.append(links);
+  n.el.replaceChildren(head, more);
+  return n.el;
+}
+
+async function load() {
+  let next = 30000;
+  try {
+    const res = await fetch('/pmo/brief');
+    if (res.status === 401) throw new Error('Sign in on the main Hermes page first.');
+    if (!res.ok) throw new Error((await res.json()).detail || 'Hermes could not answer.');
+    const b = await res.json();
+    const want = b.rows.map(row);
+    if (want.some((e, i) => $('rows').children[i] !== e) || $('rows').children.length !== want.length) $('rows').replaceChildren(...want);
+    $('note').textContent = !b.record_read_at ? 'Asana has not been read yet.' : `Asana read ${when(b.record_read_at)}${b.record_fresh ? '' : '. That is out of date'}`;
+    if (b.rows.some((r) => r.active)) { next = 4000; wake(); }
+  } catch (e) {
+    $('note').textContent = e instanceof TypeError ? 'Hermes is not reachable. Showing the last view.' : e.message;
+  }
+  setTimeout(load, next);
+}
+document.addEventListener('visibilitychange', wake);
+load();
+</script>
+</body>
+</html>

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import datetime as dt
-from pathlib import Path
 import threading
+import time
+from pathlib import Path
 from typing import Any, Callable
 
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
@@ -57,18 +58,22 @@ class HeartbeatScheduler:
                 self.store.append_audit(event_type="heartbeat_error", actor="hermes", project=path.name, details={"error": type(exc).__name__})
 
         def loop() -> None:
+            due = 0.0
             while not stop.is_set():
                 if self.digest_fn is not None:
                     try:
                         self.digest_fn()
                     except Exception as exc:
                         self.store.append_audit(event_type="digest_error", actor="hermes", details={"error": type(exc).__name__})
-                for path in projects():
+                now = time.monotonic()
+                ready = projects() if now >= due else []
+                due = now + interval if now >= due else due
+                for path in ready:
                     busy = self._running.get(path.name)
                     if self.store.get_heartbeat_state(path.name)["enabled"] and not (busy and busy.is_alive()):
                         self._running[path.name] = threading.Thread(target=one, args=(path,), daemon=True)
                         self._running[path.name].start()
-                stop.wait(interval)
+                stop.wait(min(interval, 60.0))  # wakes each minute so the 08:00 digest is on time
 
         if self.scheduler_enabled:
             threading.Thread(target=loop, daemon=True, name="hermes-heartbeat").start()

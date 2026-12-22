@@ -136,7 +136,9 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
             notifications: list[tuple[str, dict]] = []
             now = dt.datetime(2026, 12, 21, 10, 0, tzinfo=dt.timezone.utc)
             worker = FakeProvider("codex")
-            reviewer = FakeProvider("claude")
+            verdict = {"value": '{"verdict": "approve"}'}
+            reviewer = FakeProvider("claude", handler=lambda _m, _p, _proj: ProviderResult("claude", True, 0, verdict["value"]))
+            checks = {"value": (True, "1 of 1 checks passed")}
             hb = HeartbeatScheduler(
                 store=store,
                 policy=policy,
@@ -145,6 +147,7 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
                 scheduler_enabled=False,
                 clock=lambda: now,
                 notify_fn=lambda k, p: (notifications.append((k, p)) or True),
+                check_fn=lambda _repo: checks["value"],
             )
             try:
                 store.add_checklist_item(project="Pilot", title="Run low-risk check", agent="codex")
@@ -154,23 +157,23 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
                 # Enable global + project opt-in -> verifies low-risk item and notifies once
                 hb.scheduler_enabled = True
                 hb.set_project_enabled("Pilot", True)
-                r1 = hb.tick("Pilot", action="run_tests")
+                r1 = hb.tick("Pilot", repo_path=base, action="run_tests")
                 self.assertEqual(r1["status"], "verified")
                 self.assertTrue(r1["notified"])
                 self.assertEqual(r1["reviewer"], "claude")
 
                 # Subsequent idle tick is completely silent
-                r2 = hb.tick("Pilot", action="run_tests")
+                r2 = hb.tick("Pilot", repo_path=base, action="run_tests")
                 self.assertEqual(r2["status"], "idle")
                 self.assertFalse(r2["notified"])
                 self.assertEqual(len(notifications), 1)
 
                 # Sensitive action holds for human approval & notifies once (silent on repeat tick)
                 store.add_checklist_item(project="Pilot", title="Merge PR", agent="codex")
-                r3 = hb.tick("Pilot", action="worktree_merge")
+                r3 = hb.tick("Pilot", repo_path=base, action="worktree_merge")
                 self.assertEqual(r3["status"], "awaiting_approval")
                 self.assertTrue(r3["notified"])
-                r4 = hb.tick("Pilot", action="worktree_merge")
+                r4 = hb.tick("Pilot", repo_path=base, action="worktree_merge")
                 self.assertEqual(r4["status"], "awaiting_approval")
                 self.assertFalse(r4["notified"])
 
@@ -191,15 +194,34 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
                     scheduler_enabled=True,
                     clock=lambda: now,
                     notify_fn=lambda k, p: (notifications.append((k, p)) or True),
+                    check_fn=lambda _repo: checks["value"],
                 )
                 hb2.set_project_enabled("FailProj", True)
                 store.add_checklist_item(project="FailProj", title="Fix flaky build", agent="codex")
-                self.assertEqual(hb2.tick("FailProj", action="run_tests")["status"], "retry_scheduled")
-                self.assertEqual(hb2.tick("FailProj", action="run_tests")["status"], "stopped_two_fix_limit")
+                self.assertEqual(hb2.tick("FailProj", repo_path=base, action="run_tests")["status"], "retry_scheduled")
+                self.assertEqual(hb2.tick("FailProj", repo_path=base, action="run_tests")["status"], "stopped_two_fix_limit")
                 # Repeat tick stays stopped and silent
-                r_repeat = hb2.tick("FailProj", action="run_tests")
+                r_repeat = hb2.tick("FailProj", repo_path=base, action="run_tests")
                 self.assertEqual(r_repeat["status"], "stopped_two_fix_limit")
                 self.assertFalse(r_repeat["notified"])
+
+                # A confident reply never verifies anything: no checks, a red check, a rejection and silence all fail
+                def outcome(project: str) -> str:
+                    hb.set_project_enabled(project, True)
+                    store.add_checklist_item(project=project, title="Claimed done", agent="codex")
+                    status = hb.tick(project, repo_path=base, action="run_tests")["status"]
+                    self.assertNotEqual(store.list_checklist(project)[0]["status"], "verified")
+                    return status
+
+                verdict["value"] = '{"verdict": "reject", "reason": "tests prove nothing"}'
+                self.assertEqual(outcome("Rejected"), "retry_scheduled")
+                verdict["value"] = "Looks great to me!"
+                self.assertEqual(outcome("NoVerdict"), "retry_scheduled")
+                verdict["value"] = '{"verdict": "approve"}'
+                checks["value"] = (False, "0 of 1 checks passed")
+                self.assertEqual(outcome("RedCheck"), "retry_scheduled")
+                hb.check_fn = None
+                self.assertEqual(outcome("NoChecks"), "blocked_no_checks")
             finally:
                 store.close()
 

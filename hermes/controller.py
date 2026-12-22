@@ -136,31 +136,35 @@ class DeliveryController:
         return all(row["status"] == "saved" for row in self.records.outbox(task_id))
 
     def _apply(self, row: dict[str, Any]) -> None:
-        task_id, payload = row["task_id"], row["payload"]
-        if row["op"] == "state":
+        task_id, payload, op = row["task_id"], row["payload"], row["op"]
+        if op == "complete" or row["event_key"].endswith((":evidence", ":delivered")):
+            self._must_be_clear(task_id)
+        if op == "state":
             self.tracker.set_state(task_id, payload)
-        elif row["op"] == "comment":
+        elif op == "comment":
             self.tracker.comment_once(task_id, row["event_key"], payload["text"])
-        elif row["op"] == "complete":
-            # Checked again at the moment of completion, against the record and the repository as they are now.
-            a = self.records.assignment(task_id)
-            if a and a["project"] not in self._repos:
-                raise TrackerUnavailable("completed when its own project's heartbeat runs")
-            task = self.tracker.get(task_id)
-            if a is None or a["state"] != "verified":
-                raise TrackerRejected("not completed: Hermes has not verified this deliverable")
-            missing = v.clearance(
-                a["evidence"] or {},
-                repo=self._repos[a["project"]],
-                contract=parse_contract(task.notes, self.checks),
-                contract_hash=contract_hash(task.name, task.notes),
-                evidence_dir=self.evidence_root / str((a["evidence"] or {}).get("attempt_id") or "none"),
-            )
-            if missing:
-                raise TrackerRejected(f"not completed: {'; '.join(missing[:3])}")
+        elif op == "complete":
             self.tracker.complete(task_id)
         else:
-            raise TrackerRejected(f"unknown write '{row['op']}'")
+            raise TrackerRejected(f"unknown write '{op}'")
+
+    def _must_be_clear(self, task_id: str) -> None:
+        """Nothing that says "verified" reaches the record unless it is still true of the record and repository right now."""
+        a = self.records.assignment(task_id)
+        if a and a["project"] not in self._repos:
+            raise TrackerUnavailable("saved when its own project's heartbeat runs")
+        task = self.tracker.get(task_id)
+        if a is None or a["state"] != "verified":
+            raise TrackerRejected("not completed: Hermes has not verified this deliverable")
+        missing = v.clearance(
+            a["evidence"] or {},
+            repo=self._repos[a["project"]],
+            contract=parse_contract(task.notes, self.checks),
+            contract_hash=contract_hash(task.name, task.notes),
+            evidence_dir=self.evidence_root / str((a["evidence"] or {}).get("attempt_id") or "none"),
+        )
+        if missing:
+            raise TrackerRejected(f"not completed: {'; '.join(missing[:3])}")
 
     def _read_backlog(self) -> list[tuple[TrackedTask, list[TrackedTask]]]:
         streams = self.tracker.workstreams()
@@ -528,7 +532,7 @@ class _Attempt:
         if reply.cancelled or self._cancelled():
             return self._halt("cancelled", "cancelled")
         if reply.exit_code != 0 and (reply.quota_exhausted or reply.exit_code == 127):
-            self.c.store.mark_agent_exhausted(self.worker.name, reason="limit reached or not installed")
+            self.c.store.mark_agent_exhausted(self.worker.name, reason="limit reached or not installed", now=self.c.clock())
             return self._halt("unavailable", f"unavailable: {self.worker.name} reached a limit or is not installed")
         claim = v.last_json(reply.output, "summary") or {}
         outstanding = claim.get("outstanding") if isinstance(claim.get("outstanding"), list) else []
@@ -593,7 +597,7 @@ class _Attempt:
         review["reviewed_sha"] = sha if review["usable"] else ""
         self.c.records.update_run(self.run["run_id"], result={"review": review})
         if not review["usable"]:
-            self.c.store.mark_agent_exhausted(self.reviewer.name, reason="no usable review", cooldown_seconds=1800)
+            self.c.store.mark_agent_exhausted(self.reviewer.name, reason="no usable review", cooldown_seconds=1800, now=self.c.clock())
             return self._halt("unavailable", f"unavailable: {self.reviewer.name} gave no usable review ({review['problems'][0]})")
         if not review["approved"]:
             return self._fail("review_rejected", "\n".join(review["problems"] + review["findings"]))

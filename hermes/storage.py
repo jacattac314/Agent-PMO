@@ -863,8 +863,8 @@ class HermesStore:
 
     # ---- Quota State ----
 
-    def mark_agent_exhausted(self, agent: str, *, reason: str = "", cooldown_seconds: int = 3600) -> None:
-        now_dt = dt.datetime.now(dt.timezone.utc)
+    def mark_agent_exhausted(self, agent: str, *, reason: str = "", cooldown_seconds: int = 3600, now: dt.datetime | None = None) -> None:
+        now_dt = now or dt.datetime.now(dt.timezone.utc)
         cooldown_until = (now_dt + dt.timedelta(seconds=cooldown_seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
         with self._lock:
             self._conn.execute(

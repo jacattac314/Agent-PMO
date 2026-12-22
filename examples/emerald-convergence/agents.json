@@ -1,0 +1,10 @@
+{
+  "haiku":  {"label": "Haiku",  "family": "claude", "shade": 1,  "kind": "claude", "model": "haiku"},
+  "sonnet": {"label": "Sonnet", "family": "claude", "shade": 0,  "kind": "claude", "model": "sonnet"},
+  "opus":   {"label": "Opus",   "family": "claude", "shade": -1, "kind": "claude", "model": "opus"},
+  "gemini": {"label": "Gemini", "family": "gemini", "kind": "command", "command": ["gemini"]},
+  "codex":  {"label": "Codex",  "family": "codex",  "kind": "command", "command": ["codex", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "-"]},
+  "grok":   {"label": "Grok",   "family": "grok",   "kind": "command", "command": ["grok"]},
+  "muse":   {"label": "Muse",   "family": "muse",   "kind": "command", "command": ["muse"]},
+  "local":  {"label": "Local",  "family": "local",  "kind": "ollama",  "model": "qwen3:30b", "url": "http://127.0.0.1:11434"}
+}

@@ -1,12 +1,10 @@
 # Agent PMO · Hermes
 
-**A local-first control plane for supervising AI coding agents from a phone.**
+**An evidence-driven AI delivery control plane for coordinating agents, projects and distributed execution.**
 One request goes in. Hermes picks the agent and the device, holds anything consequential for human approval, and returns one result with evidence.
 
 ![Python](https://img.shields.io/badge/Python-FastAPI-0b1727?logo=python&logoColor=white)
 ![SQLite](https://img.shields.io/badge/State-SQLite%20WAL-0b1727?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/pytest-61%2F61%20(local)-65e5bd)
-![Playwright](https://img.shields.io/badge/Playwright-13%20browser%20gates-65e5bd)
 ![Network](https://img.shields.io/badge/Network-Tailscale%20only-0b1727?logo=tailscale&logoColor=white)
 
 ![Architecture: an iPhone or desktop operator sends a request to a local-first coordinator. A policy gate routes approved work to a selected project device. A durable record holds approvals, jobs and results for the operator.](docs/architecture.svg)
@@ -14,6 +12,18 @@ One request goes in. Hermes picks the agent and the device, holds anything conse
 [Example run](docs/walkthrough.md) · [Architecture](docs/architecture.md) · [Hermes v2 spec](docs/hermes-agent-v2.md) · [Decisions](adrs/README.md) · [Runbooks](runbooks/README.md) · [Roadmap](ROADMAP.md)
 
 ---
+
+## Project at a glance
+
+Hermes is designed to turn an objective into delegated work, independently verified results and measurable operational improvements. The public repository is a documentation-first portfolio with selected assurance code; the private application is not distributed here.
+
+| Evidence level | Current scope |
+| --- | --- |
+| Public implementation | Assurance gate, research intake and CI workflow |
+| Owner-reported local implementation | Control plane, mobile PWA, security, agent routing and heartbeat pilot |
+| Roadmap | Durable execution history, independent evidence collection, distributed execution and supervisor feedback |
+
+**Start here:** [Workforce and execution roadmap](docs/architecture/WORKFORCE-AND-EXECUTION-ROADMAP.md) · [System architecture](docs/architecture/HERMES-SYSTEM.md) · [Assurance architecture](docs/architecture/EAC-AEIL.md)
 
 ## The problem
 
@@ -39,7 +49,7 @@ Agent PMO answers them by separating *deciding* (routing, policy, approval) from
 
 ## What's built
 
-Implemented in a private codebase on my own hardware (`overseer/hermes_v2/`) and verified locally. This public repository holds the design, decisions and operating procedures; it is not a hosted service.
+Reported as implemented and locally tested in a private codebase on my own hardware (`overseer/hermes_v2/`). These private test results are historical owner-reported evidence, not independently reproducible from this repository. This public repository holds the design, decisions and operating procedures; it is not a hosted service.
 
 | Capability | Where | How it's verified |
 | --- | --- | --- |
@@ -67,7 +77,7 @@ Implemented in a private codebase on my own hardware (`overseer/hermes_v2/`) and
 
 | Area | State |
 | --- | --- |
-| Control plane, PWA, state, security, checklists | **Built and verified locally** |
+| Control plane, PWA, state, security, checklists | **Owner-reported local verification** |
 | Hourly heartbeat loop | **Built, off by default** (`HERMES_HEARTBEAT_SCHEDULER_ENABLED=0`) until the pilot is enabled |
 | Optional providers (`@grok`, `@muse`) and `ntfy` push | **Optional**, configured through local `.env`, never committed |
 | Hub-to-worker turn dispatch (`node_agent.py`) | **Partial**: authenticated health probing works; routing a turn to a chosen worker is next |
@@ -85,6 +95,16 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 | [`adrs/`](adrs/README.md) | Architecture Decision Records: why the system is shaped this way |
 | [`runbooks/`](runbooks/README.md) | How to start, verify and recover the hub |
 | [`ROADMAP.md`](ROADMAP.md) | Phases, what's next and what's done |
+
+## Reproduce public assurance tests
+
+From the repository root on the development branch, using Python 3.12:
+
+```sh
+python -m unittest discover -s tests -p 'test_assurance_*.py' -v
+```
+
+See the [CI workflow](.github/workflows/development-assurance.yml). Passing local tests alone do not establish live agent reliability or independent approval.
 
 ## Public-repo hygiene
 

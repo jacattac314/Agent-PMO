@@ -1,15 +1,15 @@
-# Open-source shortlist
+# Open-Source Shortlist & Integration Status
 
 [Back to the overview](../README.md)
 
-These are candidates, not installed integrations. Keep the first implementation to one project and one authorized device. Add one tool at a time and keep it only if it passes the check below.
+Each tool is evaluated against a concrete acceptance check before earning adoption in the live Mac Studio deployment.
 
-| Priority | Tool | What it adds | What earns adoption |
-| --- | --- | --- | --- |
-| 1. First plugin | [GitHub MCP Server](https://github.com/github/github-mcp-server) | Read-only PR and check status from one authorized repo. | Report the failed check with a source link; no repository writes available. Restrict the actual credential as well as the exposed tools. |
-| 2. First reliability spike | [DBOS Python](https://docs.dbos.dev/python/programming-guide) | Durable queues and checkpointed workflows; compare against the simple SQLite baseline. | Interrupt and restart a job: it resumes or stops explicitly, without replaying a non-idempotent action or using an expired approval. Evaluate Postgres separately if the deployment needs it. |
-| 3. After the first end-to-end run | [OpenTelemetry Python](https://opentelemetry.io/docs/languages/python/) | A trace across request, approval, queue, execution, and result. | Explain where time went using a local trace, without exporting raw prompts or output. Trace telemetry is not the approval audit log. |
-| 4. Once policy is shared across components | [Open Policy Agent](https://www.openpolicyagent.org/docs) | Testable allow, deny, and review decisions outside the model. | Run the same policy cases at the hub and worker. The app still verifies operator identity, records approval, and enforces the decision. |
-| 5. Voice follow-up | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Local speech-to-text alternative to the proposed MLX Whisper path. | Compare push-to-talk transcription accuracy and latency on Apple Silicon. Keep one engine; speech-to-text does not add calling or phone numbers. |
+| Priority | Tool | What it adds | Current Status | What earns live adoption |
+| --- | --- | --- | --- | --- |
+| 1. First plugin | [GitHub MCP Server](https://github.com/github/github-mcp-server) / Read-Only API | Read-only PR and check status from allowlisted repos. | **Read-only client implemented & tested** (`hermes/github_readonly.py`, `GET /github/pr-status`); live MCP/token wiring pending hardware setup. | Report failed checks with source links; enforce read-only token and repo allowlist. |
+| 2. Reliability spike | [DBOS Python](https://docs.dbos.dev/python/programming-guide) | Durable queues and checkpointed workflows vs. SQLite WAL baseline. | **SQLite WAL baseline implemented & drill-tested** (`hermes/storage.py`, `tests/test_failure_drills.py`); DBOS comparison optional later. | Prove interrupt/restart recovery improves meaningfully over the SQLite WAL + idempotency baseline. |
+| 3. Observability | [OpenTelemetry Python](https://opentelemetry.io/docs/languages/python/) | Trace across request, approval, queue, execution, and failover. | **Local tracer + optional OTel bridge implemented & tested** (`hermes/telemetry.py`, `GET /traces`). | Explain latency/failovers from local traces without exporting raw prompts or secrets. |
+| 4. Shared policy | [Open Policy Agent](https://www.openpolicyagent.org/docs) | Shared testable allow/deny/review policy across hub and workers. | **Shared Python `PolicyEngine` + `external_evaluator` hook implemented** (`hermes/policy.py`, fail-closed on OPA errors). | Run identical Rego/JSON policy bundles at hub and workers once rule count outgrows Python allowlists. |
+| 5. Voice follow-up | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Local STT alternative to `mlx-whisper`. | **Both backends + WER/latency benchmark harness implemented** (`hermes/voice.py`). | Benchmark on physical Apple Silicon hardware and keep one engine. |
 
-**First useful slice:** ask from a phone, “What failed on this PR?” Get the precise check, a direct link, and a traceable result. Keep it read-only before adding local execution or more devices.
+**First useful slice (implemented at `GET /github/pr-status`):** ask from a phone, “What failed on this PR?” Get the precise failing check(s), direct URLs, commit SHA, and a traceable read-only result.

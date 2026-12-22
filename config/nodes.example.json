@@ -1,0 +1,29 @@
+{
+  "nodes": [
+    {
+      "node_id": "mac-studio",
+      "role": "hub",
+      "platform": "macos",
+      "url": "http://127.0.0.1:8765",
+      "tailscale_url": "https://<hub-host>.<tailnet>.ts.net:8443",
+      "capabilities": ["cli", "browser", "files", "apis", "local_models", "voice", "worktree"],
+      "projects": ["Agent-PMO"]
+    },
+    {
+      "node_id": "macbook",
+      "role": "worker",
+      "platform": "macos",
+      "url": "http://<macbook-worker>.<tailnet>.ts.net:8766",
+      "capabilities": ["cli", "browser", "files", "local_models", "worktree"],
+      "projects": ["Agent-PMO"]
+    },
+    {
+      "node_id": "surface",
+      "role": "worker",
+      "platform": "windows",
+      "url": "http://<surface-worker>.<tailnet>.ts.net:8766",
+      "capabilities": ["cli", "browser", "files", "local_apps", "worktree"],
+      "projects": ["Agent-PMO"]
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermes-pmo"
+version = "2.1.0"
+description = "Local-first multi-agent control plane, distributed worker runtime, and AEIL quality gate for Agent PMO."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+server = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+telemetry = [
+    "opentelemetry-api>=1.24",
+    "opentelemetry-sdk>=1.24",
+]
+dev = [
+    "pytest>=8.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+
+[project.scripts]
+hermes-hub = "hermes.hub:main"
+hermes-worker = "hermes.worker:main"
+
+[tool.setuptools.packages.find]
+include = ["hermes*", "assurance*"]

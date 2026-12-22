@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Hermes · Agent PMO</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <style>
+    :root {
+      --bg: #09131f;
+      --surface: #112134;
+      --surface-2: #172b42;
+      --border: #2a425e;
+      --text: #f1f6fd;
+      --muted: #9eb4cc;
+      --accent: #5fe3ba;
+      --blue: #7ab6ff;
+      --warn: #f1c074;
+      --danger: #f57f7f;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #edf2f8;
+      --border: #cfdbe8;
+      --text: #0f1d2e;
+      --muted: #50657c;
+      --accent: #0d8f6b;
+      --blue: #1e64c8;
+      --warn: #b46c00;
+      --danger: #c62828;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { font-weight: 700; letter-spacing: 0.4px; }
+    .brand span { color: var(--accent); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input, button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 14px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #062119; border-color: var(--accent); }
+    button.danger { background: var(--danger); color: #1f0606; border-color: var(--danger); }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 12px;
+      padding: 12px;
+      flex: 1;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-title {
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #transcript {
+      flex: 1;
+      min-height: 360px;
+      max-height: 62vh;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bubble {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      max-width: 92%;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 14px;
+    }
+    .bubble.user { align-self: flex-end; border-color: var(--blue); }
+    .bubble-meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .composer {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .composer input { flex: 1; }
+    .sidebar { display: flex; flex-direction: column; gap: 12px; }
+    .list { padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .badge.ok { color: var(--accent); border-color: var(--accent); }
+    .badge.warn { color: var(--warn); border-color: var(--warn); }
+    .badge.bad { color: var(--danger); border-color: var(--danger); }
+    .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">HERMES · <span>Agent PMO</span></div>
+    <div class="controls">
+      <select id="nodeSelect" aria-label="Target device"></select>
+      <select id="projectSelect" aria-label="Active project"></select>
+      <input id="searchInput" type="search" placeholder="Search transcripts & checklists (FTS5)..." aria-label="Search">
+      <button id="searchBtn" type="button">Search</button>
+      <button id="themeBtn" type="button">Theme</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel" aria-label="Group Chat">
+      <div class="panel-title">
+        <span>Multi-Agent Channel</span>
+        <span id="readinessBadge" class="badge">Checking readiness...</span>
+      </div>
+      <div id="transcript"></div>
+      <form id="chatForm" class="composer">
+        <input id="messageInput" type="text" placeholder="Ask @claude, @codex, @gemini, @local..." required>
+        <button id="voiceBtn" type="button" title="Push-to-talk local voice">Mic</button>
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+
+    <aside class="sidebar">
+      <section class="panel" aria-label="Pending Approvals">
+        <div class="panel-title">
+          <span>Approvals Gate</span>
+          <button id="refreshBtn" type="button">Refresh</button>
+        </div>
+        <div id="approvalsList" class="list"></div>
+      </section>
+
+      <section class="panel" aria-label="Nodes & System of Record">
+        <div class="panel-title">
+          <span>Execution Plane</span>
+          <span id="auditBadge" class="badge">Audit</span>
+        </div>
+        <div id="nodesList" class="list"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    // Strictly XSS-safe rendering: uses textContent and createElement exclusively for dynamic data.
+    const transcriptEl = document.getElementById("transcript");
+    const nodeSelect = document.getElementById("nodeSelect");
+    const projectSelect = document.getElementById("projectSelect");
+    const approvalsList = document.getElementById("approvalsList");
+    const nodesList = document.getElementById("nodesList");
+    const readinessBadge = document.getElementById("readinessBadge");
+    const auditBadge = document.getElementById("auditBadge");
+    const messageInput = document.getElementById("messageInput");
+
+    function clearEl(el) {
+      while (el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function appendBubble(msg) {
+      const wrap = document.createElement("div");
+      wrap.className = "bubble " + (msg.role === "user" ? "user" : "assistant");
+      const meta = document.createElement("div");
+      meta.className = "bubble-meta";
+      meta.textContent = [msg.sender || msg.role, msg.node_id || "", msg.project || "", msg.ts || ""].filter(Boolean).join(" · ");
+      const body = document.createElement("div");
+      body.textContent = msg.content || "";
+      wrap.appendChild(meta);
+      wrap.appendChild(body);
+      transcriptEl.appendChild(wrap);
+      transcriptEl.scrollTop = transcriptEl.scrollHeight;
+    }
+
+    async function refreshState() {
+      const [health, hist, aprs, ready, audit] = await Promise.all([
+        fetch("/chat/health").then(r => r.json()),
+        fetch("/chat/history?limit=50").then(r => r.json()).catch(() => ({ messages: [] })),
+        fetch("/approvals?decision=pending").then(r => r.json()).catch(() => ({ approvals: [] })),
+        fetch("/hermes/readiness").then(r => r.json()).catch(() => ({ score: 0, total: 12 })),
+        fetch("/audit/verify").then(r => r.json()).catch(() => ({ ok: false, verified_entries: 0 })),
+      ]);
+
+      readinessBadge.textContent = "Readiness " + ready.score + "/" + ready.total;
+      readinessBadge.className = "badge " + (ready.score >= 9 ? "ok" : "warn");
+      auditBadge.textContent = audit.ok ? ("Audit OK (" + audit.verified_entries + ")") : "Audit Error";
+      auditBadge.className = "badge " + (audit.ok ? "ok" : "bad");
+
+      const currentNode = nodeSelect.value;
+      clearEl(nodeSelect);
+      clearEl(nodesList);
+      (health.nodes || []).forEach(n => {
+        const opt = document.createElement("option");
+        opt.value = n.node_id;
+        opt.textContent = n.node_id + " (" + n.platform + ")";
+        nodeSelect.appendChild(opt);
+
+        const card = document.createElement("div");
+        card.className = "card";
+        const title = document.createElement("div");
+        title.textContent = n.node_id + " · " + n.platform + " (" + n.role + ")";
+        const st = document.createElement("span");
+        st.className = "badge " + (n.online ? "ok" : "warn");
+        st.textContent = n.online ? "online" : "offline";
+        card.appendChild(title);
+        card.appendChild(st);
+        nodesList.appendChild(card);
+      });
+      if (currentNode) nodeSelect.value = currentNode;
+
+      const currentProject = projectSelect.value;
+      clearEl(projectSelect);
+      const blankOpt = document.createElement("option");
+      blankOpt.value = "";
+      blankOpt.textContent = "(no project)";
+      projectSelect.appendChild(blankOpt);
+      (health.projects || []).forEach(p => {
+        const opt = document.createElement("option");
+        opt.value = p;
+        opt.textContent = p;
+        projectSelect.appendChild(opt);
+      });
+      if (currentProject) projectSelect.value = currentProject;
+
+      clearEl(transcriptEl);
+      (hist.messages || []).forEach(appendBubble);
+
+      clearEl(approvalsList);
+      const pending = aprs.approvals || [];
+      if (!pending.length) {
+        const empty = document.createElement("div");
+        empty.className = "card";
+        empty.textContent = "No pending approvals.";
+        approvalsList.appendChild(empty);
+      } else {
+        pending.forEach(a => {
+          const card = document.createElement("div");
+          card.className = "card";
+          const txt = document.createElement("div");
+          txt.textContent = a.action + " · " + a.project + " on " + a.device;
+          const row = document.createElement("div");
+          row.className = "row";
+          const approveBtn = document.createElement("button");
+          approveBtn.className = "primary";
+          approveBtn.textContent = "Approve";
+          approveBtn.onclick = async () => {
+            await fetch("/approvals/" + encodeURIComponent(a.approval_id) + "/approve", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ actor: "operator" }),
+            });
+            refreshState();
+          };
+          const denyBtn = document.createElement("button");
+          denyBtn.className = "danger";
+          denyBtn.textContent = "Deny";
+          denyBtn.onclick = async () => {
+            await fetch("/approvals/" + encodeURIComponent(a.approval_id) + "/deny", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ actor: "operator", reason: "denied in PWA" }),
+            });
+            refreshState();
+          };
+          row.appendChild(approveBtn);
+          row.appendChild(denyBtn);
+          card.appendChild(txt);
+          card.appendChild(row);
+          approvalsList.appendChild(card);
+        });
+      }
+    }
+
+    document.getElementById("chatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = messageInput.value.trim();
+      if (!text) return;
+      messageInput.value = "";
+      await fetch("/chat/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          project: projectSelect.value,
+          node_id: nodeSelect.value || null,
+        }),
+      });
+      refreshState();
+    });
+
+    document.getElementById("searchBtn").addEventListener("click", async () => {
+      const q = document.getElementById("searchInput").value.trim();
+      if (!q) return refreshState();
+      const data = await fetch("/chat/search?q=" + encodeURIComponent(q)).then(r => r.json());
+      clearEl(transcriptEl);
+      const hits = (data.results && data.results.messages) || [];
+      if (!hits.length) {
+        appendBubble({ role: "assistant", sender: "search", content: "No matching transcripts for: " + q });
+      } else {
+        hits.forEach(appendBubble);
+      }
+    });
+
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      const html = document.documentElement;
+      html.setAttribute("data-theme", html.getAttribute("data-theme") === "dark" ? "light" : "dark");
+    });
+    document.getElementById("refreshBtn").addEventListener("click", refreshState);
+
+    let recorder = null;
+    const voiceBtn = document.getElementById("voiceBtn");
+    voiceBtn.addEventListener("click", async () => {
+      if (recorder && recorder.state === "recording") {
+        recorder.stop();
+        voiceBtn.textContent = "Mic";
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        appendBubble({ role: "assistant", sender: "voice", content: "Microphone capture is not available in this browser." });
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => chunks.push(ev.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(chunks, { type: "audio/webm" });
+        const buf = await blob.arrayBuffer();
+        const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+        await fetch("/chat/voice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ audio_b64: b64, content_type: "audio/webm", project: projectSelect.value, node_id: nodeSelect.value || null }),
+        });
+        refreshState();
+      };
+      recorder.start();
+      voiceBtn.textContent = "Stop";
+    });
+
+    refreshState();
+  </script>
+</body>
+</html>

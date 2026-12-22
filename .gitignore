@@ -25,3 +25,38 @@ __pycache__/
 .venv/
 venv/
 *.bak
+
+# Environment and secrets (never commit)
+.env
+.env.*
+!.env.example
+*.token
+.hermes_node_token
+
+# Local runtime state and databases
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
+*.lock
+.overseer/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.log

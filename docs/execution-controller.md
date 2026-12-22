@@ -7,8 +7,11 @@ Zero-dependency (Python 3 stdlib) execution control plane that fixes the recurri
 1. **Persistent SQLite WAL Queue & Execution History (`hermes_controller/db.py`)**
    - Stores `tasks`, `executions`, `corrective_actions`, `radar_items`, and `controller_state`.
    - Atomic `dedupe_key` and claim locking prevent duplicate tasks from executing concurrently.
-2. **Scoped Multi-Agent Execution (`hermes_controller/agents.py`)**
-   - Discovers and dispatches to available local `claude`, `codex`, `gemini` / `agy`, and local Ollama models.
+2. **Scoped Multi-Agent Execution & Antigravity (`agy`) Integration (`hermes_controller/agents.py`)**
+   - Discovers and dispatches to available local `claude`, `codex`, `antigravity` (`agy`), `gemini`, and local Ollama models.
+   - Invokes `agy` with `--output-format stream-json --mode accept-edits --sandbox --add-dir <worktree>` so every streamed NDJSON event updates the watchdog heartbeat live and persists structured `trace_events`.
+   - Persists `agent_conversation_id` across failed attempts so corrective retries resume with `--conversation <id>` and `--effort high`.
+   - Supports read-only independent auditing via `agy --mode plan --sandbox --effort high --output-format json --json-schema <AUDIT_VERDICT_JSON_SCHEMA>` (fail-closed on malformed JSON, self-review across `antigravity`/`agy`/`gemini` family strictly rejected).
    - Enforces non-interactive workspace-scoped flags and explicitly forbids unrestricted bypass flags.
 3. **Hard Evidence Gate (`hermes_controller/evidence.py`)**
    - A task can **only** transition to `verified` when all four checks pass against real disk/git state:
@@ -57,11 +60,13 @@ python3 -m hermes_controller stop
 # 5. Start the loopback-only local health dashboard (http://127.0.0.1:8788/)
 python3 -m hermes_controller dashboard --port 8788
 
-# 6. Submit a scoped engineering task
+# 6. Submit a scoped engineering task (optionally audited by read-only Antigravity)
 python3 -m hermes_controller submit \
   --project sample-repo \
   --repo "$HOME/Projects/sample-repo" \
   --title "Fix parser edge case" \
+  --agent codex \
+  --reviewer antigravity \
   --test-cmd "python3 -m unittest discover -s tests -v"
 
 # 7. Ingest a Technology Intelligence Radar finding

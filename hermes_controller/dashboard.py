@@ -63,6 +63,10 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
     for ex in snapshot.get("recent_executions") or []:
         gate = "PASS" if ex.get("evidence_gate_passed") else "FAIL"
         files = ", ".join(ex.get("changed_files") or [])[:60] or "none"
+        trace_cnt = len(ex.get("trace_events") or [])
+        test_info = ex.get("test_summary") or "—"
+        if trace_cnt:
+            test_info = f"{test_info} · {trace_cnt} trace evt(s)"
         exec_rows.append(
             "<tr>"
             f"<td><code>{esc(ex['run_id'])}</code></td>"
@@ -72,7 +76,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
             f"<td><span class='badge {esc(ex['status'])}'>{esc(ex['status'])}</span></td>"
             f"<td>{esc(gate)}</td>"
             f"<td>{esc(files)}</td>"
-            f"<td>{esc(ex.get('test_summary') or '—')}</td>"
+            f"<td>{esc(test_info)}</td>"
             "</tr>"
         )
 

@@ -11,7 +11,13 @@ import time
 import unittest
 from pathlib import Path
 
-from hermes_controller.agents import AgentRunResult, build_scoped_command
+from hermes_controller.agents import (
+    AUDIT_VERDICT_JSON_SCHEMA,
+    AgentRunResult,
+    build_scoped_command,
+    invoke_cli_agent,
+    run_agy_independent_audit,
+)
 from hermes_controller.cli import format_status_text, main as cli_main
 from hermes_controller.controller import HermesExecutionController
 from hermes_controller.dashboard import build_health_snapshot, create_dashboard_server, render_dashboard_html
@@ -467,6 +473,232 @@ class TestHermesControllerAcceptance(unittest.TestCase):
         html_doc = render_dashboard_html(build_health_snapshot(self.db))
         self.assertNotIn("<script>alert(1)</script>", html_doc)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html_doc)
+
+    def test_13_antigravity_stream_json_live_heartbeat_and_conversation_continuity(self) -> None:
+        # Verify scoped Antigravity command flags (stream-json, sandbox, conversation, effort, server)
+        cmd = build_scoped_command(
+            "antigravity",
+            "/opt/homebrew/bin/agy",
+            "fix calc bug",
+            self.repo,
+            conversation_id="conv-prev-123",
+            effort="high",
+            use_shared_server=True,
+        )
+        self.assertIn("--mode", cmd)
+        self.assertIn("accept-edits", cmd)
+        self.assertIn("--sandbox", cmd)
+        self.assertIn("--output-format", cmd)
+        self.assertIn("stream-json", cmd)
+        self.assertIn("--conversation", cmd)
+        self.assertIn("conv-prev-123", cmd)
+        self.assertIn("--effort", cmd)
+        self.assertIn("high", cmd)
+        self.assertIn("--server", cmd)
+        for forbidden in FORBIDDEN_CLI_FLAGS:
+            self.assertNotIn(forbidden, cmd)
+
+        # Real subprocess streaming shim named `agy` proving live per-event heartbeats + trace parsing
+        shim_dir = self.root / "bin"
+        shim_dir.mkdir(exist_ok=True)
+        shim = shim_dir / "agy"
+        shim.write_text(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            "events = [\n"
+            "  {'type': 'tool_use', 'tool': 'edit_file', 'conversation_id': 'conv-live-001', 'text': 'Editing calc.py'},\n"
+            "  {'type': 'assistant', 'conversation_id': 'conv-live-001', 'text': 'Running tests'},\n"
+            "  {'type': 'result', 'conversation_id': 'conv-live-001', 'result': 'Updated calc.py cleanly.'},\n"
+            "]\n"
+            "for ev in events:\n"
+            "  print(json.dumps(ev), flush=True)\n",
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+
+        hb_pids: list[int | None] = []
+        seen_events: list[dict] = []
+        res = invoke_cli_agent(
+            "antigravity",
+            "fix calc",
+            self.repo,
+            on_heartbeat=lambda pid: hb_pids.append(pid),
+            on_event=lambda ev: seen_events.append(ev),
+            exe_override=str(shim),
+        )
+        self.assertTrue(res.ok, res.error)
+        self.assertEqual(res.conversation_id, "conv-live-001")
+        self.assertEqual(res.output, "Updated calc.py cleanly.")
+        self.assertEqual(len(res.trace_events), 3)
+        self.assertEqual(len(seen_events), 3)
+        self.assertGreaterEqual(len(hb_pids), 3)
+
+        # End-to-end corrective retry continuity: attempt 1 saves conversation_id & trace, attempt 2 receives it with effort='high'
+        seen_ctx: list[dict] = []
+
+        def agy_continuing_agent(agent: str, prompt: str, worktree: Path, ctx: dict) -> AgentRunResult:
+            seen_ctx.append({"attempt": ctx["attempt_no"], "conv": ctx["conversation_id"], "effort": ctx["effort"]})
+            if ctx["attempt_no"] == 1:
+                (worktree / "calc.py").write_text("def add(a: int, b: int) -> int:\n    return a * b\n", encoding="utf-8")
+                return AgentRunResult(
+                    ok=True,
+                    agent=agent,
+                    output="Attempt 1 edit",
+                    conversation_id="conv-agy-retry-9",
+                    trace_events=[{"kind": "tool_use", "tool": "edit_file", "text": "calc.py"}],
+                )
+            (worktree / "calc.py").write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+            return AgentRunResult(
+                ok=True,
+                agent=agent,
+                output="Attempt 2 fixed",
+                conversation_id="conv-agy-retry-9",
+                trace_events=[
+                    {"kind": "tool_use", "tool": "edit_file", "text": "calc.py"},
+                    {"kind": "result", "text": "Fixed add()"},
+                ],
+            )
+
+        ctrl = HermesExecutionController(self.db, allowed_roots=[self.projects], agent_executor=agy_continuing_agent)
+        task, _ = ctrl.submit_task(
+            project_name="sample-repo",
+            repo_path=self.repo,
+            title="Verify Antigravity conversation continuity",
+            test_command=self.test_cmd,
+            assigned_agent="antigravity",
+            reviewer_agent="claude",
+        )
+        out = ctrl.run_once(baseline_test_count=2)
+        self.assertEqual(out["status"], "verified")
+        self.assertEqual(seen_ctx[0], {"attempt": 1, "conv": None, "effort": "medium"})
+        self.assertEqual(seen_ctx[1], {"attempt": 2, "conv": "conv-agy-retry-9", "effort": "high"})
+        self.assertEqual(out["task"]["agent_conversation_id"], "conv-agy-retry-9")
+        execs = self.db.list_executions(task_id=task["id"])
+        self.assertEqual(execs[0]["conversation_id"], "conv-agy-retry-9")
+        self.assertEqual(len(execs[0]["trace_events"]), 2)
+        html_doc = render_dashboard_html(build_health_snapshot(self.db))
+        self.assertIn("2 trace evt(s)", html_doc)
+
+    def test_14_antigravity_readonly_plan_json_schema_independent_auditor(self) -> None:
+        captured_cmds: list[list[str]] = []
+
+        def fake_approve_runner(cmd: list[str], cwd: Path, timeout: int) -> tuple[int, str, str]:
+            captured_cmds.append(cmd)
+            payload = {
+                "approved": True,
+                "summary": "Verified functional fix in calc.py and passing unittest suite.",
+                "defects": [],
+                "root_cause": "",
+                "evidence_checked": ["calc.py", "tests/test_calc.py"],
+            }
+            return 0, json.dumps({"result": json.dumps(payload)}), ""
+
+        def codex_worker(agent: str, prompt: str, worktree: Path, ctx: dict) -> AgentRunResult:
+            (worktree / "calc.py").write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+            return AgentRunResult(ok=True, agent=agent, output="Fixed add()")
+
+        # 14a. Codex builds -> Antigravity read-only `--mode plan --json-schema` independently approves
+        ctrl = HermesExecutionController(
+            self.db,
+            allowed_roots=[self.projects],
+            agent_executor=codex_worker,
+            agy_audit_runner=fake_approve_runner,
+        )
+        ctrl.submit_task(
+            project_name="sample-repo",
+            repo_path=self.repo,
+            title="Audit Codex fix with Antigravity read-only reviewer",
+            test_command=self.test_cmd,
+            assigned_agent="codex",
+            reviewer_agent="antigravity",
+        )
+        res = ctrl.run_once(baseline_test_count=2)
+        self.assertEqual(res["status"], "verified")
+        self.assertEqual(len(captured_cmds), 1)
+        audit_cmd = captured_cmds[0]
+        self.assertIn("--mode", audit_cmd)
+        self.assertIn("plan", audit_cmd)
+        self.assertIn("--sandbox", audit_cmd)
+        self.assertIn("--output-format", audit_cmd)
+        self.assertIn("json", audit_cmd)
+        self.assertIn("--json-schema", audit_cmd)
+        self.assertIn(AUDIT_VERDICT_JSON_SCHEMA, audit_cmd)
+        self.assertIn("--effort", audit_cmd)
+        self.assertIn("high", audit_cmd)
+
+        # 14b. Antigravity audit rejection triggers mandatory corrective retry -> approval on retry
+        audit_calls = {"n": 0}
+
+        def fake_reject_then_approve(cmd: list[str], cwd: Path, timeout: int) -> tuple[int, str, str]:
+            audit_calls["n"] += 1
+            if audit_calls["n"] == 1:
+                return 0, json.dumps({
+                    "approved": False,
+                    "summary": "Missing edge-case guard",
+                    "defects": ["Missing docstring/type check"],
+                    "root_cause": "Needs explicit int cast",
+                    "evidence_checked": ["calc.py"],
+                }), ""
+            return 0, json.dumps({
+                "approved": True,
+                "summary": "Defects resolved cleanly.",
+                "defects": [],
+                "root_cause": "",
+                "evidence_checked": ["calc.py"],
+            }), ""
+
+        ctrl2 = HermesExecutionController(
+            self.db,
+            allowed_roots=[self.projects],
+            agent_executor=codex_worker,
+            agy_audit_runner=fake_reject_then_approve,
+        )
+        t2, _ = ctrl2.submit_task(
+            project_name="sample-repo",
+            repo_path=self.repo,
+            title="Antigravity audit defect triggers corrective loop",
+            test_command=self.test_cmd,
+            assigned_agent="codex",
+            reviewer_agent="antigravity",
+        )
+        res2 = ctrl2.run_once(baseline_test_count=2)
+        self.assertEqual(res2["status"], "verified")
+        self.assertEqual(audit_calls["n"], 2)
+        self.assertEqual(res2["task"]["corrective_attempts"], 1)
+
+        # 14c. Malformed JSON fails closed; Antigravity/Gemini self-review is rejected
+        bad_res = run_agy_independent_audit(
+            worktree_dir=self.repo,
+            worker_agent="codex",
+            reviewer_agent="antigravity",
+            changed_files=["calc.py"],
+            diff_stat="1 file changed",
+            test_summary="exit 0, 2 tests executed",
+            test_passed=True,
+            test_count=2,
+            commit_sha="abc12345",
+            exe_override="/opt/homebrew/bin/agy",
+            runner=lambda c, d, t: (0, "not valid json at all", ""),
+        )
+        self.assertFalse(bad_res["approved"])
+        self.assertIn("fail-closed", bad_res["notes"].lower())
+
+        self_rev = run_agy_independent_audit(
+            worktree_dir=self.repo,
+            worker_agent="gemini",
+            reviewer_agent="antigravity",
+            changed_files=["calc.py"],
+            diff_stat="1 file changed",
+            test_summary="exit 0, 2 tests executed",
+            test_passed=True,
+            test_count=2,
+            commit_sha="abc12345",
+            exe_override="/opt/homebrew/bin/agy",
+            runner=fake_approve_runner,
+        )
+        self.assertFalse(self_rev["approved"])
+        self.assertTrue(self_rev["fabricated_rejected"])
+        self.assertIn("self-review rejected", self_rev["notes"].lower())
 
 
 if __name__ == "__main__":

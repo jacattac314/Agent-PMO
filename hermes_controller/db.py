@@ -97,6 +97,7 @@ class ControllerDB:
                     verified_commit TEXT,
                     last_error TEXT,
                     next_corrective_action TEXT,
+                    agent_conversation_id TEXT,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
@@ -125,6 +126,8 @@ class ControllerDB:
                     review_notes TEXT NOT NULL DEFAULT '',
                     evidence_gate_passed INTEGER NOT NULL DEFAULT 0,
                     evidence_reasons_json TEXT NOT NULL DEFAULT '[]',
+                    conversation_id TEXT,
+                    trace_events_json TEXT NOT NULL DEFAULT '[]',
                     error TEXT,
                     FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
                 );
@@ -169,6 +172,15 @@ class ControllerDB:
                 );
                 """
             )
+            # Backward-compatible migrations for pre-existing databases
+            task_cols = {r["name"] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+            if "agent_conversation_id" not in task_cols:
+                conn.execute("ALTER TABLE tasks ADD COLUMN agent_conversation_id TEXT")
+            exec_cols = {r["name"] for r in conn.execute("PRAGMA table_info(executions)").fetchall()}
+            if "conversation_id" not in exec_cols:
+                conn.execute("ALTER TABLE executions ADD COLUMN conversation_id TEXT")
+            if "trace_events_json" not in exec_cols:
+                conn.execute("ALTER TABLE executions ADD COLUMN trace_events_json TEXT NOT NULL DEFAULT '[]'")
 
     # --- Task Queue ---
 
@@ -199,6 +211,7 @@ class ControllerDB:
             "verified_commit": row["verified_commit"],
             "last_error": row["last_error"],
             "next_corrective_action": row["next_corrective_action"],
+            "agent_conversation_id": row["agent_conversation_id"],
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
@@ -347,6 +360,7 @@ class ControllerDB:
             "verified_commit",
             "last_error",
             "next_corrective_action",
+            "agent_conversation_id",
         }
         cols: list[str] = ["updated_at = ?"]
         vals: list[Any] = [now_iso()]
@@ -395,6 +409,8 @@ class ControllerDB:
             "review_notes": row["review_notes"],
             "evidence_gate_passed": bool(row["evidence_gate_passed"]),
             "evidence_reasons": json.loads(row["evidence_reasons_json"] or "[]"),
+            "conversation_id": row["conversation_id"],
+            "trace_events": json.loads(row["trace_events_json"] or "[]"),
             "error": row["error"],
         }
 
@@ -450,10 +466,13 @@ class ControllerDB:
         review_notes: str = "",
         evidence_gate_passed: bool = False,
         evidence_reasons: list[str] | None = None,
+        conversation_id: str | None = None,
+        trace_events: list[dict[str, Any]] | None = None,
         error: str | None = None,
         now_ts: float | None = None,
     ) -> dict[str, Any]:
         ts = float(now_ts if now_ts is not None else time.time())
+        bounded_events = (trace_events or [])[:120]
         with self.transaction(immediate=True) as conn:
             conn.execute(
                 """
@@ -462,7 +481,8 @@ class ControllerDB:
                     changed_files_json = ?, diff_stat = ?,
                     test_exit_code = ?, test_count = ?, test_summary = ?, test_output = ?,
                     commit_sha = ?, review_approved = ?, review_notes = ?,
-                    evidence_gate_passed = ?, evidence_reasons_json = ?, error = ?
+                    evidence_gate_passed = ?, evidence_reasons_json = ?,
+                    conversation_id = ?, trace_events_json = ?, error = ?
                 WHERE run_id = ?
                 """,
                 (
@@ -480,6 +500,8 @@ class ControllerDB:
                     review_notes[:1000],
                     1 if evidence_gate_passed else 0,
                     json.dumps(evidence_reasons or []),
+                    conversation_id,
+                    json.dumps(bounded_events),
                     error[:1000] if error else None,
                     run_id,
                 ),

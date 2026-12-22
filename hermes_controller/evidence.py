@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .agents import normalize_agent_family, run_agy_independent_audit
 from .policy import clean_subprocess_env
 from .worktrees import WorktreeSpec, inspect_worktree_diff, verify_commit_exists
 
@@ -139,7 +140,7 @@ def default_independent_review(
     commit_sha: str | None,
 ) -> IndependentReviewResult:
     """Deterministic independent auditor verifying diff, non-empty tests, and distinct reviewer identity."""
-    if reviewer_agent == worker_agent:
+    if normalize_agent_family(reviewer_agent) == normalize_agent_family(worker_agent):
         return IndependentReviewResult(
             reviewer=reviewer_agent,
             approved=False,
@@ -169,6 +170,52 @@ def default_independent_review(
         approved=True,
         notes=f"Independently audited {len(changed_files)} file(s), {test_result.test_count} passing test(s), commit {commit_sha[:8]}.",
     )
+
+
+def make_agy_review_fn(
+    worktree_dir: Path,
+    *,
+    effort: str = "high",
+    timeout: int = 120,
+    use_shared_server: bool = False,
+    exe_override: str | None = None,
+    runner: Callable[[list[str], Path, int], tuple[int, str, str]] | None = None,
+) -> Callable[..., IndependentReviewResult]:
+    """Create an Evidence Gate reviewer backed by Antigravity (`agy`) in read-only `--mode plan --json-schema`."""
+
+    def _review(
+        *,
+        worker_agent: str,
+        reviewer_agent: str,
+        changed_files: list[str],
+        diff_stat: str,
+        test_result: TestExecutionResult,
+        commit_sha: str | None,
+    ) -> IndependentReviewResult:
+        res = run_agy_independent_audit(
+            worktree_dir=worktree_dir,
+            worker_agent=worker_agent,
+            reviewer_agent=reviewer_agent,
+            changed_files=changed_files,
+            diff_stat=diff_stat,
+            test_summary=test_result.summary,
+            test_passed=bool(test_result.executed and test_result.passed),
+            test_count=test_result.test_count,
+            commit_sha=commit_sha,
+            timeout=timeout,
+            effort=effort,
+            use_shared_server=use_shared_server,
+            exe_override=exe_override,
+            runner=runner,
+        )
+        return IndependentReviewResult(
+            reviewer=str(res["reviewer"]),
+            approved=bool(res["approved"]),
+            notes=str(res["notes"]),
+            fabricated_rejected=bool(res.get("fabricated_rejected")),
+        )
+
+    return _review
 
 
 def evaluate_evidence_gate(

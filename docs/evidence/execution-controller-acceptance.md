@@ -2,7 +2,7 @@
 
 - **Branch:** `feat/hermes-execution-controller`
 - **Test Command:** `HERMES_DISABLE_LOCAL_PROBE=1 python3 -m unittest discover -s tests -v`
-- **Result:** `Ran 10 tests — OK` (zero external dependencies installed; Python 3 stdlib only)
+- **Result:** `Ran 12 tests — OK` (zero external dependencies installed; Python 3 stdlib only)
 
 ## Acceptance Matrix
 
@@ -20,6 +20,8 @@
 | 10 | Unauthorized actions and out-of-root paths are blocked | `test_10_unauthorized_actions_and_outside_roots_are_blocked` | Verified |
 | 11 | Radar intake, read-only Exodus sync, scoped CLI flags, loopback dashboard, status CLI | `test_11_radar_intake_exodus_dispatch_scoped_cli_dashboard_and_status_cli` | Verified |
 | 12 | Foreground loop heartbeat, clean stop, and HTML escaping safety | `test_12_foreground_loop_heartbeat_stop_and_html_escaping` | Verified |
+| 13 | Antigravity (`agy`) `stream-json` live heartbeats, trace persistence, and `--conversation` retry continuity | `test_13_antigravity_stream_json_live_heartbeat_and_conversation_continuity` | Verified |
+| 14 | Antigravity read-only `--mode plan --json-schema` independent auditor (approve, defect retry, fail-closed JSON, non-self-review) | `test_14_antigravity_readonly_plan_json_schema_independent_auditor` | Verified |
 
 ## Independent Audit Corrections Caught & Fixed During AEIL
 
@@ -28,3 +30,4 @@
 3. **Test-runner bytecode noise in worktree diffs (`hermes_controller/worktrees.py`, `hermes_controller/policy.py`)**: Unignored `__pycache__/*.pyc` files written by `python3 -m unittest` caused report-only agents to appear as having modified files. Added `PYTHONDONTWRITEBYTECODE=1` and noise filtering across `inspect_worktree_diff`, `commit_worktree_changes`, and `verify_commit_exists`.
 4. **Explicit self-review bypass (`hermes_controller/evidence.py`)**: Passing `reviewer_agent == worker_agent` previously fell back to a generated auditor name. Fixed so only blank/`auto`/`independent` resolves automatically, while explicit self-review is rejected.
 5. **CLI `--db` flag ordering (`hermes_controller/cli.py`)**: Added shared parent parser so `./bin/hermes-status --db <path> --json` and `python3 -m hermes_controller --db <path> status --json` both work identically.
+6. **Subprocess pipe closure (`hermes_controller/agents.py`)**: Added explicit `finally` pipe closure on `proc.stdout` / `proc.stderr` after catching `ResourceWarning` during live `stream-json` subprocess tests.

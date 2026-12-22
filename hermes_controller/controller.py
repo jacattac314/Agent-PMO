@@ -6,11 +6,17 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .agents import AgentRunResult, discover_available_agents, invoke_cli_agent
+from .agents import (
+    AgentRunResult,
+    discover_available_agents,
+    invoke_cli_agent,
+    normalize_agent_family,
+)
 from .db import ControllerDB
 from .evidence import (
     IndependentReviewResult,
     evaluate_evidence_gate,
+    make_agy_review_fn,
     run_regression_tests,
 )
 from .policy import check_task_authorization
@@ -54,12 +60,18 @@ class HermesExecutionController:
         stall_timeout_seconds: float = DEFAULT_STALL_TIMEOUT_SECONDS,
         agent_executor: Callable[[str, str, Path, dict[str, Any]], AgentRunResult] | None = None,
         review_fn: Callable[..., IndependentReviewResult] | None = None,
+        use_agy_auditor: bool = False,
+        use_agy_shared_server: bool = False,
+        agy_audit_runner: Callable[[list[str], Path, int], tuple[int, str, str]] | None = None,
     ) -> None:
         self.db = db or ControllerDB()
         self.allowed_roots = allowed_roots
         self.watchdog = ExecutionWatchdog(self.db, stall_timeout_seconds=stall_timeout_seconds)
         self.agent_executor = agent_executor
         self.review_fn = review_fn
+        self.use_agy_auditor = use_agy_auditor
+        self.use_agy_shared_server = use_agy_shared_server
+        self.agy_audit_runner = agy_audit_runner
         self._stop_event = threading.Event()
 
     def submit_task(
@@ -107,7 +119,7 @@ class HermesExecutionController:
         if req and req != "auto":
             return req
         avail = discover_available_agents()
-        for preferred in ("codex", "claude", "gemini", "local"):
+        for preferred in ("codex", "claude", "antigravity", "gemini", "local"):
             if avail.get(preferred, {}).get("available"):
                 return preferred
         return "codex"
@@ -197,6 +209,8 @@ class HermesExecutionController:
             self.db.touch_execution_heartbeat(run_id)
 
             prompt = self._build_prompt(task, strategy, pending_correctives)
+            prior_conv_id = task.get("agent_conversation_id")
+            effort = "high" if corrective_attempts > 0 else "medium"
             context = {
                 "task": task,
                 "run_id": run_id,
@@ -205,6 +219,8 @@ class HermesExecutionController:
                 "strategy": strategy,
                 "pending_correctives": pending_correctives,
                 "worktree": spec,
+                "conversation_id": prior_conv_id,
+                "effort": effort,
                 "heartbeat": lambda pid=None: self.db.touch_execution_heartbeat(run_id, worker_pid=pid),
             }
 
@@ -216,9 +232,15 @@ class HermesExecutionController:
                     prompt,
                     spec.worktree_dir,
                     timeout=timeout,
+                    conversation_id=prior_conv_id,
+                    effort=effort,
+                    use_shared_server=self.use_agy_shared_server,
                     on_heartbeat=lambda pid: self.db.touch_execution_heartbeat(run_id, worker_pid=pid),
                 )
             self.db.touch_execution_heartbeat(run_id)
+            next_conv_id = agent_res.conversation_id or prior_conv_id
+            if next_conv_id and next_conv_id != prior_conv_id:
+                self.db.update_task(task["id"], agent_conversation_id=next_conv_id)
 
             if pending_correctives:
                 self.db.mark_corrective_actions(task["id"], "consumed")
@@ -234,14 +256,29 @@ class HermesExecutionController:
                     f"Hermes [{task['id']}] {task['title'][:64]} ({strategy})",
                 )
 
+            effective_review_fn = self.review_fn
+            req_reviewer = (task.get("reviewer_agent") or "").strip().lower()
+            wants_agy_audit = req_reviewer in ("antigravity", "agy") or (
+                self.use_agy_auditor and normalize_agent_family(agent) != "antigravity"
+            )
+            if effective_review_fn is None and wants_agy_audit:
+                effective_review_fn = make_agy_review_fn(
+                    spec.worktree_dir,
+                    effort="high",
+                    timeout=min(timeout, 120),
+                    use_shared_server=self.use_agy_shared_server,
+                    runner=self.agy_audit_runner,
+                )
+            effective_reviewer = "antigravity" if (self.use_agy_auditor and req_reviewer in ("", "independent", "auto") and normalize_agent_family(agent) != "antigravity") else task["reviewer_agent"]
+
             verdict = evaluate_evidence_gate(
                 spec=spec,
                 worker_agent=agent,
-                reviewer_agent=task["reviewer_agent"],
+                reviewer_agent=effective_reviewer,
                 commit_sha=commit_sha,
                 test_result=test_res,
                 baseline_test_count=baseline_test_count,
-                review_fn=self.review_fn,
+                review_fn=effective_review_fn,
             )
 
             if not agent_res.ok:
@@ -264,6 +301,8 @@ class HermesExecutionController:
                     review_notes=verdict.review_result.notes if verdict.review_result else "",
                     evidence_gate_passed=True,
                     evidence_reasons=[],
+                    conversation_id=next_conv_id,
+                    trace_events=agent_res.trace_events,
                 )
                 updated_task = self.db.update_task(
                     task["id"],
@@ -271,6 +310,7 @@ class HermesExecutionController:
                     verified_commit=commit_sha,
                     last_error=None,
                     next_corrective_action=None,
+                    agent_conversation_id=next_conv_id,
                 )
                 return {"task": updated_task, "execution": fin_exec, "verdict": verdict, "verified": True}
 
@@ -290,6 +330,8 @@ class HermesExecutionController:
                 review_notes=verdict.review_result.notes if verdict.review_result else "",
                 evidence_gate_passed=False,
                 evidence_reasons=verdict.reasons,
+                conversation_id=next_conv_id,
+                trace_events=agent_res.trace_events,
                 error=root_cause,
             )
 

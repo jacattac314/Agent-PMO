@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sub.add_argument("--criteria", default="Functional code change, passing tests, verified commit, independent review")
     p_sub.add_argument("--test-cmd", default="")
     p_sub.add_argument("--agent", default="auto")
+    p_sub.add_argument("--reviewer", default="independent", help="Independent reviewer (independent, claude, codex, antigravity)")
     p_sub.add_argument("--priority", type=int, default=100)
 
     p_rad = sub.add_parser("radar", parents=[common], help="Ingest a Technology Intelligence Radar finding")
@@ -159,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
             acceptance_criteria=args.criteria,
             test_command=args.test_cmd,
             assigned_agent=args.agent,
+            reviewer_agent=args.reviewer,
             priority=args.priority,
         )
         print(json.dumps({"created": created, "task": task}, indent=2))

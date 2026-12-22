@@ -107,6 +107,8 @@ class Base(unittest.TestCase):
         self.repo = self.home / "Demo"
         self.repo.mkdir()
         git_out(self.repo, "init", "-b", "main")
+        git_out(self.repo, "config", "user.name", "t")  # a merge needs an identity, and CI has none
+        git_out(self.repo, "config", "user.email", "t@t")
         (self.repo / "README.md").write_text("demo\n")
         git_out(self.repo, "add", "-A")
         git_out(self.repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "start")
@@ -341,12 +343,18 @@ class FalseCompletionTests(Base):
         self.rejected(step, "out_of_scope")
 
     def test_a_link_in_place_of_a_file(self) -> None:
+        # The target is a throwaway file, and the link is removed before each write so nothing is written through it.
+        outside = self.home / "outside.txt"
+        outside.write_text("private")
+
         def step(cwd, cancel):
+            (Path(cwd) / "calc.py").unlink(missing_ok=True)
             self.write(cwd)
             (Path(cwd) / "calc.py").unlink()
-            (Path(cwd) / "calc.py").symlink_to("/etc/passwd")
+            (Path(cwd) / "calc.py").symlink_to(outside)
             return ProviderResult("builder", True, 0, DONE)
         self.rejected(step, "out_of_scope")
+        self.assertEqual(outside.read_text(), "private")
 
     def test_ignored_files_cannot_help_it_pass(self) -> None:
         (self.repo / ".gitignore").write_text("helper.py\n")

@@ -11,9 +11,11 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Next
 
+- [ ] `[hermes]` **Zero-friction onboarding:** auto-scaffold new projects + auto-detect `pytest`/`npm test` checks on `/goals/launch`
+- [ ] `[hermes]` **Worktree Live Preview:** serve `/preview/{project}/?proposal_id=...` directly inside `/home` with SSE auto-reload
+- [ ] `[hermes]` **Hold-to-Comment steering:** 450ms touch-and-hold / right-click on Live Preview or tasks drops a pinned `(x, y, selector, comment)` that dispatches a targeted worktree fix (`POST /projects/{project}/steer`)
 - [ ] `[voice]` Install `mlx-whisper`, benchmark latency on Mac Studio & MacBook, and wire mic button in `/home`
 - [ ] `[hermes]` Parse explicit `dependencies` in `plan_project_from_spec()` so parallel tasks never touch the same file
-- [ ] `[pmo]` Enable GitHub branch protection on `main` and tag release `v0.3.0`
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
@@ -51,4 +53,5 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 **PMO**
 - [x] Repository structure, architecture case study and example run
-- [x] ADRs 0001–0004 and the hub operations runbook
+- [x] ADRs 0001–0004 and runbooks 0001–0004 (hub ops & recovery drills verified 2026-12-22)
+- [x] GitHub branch protection on `main` + `v0.3.0` release tag

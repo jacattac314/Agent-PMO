@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 OUTCOMES = ("verified", "failed", "unverified")
+ESCALATE_AFTER = 2
 
 
 def _utc(value: str | datetime) -> datetime:
@@ -95,3 +96,29 @@ def summary(
     counts = dict.fromkeys(OUTCOMES, 0)
     counts.update(rows)
     return {"total": sum(counts.values()), **counts}
+
+
+def failure_streak(path: str | Path, *, workstream: str, now: str | datetime) -> int:
+    """Count the workstream's latest runs, up to now, since its last verified run.
+
+    Failed and unverified runs both count. Runs started at the same moment are taken in the
+    order they were recorded.
+    """
+    _require_ids(workstream)
+    end = _stamp(_utc(now))
+    streak = 0
+    with closing(_connect(path)) as db, db:
+        for (outcome,) in db.execute(
+            "SELECT outcome FROM delivery_runs WHERE workstream=? AND started_at<=? "
+            "ORDER BY started_at DESC, rowid DESC",
+            (workstream, end),
+        ):
+            if outcome == "verified":
+                break
+            streak += 1
+    return streak
+
+
+def needs_escalation(path: str | Path, *, workstream: str, now: str | datetime) -> bool:
+    """True once ESCALATE_AFTER runs in a row have ended without verification."""
+    return failure_streak(path, workstream=workstream, now=now) >= ESCALATE_AFTER

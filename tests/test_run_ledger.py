@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from assurance.run_ledger import record_run, summary
+from assurance.run_ledger import failure_streak, needs_escalation, record_run, summary
 
 NOW = datetime(2026, 1, 2, 12, 0, tzinfo=timezone.utc)
 
@@ -114,6 +114,51 @@ class RunLedgerTests(unittest.TestCase):
             results = list(pool.map(lambda _: self.add(), range(40)))
         self.assertEqual(results.count(True), 1)
         self.assert_counts(failed=1)
+
+    def assert_streak(self, expected, workstream="w", now=NOW):
+        query = dict(workstream=workstream, now=now)
+        self.assertEqual(failure_streak(self.path, **query), expected)
+        self.assertIs(needs_escalation(self.path, **query), expected >= 2)
+
+    def test_streak_counts_unverified_runs_and_resets_on_a_verified_one(self):
+        self.assert_streak(0)
+        self.add("a", started_at=NOW - timedelta(hours=60))
+        self.assert_streak(1)
+        self.add("b", started_at=NOW - timedelta(hours=50), outcome="unverified")
+        self.assert_streak(2)
+        self.add("c", started_at=NOW - timedelta(hours=1), outcome="verified", evidence="ci:1")
+        self.assert_streak(0)
+        self.add("d")
+        self.assert_streak(1)
+
+    def test_streak_orders_runs_within_the_same_second(self):
+        self.add("9", started_at=NOW)
+        self.add("8", started_at=NOW + timedelta(microseconds=1))
+        self.add("10", started_at=NOW + timedelta(microseconds=2), outcome="verified", evidence="ci:1")
+        self.assert_streak(0, now=NOW + timedelta(microseconds=2))
+        self.assert_streak(2, now=NOW + timedelta(microseconds=1))
+
+    def test_streak_uses_recording_order_for_the_same_moment(self):
+        self.add("z")
+        self.add("a", outcome="verified", evidence="ci:1")
+        self.assert_streak(0)
+        self.add("0")
+        self.assert_streak(1)
+
+    def test_streak_uses_start_time_not_recording_order(self):
+        self.add("new", outcome="verified", evidence="ci:1")
+        self.add("late-entry", started_at=NOW - timedelta(hours=1))
+        self.assert_streak(0)
+
+    def test_streak_is_per_workstream_and_checks_its_input(self):
+        self.add("a")
+        self.add("b")
+        self.add("c", workstream="other", outcome="verified", evidence="ci:1")
+        self.assert_streak(2)
+        self.assert_streak(0, workstream="other")
+        for bad in (dict(workstream=" ", now=NOW), dict(workstream="w", now=NOW.replace(tzinfo=None))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                failure_streak(self.path, **bad)
 
 
 if __name__ == "__main__":

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
+import io
 import json
+import plistlib
 import re
 import sys
 import tempfile
@@ -14,6 +17,7 @@ import urllib.parse
 from pathlib import Path
 from unittest import mock
 
+from hermes import connect as connector
 from hermes import verification
 from hermes.contract import contract_hash, parse_contract, split_notes, with_state
 from hermes.controller import DeliveryController
@@ -182,6 +186,148 @@ class Base(unittest.TestCase):
         return self.c.records.assignment(gid)["state"]
 
 
+class StandingApprovalTests(Base):
+    """The operator approves a kind of work once. Everything outside that still waits for a person."""
+
+    GRANT = {"Demo": {"paths": ["calc.py", "tests"], "max_tasks_per_day": 2, "pause_after_failures": 2}}
+
+    def setUp(self) -> None:
+        super().setUp()
+        (self.repo / "acceptance").mkdir()
+        (self.repo / "acceptance/adder_check.py").write_text("import sys\nsys.path.insert(0, '.')\nfrom calc import add\nassert add(2, 2) == 4\n")
+        git_out(self.repo, "add", "-A")
+        git_out(self.repo, "commit", "-m", "acceptance check")
+        self.c = self.build(standing_approval=self.GRANT, acceptance_folder="acceptance")
+        self.task()["notes"] = self.notes()
+
+    def notes(self, **change) -> str:
+        text = NOTES.replace("- AC2", "- AC3 [check:adder] adds correctly\n- AC2").replace("Approved by: operator", "Approved by:")
+        for key, value in change.items():
+            text = re.sub(rf"(?m)^{key.replace('_', ' ')}:.*$", f"{key.replace('_', ' ')}: {value}", text)
+        return text
+
+    def review_step(self, prompt, **kw) -> ProviderResult:
+        self.verdicts = self.verdicts or [{"criteria": [{"id": i, "met": True, "evidence": "calc.py:2"} for i in ("AC1", "AC2", "AC3")]}]
+        return super().review_step(prompt, **kw)
+
+    def reason(self) -> str:
+        out = self.tick()
+        self.assertEqual((out["status"], self.seen), ("idle", []), out)
+        return out["held"][0]["reason"]
+
+    def add(self, n: int) -> None:
+        self.asana.add(f"T{n}", f"Task {n}", self.notes(Allowed_paths="calc.py, tests"), "W1")
+
+    def merge(self) -> None:
+        git_out(self.repo, "merge", "--ff-only", (self.c.records.assignment("T1") or {})["evidence"]["commit_sha"])
+
+    def test_covered_work_runs_without_a_named_approver_and_says_so(self) -> None:
+        self.assertEqual(self.tick()["status"], "delivered")
+        self.assertTrue(self.task()["completed"])
+        self.assertEqual(self.block()["approval"], "standing approval")
+        self.assertIn("Started under standing approval", self.asana.stories["T1"][0])
+        self.assertEqual(self.alerts, [])
+        self.assertFalse((self.repo / "calc.py").exists())  # merging is still the operator's
+
+    def test_without_a_grant_nothing_changes(self) -> None:
+        self.c = self.build(acceptance_folder="acceptance")
+        self.assertEqual(self.reason(), "waiting for operator approval")
+
+    def test_everything_outside_the_grant_waits_for_a_person(self) -> None:
+        for change, part in (
+            ({"Risk": "sensitive"}, "marked sensitive"), ({"Allowed_paths": "calc.py, hermes"}, "hermes is outside"),
+            ({"Allowed_paths": "calculator"}, "calculator is outside"), ({"Allowed_paths": "acceptance"}, "edit the check"),
+            ({"Approved_by": "no"}, "held by the operator"), ({"Approved_by": "claude"}, "agent cannot approve"),
+        ):
+            with self.subTest(change=change):
+                self.task()["notes"] = self.notes(**change)
+                self.assertIn(part, self.reason())
+        self.c = self.build(standing_approval=self.GRANT, checks={"suite": {**self.c.checks["suite"], "protects": []}})
+        self.task()["notes"] = self.notes().replace("- AC3 [check:adder] adds correctly\n", "")
+        self.assertIn("protected from the agent", self.reason())
+        self.task()["notes"] = self.notes().replace("check:adder", "check:missing")
+        self.assertIn("not configured", self.reason())
+
+    def test_the_words_standing_approval_in_asana_grant_nothing(self) -> None:
+        self.c = self.build(acceptance_folder="acceptance")
+        self.task()["notes"] = self.notes(Approved_by="standing approval")
+        self.assertEqual(self.reason(), "waiting for operator approval")
+
+    def test_a_named_approver_still_covers_work_outside_the_grant(self) -> None:
+        self.c = self.build(standing_approval={"Demo": {"paths": ["docs"]}}, acceptance_folder="acceptance")
+        self.task()["notes"] = self.notes(Approved_by="operator")
+        self.assertEqual(self.tick()["status"], "delivered")
+        self.assertNotIn("approval", self.block())
+
+    def test_the_agent_cannot_pass_by_editing_or_deleting(self) -> None:
+        def cheat(cwd, cancel):
+            self.write(cwd)
+            (Path(cwd) / "acceptance/adder_check.py").write_text("")
+            return ProviderResult("builder", True, 0, DONE)
+
+        def remove(cwd, cancel):
+            self.write(cwd)
+            (Path(cwd) / "tests/old.py").unlink()
+            return ProviderResult("builder", True, 0, DONE)
+        (self.repo / "tests").mkdir()
+        (self.repo / "tests/old.py").write_text("x = 1\n")
+        git_out(self.repo, "add", "-A")
+        git_out(self.repo, "commit", "-m", "old")
+        self.steps = [cheat, remove]
+        self.assertEqual(self.tick()["status"], "escalated")
+        causes = [r["next_action"] for r in self.c.records.runs("T1")]
+        self.assertIn("outside the allowed paths", causes[0])
+        self.assertIn("is deleted", causes[1])
+
+    def test_the_daily_limit_holds_until_tomorrow_central(self) -> None:
+        self.assertEqual(self.tick()["status"], "delivered")
+        self.merge()
+        self.steps = [lambda cwd, c: (Path(cwd, "tests/test_more.py").write_text(TESTS.replace("class T", "class U")), ProviderResult("builder", True, 0, DONE))[1],
+                      lambda cwd, c: (Path(cwd, "tests/test_yet.py").write_text(TESTS.replace("class T", "class V")), ProviderResult("builder", True, 0, DONE))[1]]
+        self.add(2)
+        self.assertEqual(self.tick()["status"], "delivered")
+        git_out(self.repo, "merge", "--ff-only", self.c.records.assignment("T2")["evidence"]["commit_sha"])
+        self.add(3)
+        out = self.tick()
+        self.assertEqual((out["status"], out["held"][0]["reason"]), ("idle", "today's limit of 2 tasks is used"))
+        self.c = self.build(standing_approval=self.GRANT, acceptance_folder="acceptance")  # a restart does not reset it
+        self.assertEqual(self.tick(hours=14)["status"], "idle")  # 05:00 UTC tomorrow is 23:00 Central today
+        self.assertEqual(self.tick(hours=2)["status"], "delivered")
+
+    def test_two_escalations_in_a_row_pause_it_until_the_operator_resumes(self) -> None:
+        self.c = self.build(standing_approval={"Demo": {**self.GRANT["Demo"], "max_tasks_per_day": 9}}, acceptance_folder="acceptance")
+        worse = lambda cwd, c: (self.write(cwd, "def add(a, b):\n    return 0\n"), ProviderResult("builder", True, 0, DONE))[1]
+        self.steps = [self.bad, worse, self.bad, worse, self.good]
+        self.add(2)
+        self.add(3)
+        out = self.tick()
+        self.assertEqual(out["escalated"], ["T1", "T2"])
+        # T3 was ranked before the pause existed, so it must be stopped at the start too.
+        self.assertEqual(len(self.seen), 4)
+        self.assertIn("paused", next(h for h in self.tick()["held"] if h["task_id"] == "T3")["reason"])
+        self.tick()
+        self.assertEqual(len({k for k, p in self.alerts if "Standing approval is paused" in p["message"]}), 1)  # one key, so one message
+        self.assertIsNone(self.c.resume("Other", actor="operator"))
+        self.assertEqual(self.c.resume("Demo", actor="operator")["cleared"], 2)
+        self.assertEqual(self.tick()["status"], "delivered")
+
+    def test_a_result_still_saves_if_the_grant_ends_while_asana_is_down(self) -> None:
+        good = self.steps[0]
+        self.steps = [lambda cwd, c: (setattr(self.asana, "offline", True), good(cwd, c))[1]]
+        self.assertEqual(self.tick()["status"], "verified")
+        self.asana.offline = False
+        self.c = self.build(acceptance_folder="acceptance")
+        self.tick(hours=1)
+        self.assertEqual(self.state(), "delivered")
+
+    def test_an_unclear_grant_stops_the_hub(self) -> None:
+        for bad in ({"Other": {"paths": ["a"]}}, {"Demo": {}}, {"Demo": {"paths": []}}, {"Demo": {"paths": "tests"}}, {"Demo": {"paths": [".."]}},
+                    {"Demo": {"paths": ["."]}}, {"Demo": {"paths": ["a"], "max_tasks_per_day": 0}}, {"Demo": {"paths": ["a"], "max_task_per_day": 3}},
+                    {"Demo": {"paths": ["a"], "pause_after_failures": True}}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                self.build(standing_approval=bad)
+
+
 class DeliveryTests(Base):
     def test_a_task_flows_from_asana_to_a_saved_verified_result(self) -> None:
         out = self.tick()
@@ -230,10 +376,11 @@ class DeliveryTests(Base):
         self.asana.add("T7", "Edits its own check", notes(Allowed_paths="checks/x.py"), "W1")
         self.asana.add("T8", "Escapes", notes(Allowed_paths="../other"), "W1")
         self.asana.add("T9", "No deadline", notes(Deadline=""), "W1")
+        self.asana.add("T10", "Whole repository", notes(Allowed_paths="."), "W1")
         ready, held = self.c.rank("Demo", self.c._read_backlog() if not self.c._repos.update(Demo=self.repo) else [], "mac")
         self.assertEqual([t.id for t, _ in ready], ["T2", "T1"])
         reasons = {h["task_id"]: h["reason"] for h in held}
-        for gid, part in {"T3": "operator approval", "T4": "agent cannot approve", "T5": "dependency", "T6": "not configured", "T7": "edit the check", "T8": "unsafe", "T9": "deadline"}.items():
+        for gid, part in {"T3": "operator approval", "T4": "agent cannot approve", "T5": "dependency", "T6": "not configured", "T7": "edit the check", "T8": "unsafe", "T9": "deadline", "T10": "unsafe"}.items():
             self.assertIn(part, reasons[gid])
 
     def test_failed_verification_gives_a_cause_and_a_fix_then_retests(self) -> None:
@@ -728,6 +875,66 @@ class HubTests(Base):
         self.assertEqual(web.post("/pmo/tasks/T1/retry", headers=auth).json()["state"], "ready")
         self.assertEqual(web.post("/pmo/tasks/T1/complete", headers=auth).status_code, 404)
         self.assertIn("<h1>Hermes operations</h1>", web.get("/ops").text)
+
+
+class SetupTests(unittest.TestCase):
+    """The Mac setup, with a stand-in Asana and a stand-in agent program."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / "home"
+        self.asana = FakeAsana()
+        self.asana.add("111", "Hermes PMO — Recover")
+        self.asana.add("222", "Other")
+        tool = Path(tmp.name) / "tool"
+        tool.write_text("#!/bin/sh\necho READY\n")
+        tool.chmod(0o755)
+        self.agents = {n: {"family": n, "binary": str(tool), "execute_args": [], "review_args": []} for n in ("a", "b")}
+
+    def run_setup(self, answers: list[str], token: str = "tok-1") -> dict:
+        def connect(project_id, *, token):
+            if not token:
+                raise TrackerRejected("no token")
+            return AsanaTracker(project_id, token=token, http=self.asana.http, sleep=lambda s: None)
+        replies = iter(answers)
+        with contextlib.redirect_stdout(io.StringIO()) as self.out:
+            return connector.setup(self.home, ask=lambda q: next(replies), secret=lambda q: token, connect=connect, agents=self.agents, start=False)
+
+    def test_it_writes_a_private_setup_that_the_controller_accepts(self) -> None:
+        cfg = self.run_setup(["https://app.asana.com/1/9/project/P1/list".replace("P1", "555"), "1", "https://example.test/pull/6", ""])
+        project = connector.REPO.name
+        self.assertEqual((cfg["project_id"], cfg["workstreams"]), ("555", {"111": project}))
+        self.assertEqual(cfg["standing_approval"], {project: {"paths": ["assurance", "tests"], "max_tasks_per_day": 3, "pause_after_failures": 2}})
+        self.assertEqual({(self.home / f).stat().st_mode & 0o777 for f in ("private.json", "pmo.json")}, {0o600})
+        self.assertNotIn("tok-1", (self.home / "pmo.json").read_text() + self.out.getvalue())
+        store = HermesStore(self.home / "hermes.sqlite")
+        self.addCleanup(store.close)
+        self.assertTrue(store.get_heartbeat_state(project)["enabled"])
+        key = json.loads((self.home / "private.json").read_text())["HERMES_ACCESS_TOKEN"]
+        self.run_setup(["555", "2", "", ""], token="")  # running it again keeps the token and the key
+        private = json.loads((self.home / "private.json").read_text())
+        self.assertEqual((private["ASANA_ACCESS_TOKEN"], private["HERMES_ACCESS_TOKEN"]), ("tok-1", key))
+
+    def test_it_stops_before_saving_when_something_is_wrong(self) -> None:
+        silent = {**self.agents["a"], "binary": "/bin/false"}
+        for answers, token, agents in ((["nonsense"], "t", None), (["555"], "", None), (["555", "9"], "t", None), (["555", "1", "", ""], "t", silent)):
+            with self.subTest(answers=answers), self.assertRaises(SystemExit):
+                self.agents["b"] = agents or self.agents["b"]
+                self.run_setup(answers, token)
+            self.assertFalse((self.home / "private.json").exists())
+
+    def test_the_service_file_holds_no_secret(self) -> None:
+        plist = plistlib.loads(plistlib.dumps(connector.service(self.home)))
+        self.assertEqual(plist["ProgramArguments"][1:4], ["-m", "hermes.connect", "serve"])
+        self.assertEqual(list(plist["EnvironmentVariables"]), ["PATH"])
+
+    def test_reviewer_comes_from_another_vendor_when_there_is_one(self) -> None:
+        pick = lambda *have: {a["family"] for a in connector.choose_agents(lambda b: b in have).values()}
+        self.assertEqual((pick("claude", "codex"), pick("claude")), ({"anthropic", "openai"}, {"anthropic"}))
+        self.assertEqual(len(connector.choose_agents(lambda b: b == "claude")), 2)
+        with self.assertRaises(SystemExit):
+            pick("codex")
 
 
 if __name__ == "__main__":

@@ -10,14 +10,17 @@ from __future__ import annotations
 import datetime as dt
 import json
 import shutil
+import sys
 import threading
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Iterator
+from zoneinfo import ZoneInfo
 
 from hermes import verification as v
 from hermes.aeil import AEILGate, AEILStageResult, cross_platform_file_lock
-from hermes.contract import Contract, contract_hash, parse_contract, paths_overlap, split_notes
+from hermes.contract import STANDING, WAITING, Contract, contract_hash, parse_contract, path_allowed, paths_overlap, safe_path, split_notes
 from hermes.pmo_records import ACTIVE, PmoRecords, iso
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
 from hermes.providers import AgentProvider, ProviderResult
@@ -30,6 +33,22 @@ MAX_DISTINCT_FAILURES = 2
 MAX_ATTEMPTS = 4  # also stops an agent that keeps submitting the same change
 MAX_INTERRUPTIONS = 3
 OTHER_HUB_HOURS = 6
+CENTRAL = ZoneInfo("America/Chicago")
+
+
+def _checked_standing(raw: dict[str, dict[str, Any]], projects: set[str]) -> dict[str, dict[str, Any]]:
+    """Read the operator's grants. Anything unclear stops the hub instead of widening what may run."""
+    grants = {}
+    for project, g in raw.items():
+        paths, per_day, pause = g.get("paths"), g.get("max_tasks_per_day", 3), g.get("pause_after_failures", 2)
+        if project not in projects or set(g) - {"paths", "max_tasks_per_day", "pause_after_failures"}:
+            raise ValueError(f"standing approval for '{project}' names an unknown project or setting")
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and safe_path(p) for p in paths):
+            raise ValueError(f"standing approval for '{project}' needs a list of safe folders")
+        if not all(type(n) is int and 1 <= n <= 20 for n in (per_day, pause)):
+            raise ValueError(f"standing approval for '{project}' needs limits from 1 to 20")
+        grants[project] = {"paths": paths, "max_per_day": per_day, "pause_after": pause}
+    return grants
 
 
 class DeliveryController:
@@ -51,6 +70,8 @@ class DeliveryController:
         timeouts: dict[str, int] | None = None,
         commit_trailers: str = "",
         links: dict[str, str] | None = None,
+        standing_approval: dict[str, dict[str, Any]] | None = None,
+        acceptance_folder: str = "",
     ) -> None:
         self.store, self.policy, self.tracker, self.worktrees = store, policy, tracker, worktrees
         self.providers, self.workstreams, self.checks = providers, workstreams, checks
@@ -61,6 +82,9 @@ class DeliveryController:
         self.timeouts = {"implement": 900, "review": 600, "check": 300, **(timeouts or {})}
         self.commit_trailers = commit_trailers
         self.links = links or {}
+        self.standing = _checked_standing(standing_approval or {}, set(workstreams.values()))
+        self.acceptance_folder = acceptance_folder
+        self._configured_checks = dict(checks)
         self.evidence_root = Path(evidence_root)
         self.evidence_root.mkdir(parents=True, exist_ok=True)
         self.records = PmoRecords(store, self.clock)
@@ -95,9 +119,77 @@ class DeliveryController:
         self._audit("pmo_retry_requested", a, actor=actor)
         return self.records.update(task_id, state="ready", round=a["round"] + 1, blocker="", next_action="", cancel_requested=0)
 
+    def resume(self, project: str, *, actor: str) -> dict[str, Any] | None:
+        """An operator lifts the pause that repeated failures put on standing approval."""
+        if project not in self.standing:
+            return None
+        cleared = self.records.standing_resume(project)
+        self.store.append_audit(event_type="pmo_standing_resumed", actor=actor, project=project, details={"cleared": cleared})
+        return {"project": project, "cleared": cleared}
+
+    # ---- standing approval ----
+
+    def _find_checks(self, repo: Path) -> None:
+        """Each committed `<name>_check.py` in the acceptance folder is a check that agents may not edit."""
+        self.checks = dict(self._configured_checks)
+        if not self.acceptance_folder:
+            return
+        listed = v._run_git(repo, "ls-tree", "--name-only", "HEAD", f"{self.acceptance_folder}/")
+        for path in listed.stdout.splitlines() if listed.returncode == 0 else []:
+            if path.endswith("_check.py"):
+                name = Path(path).name.removesuffix("_check.py").lower()
+                self.checks.setdefault(name, {"argv": [sys.executable, path], "protects": [self.acceptance_folder], "counts": False})
+
+    def _contract(self, project: str, task: TrackedTask) -> Contract:
+        """The task's contract, with standing approval filled in when the operator's config grants it."""
+        contract = parse_contract(task.notes, self.checks)
+        if WAITING not in contract.problems:
+            return contract
+        others = tuple(p for p in contract.problems if p != WAITING)
+        if others:
+            return replace(contract, problems=(*others, WAITING))
+        refusal = self._standing_refusal(project, task, contract)
+        if refusal:
+            return replace(contract, problems=(refusal,))
+        return replace(contract, problems=(), approved_by=STANDING)
+
+    def _standing_refusal(self, project: str, task: TrackedTask, contract: Contract) -> str:
+        """Why standing approval does not cover this task. Empty when it does."""
+        rows = self.records.standing(project)
+        a = self.records.assignment(task.id)
+        digest = contract_hash(task.name, task.notes)
+        started = any(r["task_id"] == task.id and r["contract_hash"] == digest for r in rows)
+        if started and a and a["contract_hash"] == digest and a["state"] in ("running", "verified", "delivered"):
+            return ""  # it was approved when it started, so its result may still be saved
+        grant = self.standing.get(project)
+        if grant is None:
+            return WAITING
+        if contract.risk != "reversible":
+            return f"{WAITING}: it is marked {contract.risk}"
+        outside = [p for p in contract.allowed_paths if not path_allowed(p, grant["paths"])]
+        if outside:
+            return f"{WAITING}: {outside[0]} is outside standing approval"
+        if not any(self.checks[name].get("protects") for name in contract.checks):
+            return f"{WAITING}: it has no check that is protected from the agent"
+        if started:
+            return ""
+        recent = [r["outcome"] for r in rows if r["outcome"]][-grant["pause_after"]:]
+        if recent == ["escalated"] * grant["pause_after"]:
+            last = [r for r in rows if r["outcome"]][-1]
+            self._alert(f"pmo-standing-paused:{project}:{last['task_id']}:{last['contract_hash'][:8]}", project,
+                        f"Standing approval is paused: {len(recent)} tasks in a row needed a decision.")
+            return f"{WAITING}: standing approval is paused after {len(recent)} tasks in a row needed a decision"
+        if sum(r["day"] == self._today() for r in rows) >= grant["max_per_day"]:
+            return f"today's limit of {grant['max_per_day']} tasks is used"
+        return ""
+
+    def _today(self) -> str:
+        return self.clock().astimezone(CENTRAL).date().isoformat()
+
     # ---- one pass ----
 
     def _tick(self, project: str, repo: Path, device: str) -> dict[str, Any]:
+        self._find_checks(repo)
         self._recover(project)
         try:
             self._sync()
@@ -112,6 +204,12 @@ class DeliveryController:
         self.records.cache(f"held:{project}", held)
         escalated: list[str] = []
         for task, contract in ready:
+            if contract.approved_by == STANDING:
+                refusal = self._contract(project, task).problems  # an escalation earlier in this pass may have paused it
+                if refusal:
+                    held.append({"task_id": task.id, "workstream_id": task.parent_id, "title": task.name, "reason": refusal[0]})
+                    self.records.cache(f"held:{project}", held)
+                    continue
             result = self._deliver(project, repo, task, contract)
             if result["status"] != "escalated":
                 rest = [t.name for t, _ in ready if t.id not in (task.id, *escalated)]
@@ -125,6 +223,7 @@ class DeliveryController:
             a = self.records.assignment(row["task_id"])
             if a and a["state"] not in ("escalated", "cancelled", "delivered"):
                 self.records.update(a["task_id"], state="escalated", blocker=row["last_error"], next_action="Review the task, then retry it.")
+                self.records.standing_outcome(a, "escalated")
                 self._alert(f"pmo-refused:{row['event_key']}", a["project"], f"{a['title']}: {row['last_error']}")
         for a in self.records.assignments():
             if a["state"] == "verified" and self._saved(a["task_id"]):
@@ -159,7 +258,7 @@ class DeliveryController:
         missing = v.clearance(
             a["evidence"] or {},
             repo=self._repos[a["project"]],
-            contract=parse_contract(task.notes, self.checks),
+            contract=self._contract(a["project"], task),
             contract_hash=contract_hash(task.name, task.notes),
             evidence_dir=self.evidence_root / str((a["evidence"] or {}).get("attempt_id") or "none"),
         )
@@ -206,7 +305,7 @@ class DeliveryController:
             task = seen.get(a["task_id"])
             if task is None or task.completed:
                 self._cancelled(a, "closed or removed in the system of record", write=False)
-            elif not parse_contract(task.notes, self.checks).approved_by:
+            elif not self._contract(project, task).approved_by:
                 self._cancelled(a, "approval was withdrawn")
 
     # ---- choosing the work ----
@@ -224,7 +323,7 @@ class DeliveryController:
             for task in deliverables:
                 if task.completed:
                     continue
-                contract = parse_contract(task.notes, self.checks)
+                contract = self._contract(project, task)
                 reason = self._held(project, task, contract, done, mine, device)
                 if reason:
                     held.append({"task_id": task.id, "workstream_id": stream.id, "title": task.name, "reason": reason})
@@ -325,6 +424,8 @@ class DeliveryController:
                 return {"status": "standby", "task_id": task.id, "reason": "no implementer with an independent reviewer is available"}
             if a:
                 self.records.drop_unsent(task.id)
+            if contract.approved_by == STANDING:  # counted before the claim, so a crash can only over-count
+                self.records.standing_start(task_id=task.id, contract_hash=digest, project=project, day=self._today())
             if not self.records.claim(task_id=task.id, project=project, workstream_id=task.parent_id, title=task.name,
                                       contract_hash=digest, paths=list(contract.allowed_paths)):
                 return {"status": "already_assigned", "task_id": task.id}
@@ -365,6 +466,7 @@ class DeliveryController:
             self.store.save_worktree(wt)
             a = self.records.update(a["task_id"], state="verified", run_id=evidence["run_id"], evidence=evidence,
                                     next_action="Review and merge the verified branch.")
+            self.records.standing_outcome(a, "verified")
             key = f"{a['task_id']}:{evidence['run_id']}"
             self.records.queue(f"{key}:evidence", a["task_id"], "comment", {"text": self._evidence_text(a, evidence, wt)})
             self._write_state(a, "DELIVERED", f"{evidence['run_id']}:delivered")
@@ -385,6 +487,7 @@ class DeliveryController:
     def _escalate(self, a: dict[str, Any], blocker: str, action: str) -> None:
         a = self.records.update(a["task_id"], state="escalated", blocker=bound_text(redact_text(blocker), 700), next_action=action, worktree_id="")
         runs = self.records.runs(a["task_id"], a["contract_hash"], a["round"])
+        self.records.standing_outcome(a, "escalated")
         lines = [f"NO-GO: Hermes stopped after {len(runs)} attempts and needs a decision.", f"Blocker: {a['blocker']}", f"Suggested next step: {action}"]
         lines += [f"Attempt {r['attempt']} ({r['agent']}, run {r['run_id']}): {r['cause'].splitlines()[0][:200] if r['cause'] else r['state']}" for r in runs]
         label = f"{a['contract_hash'][:8]}:{a['round']}"
@@ -412,20 +515,24 @@ class DeliveryController:
         runs = self.records.runs(a["task_id"], a["contract_hash"], a["round"])
         ev = a["evidence"] or {}
         self.records.queue(f"{a['task_id']}:state:{label}", a["task_id"], "state", {
-            "State": state, "Owner": self.owner, "Agent": a["agent"], "Reviewer": a["reviewer"],
+            "State": state, "Approval": STANDING if self._was_standing(a) else "", "Owner": self.owner, "Agent": a["agent"], "Reviewer": a["reviewer"],
             "Run ID": a["run_id"] or (runs[-1]["run_id"] if runs else ""), "Attempts": len(runs), "Retries": max(0, len(runs) - 1),
             "Commit": ev.get("commit_sha", ""), "Blocker": a["blocker"], "Next action": a["next_action"], "Updated": iso(self.clock()),
         })
+
+    def _was_standing(self, a: dict[str, Any]) -> bool:
+        return any(r["task_id"] == a["task_id"] and r["contract_hash"] == a["contract_hash"] for r in self.records.standing(a["project"]))
 
     def _evidence_text(self, a: dict[str, Any], ev: dict[str, Any], wt: dict[str, Any]) -> str:
         checks = "\n".join(f"- {n}: exit {c['exit_code']}, {c.get('tests_run', 0)} tests passed" for n, c in ev["checks"].items())
         proven = "\n".join(f"- {c}: {t}" for c, t in ev["review"]["criteria"].items())
         kin = " (same vendor, different model)" if ev["same_vendor_review"] else ""
+        approval = "Started under standing approval.\n" if self._was_standing(a) else ""
         pull = f"Pull request: {self.links[a['project']]}\n" if a["project"] in self.links else ""
         return (
             f"VERIFIED by Hermes\nRun: {ev['run_id']} (attempt {ev['attempt']})\nCommit: {ev['commit_sha']}\n"
             f"Branch: {wt['branch']}, not merged\n{pull}Implemented by {a['agent']}. Reviewed by {a['reviewer']}{kin}.\n"
-            f"Files changed: {', '.join(ev['files'])}\nChecks Hermes ran on a fresh checkout of that commit:\n{checks}\n"
+            f"{approval}Files changed: {', '.join(ev['files'])}\nChecks Hermes ran on a fresh checkout of that commit:\n{checks}\n"
             f"Reviewer's evidence for each criterion:\n{proven}\nOutstanding: {'; '.join(ev['outstanding']) or 'none reported'}\n"
             f"Evidence manifest (SHA-256): {ev['manifest_sha256']}"
         )

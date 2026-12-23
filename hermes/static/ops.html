@@ -163,6 +163,23 @@ function row(r) {
   return n.el;
 }
 
+// Signed out, the same box takes the access key. Nothing else on the page changes.
+let locked = false;
+function lock(on) {
+  if (locked === on) return;
+  locked = on; const t = $('text');
+  t.type = on ? 'password' : 'text'; t.value = ''; t.placeholder = on ? 'Access key' : 'Ask or delegate…';
+  document.querySelector('label[for=text]').textContent = on ? 'Access key' : 'Ask or delegate';
+}
+async function unlock(token) {
+  try {
+    const res = await fetch('/auth/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+    if (res.ok) lock(false);
+    $('reply').hidden = res.ok; $('reply').textContent = res.ok ? '' : 'That key did not work.';
+  } catch { $('reply').hidden = false; $('reply').textContent = 'Hermes is not reachable.'; }
+  load();
+}
+
 let timer = 0, loading = false;
 async function load() {
   if (loading) return;
@@ -170,7 +187,8 @@ async function load() {
   let next = 30000;
   try {
     const res = await fetch('/pmo/brief');
-    if (res.status === 401) throw new Error('Sign in on the main Hermes page first.');
+    lock(res.status === 401);
+    if (locked) throw new Error('Signed out.');
     if (!res.ok) throw new Error((await res.json()).detail || 'Hermes could not answer.');
     const b = await res.json();
     // First whatever needs a person, then everything else one tap away.
@@ -196,12 +214,14 @@ $('ask').addEventListener('submit', async (e) => {
   e.preventDefault();
   const message = $('text').value.trim();
   if (!message || asking) return;
+  if (locked) return unlock(message);
   asking = true; showLive(); $('reply').hidden = true;
   let said;
   try {
     const res = await fetch('/chat/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
     const out = await res.json();
-    said = res.status === 401 ? 'Sign in on the main Hermes page first.' : !res.ok ? String(out.detail || 'Hermes could not send that.') : out.summary || out.error || 'Hermes sent no reply.';
+    if (res.status === 401) lock(true);
+    said = res.status === 401 ? 'Signed out. Enter the access key.' : !res.ok ? String(out.detail || 'Hermes could not send that.') : out.summary || out.error || 'Hermes sent no reply.';
     if (res.ok && out.ok) { $('text').value = ''; $('send').classList.remove('go'); }
   } catch { said = 'Hermes is not reachable. Your message is still in the box.'; }
   asking = false; $('reply').textContent = said; $('reply').hidden = false; showLive(); load(); // the message may have started something

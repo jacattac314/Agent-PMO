@@ -8,12 +8,10 @@ from __future__ import annotations
 
 import datetime as dt
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from hermes.contract import split_notes
-from hermes.controller import DeliveryController
+from hermes.controller import CENTRAL, DeliveryController
 
-CENTRAL = ZoneInfo("America/Chicago")
 STATUSES = ("NO-GO", "CAUTION", "UNCONFIRMED", "STANDBY", "NOMINAL")
 STALE = dt.timedelta(hours=24)
 

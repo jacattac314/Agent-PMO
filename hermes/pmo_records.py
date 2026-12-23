@@ -36,6 +36,10 @@ CREATE TABLE IF NOT EXISTS pmo_runs (
     result_json TEXT DEFAULT '{}', started_at TEXT NOT NULL, ended_at TEXT DEFAULT '',
     UNIQUE(task_id, contract_hash, round, attempt)
 );
+CREATE TABLE IF NOT EXISTS pmo_standing (
+    task_id TEXT NOT NULL, contract_hash TEXT NOT NULL, project TEXT NOT NULL, day TEXT NOT NULL,
+    outcome TEXT NOT NULL DEFAULT '', started_at TEXT NOT NULL, PRIMARY KEY(task_id, contract_hash)
+);
 CREATE TABLE IF NOT EXISTS tracker_outbox (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, event_key TEXT NOT NULL UNIQUE, task_id TEXT NOT NULL, op TEXT NOT NULL,
     payload_json TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', tries INTEGER NOT NULL DEFAULT 0,
@@ -109,6 +113,21 @@ class PmoRecords:
         values["updated_at"] = iso(self.clock())
         self._run(f"UPDATE pmo_assignments SET {','.join(f'{k}=?' for k in values)} WHERE task_id=?", (*values.values(), task_id))
         return self.assignment(task_id) or {}
+
+    # ---- work started under standing approval ----
+
+    def standing_start(self, *, task_id: str, contract_hash: str, project: str, day: str) -> None:
+        self._run("INSERT OR IGNORE INTO pmo_standing(task_id,contract_hash,project,day,started_at) VALUES(?,?,?,?,?)",
+                  (task_id, contract_hash, project, day, iso(self.clock())))
+
+    def standing(self, project: str) -> list[dict[str, Any]]:
+        return self._rows("SELECT * FROM pmo_standing WHERE project=? ORDER BY rowid", (project,))
+
+    def standing_outcome(self, a: dict[str, Any], outcome: str) -> None:
+        self._run("UPDATE pmo_standing SET outcome=? WHERE task_id=? AND contract_hash=?", (outcome, a["task_id"], a["contract_hash"]))
+
+    def standing_resume(self, project: str) -> int:
+        return self._run("UPDATE pmo_standing SET outcome='cleared' WHERE project=? AND outcome='escalated'", (project,))
 
     # ---- runs ----
 

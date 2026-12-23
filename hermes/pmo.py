@@ -53,13 +53,14 @@ def make_controller(cfg: dict[str, Any], *, store: HermesStore, policy: PolicyEn
         workstreams=cfg["workstreams"], checks=checks, evidence_root=evidence_root, families={n: a.get("family", n) for n, a in cfg["agents"].items()},
         owner=cfg.get("owner") or platform.node() or "hermes", notify_fn=notify_fn, clock=clock, timeouts=cfg.get("timeouts"),
         commit_trailers=cfg.get("commit_trailers", ""), links=cfg.get("links"),
+        standing_approval=cfg.get("standing_approval"), acceptance_folder=cfg.get("acceptance_folder", ""),
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run one PMO heartbeat, show the brief, or cancel or retry a task")
-    parser.add_argument("command", choices=["tick", "brief", "cancel", "retry"])
-    parser.add_argument("target", nargs="?", default="", help="project for tick, task ID for cancel and retry")
+    parser = argparse.ArgumentParser(description="Run one PMO heartbeat, show the brief, cancel or retry a task, or resume standing approval")
+    parser.add_argument("command", choices=["tick", "brief", "cancel", "retry", "resume"])
+    parser.add_argument("target", nargs="?", default="", help="project for tick and resume, task ID for cancel and retry")
     parser.add_argument("--root", default=os.environ.get("ALLOWED_PROJECT_ROOTS", str(Path.home() / "Projects")))
     parser.add_argument("--db", default=os.environ.get("HERMES_DB_PATH", str(Path.home() / ".overseer" / "hermes.sqlite")))
     parser.add_argument("--config", default=None)
@@ -87,7 +88,7 @@ def main() -> None:
     elif args.command == "brief":
         out = build_brief(c)
     else:
-        out = getattr(c, args.command)(args.target, actor="operator") or {"error": "unknown task"}
+        out = getattr(c, args.command)(args.target, actor="operator") or {"error": "nothing by that name"}
     print(json.dumps({"result": out, "alerts": alerts}, indent=2))
 
 

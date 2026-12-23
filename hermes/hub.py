@@ -909,7 +909,8 @@ def main() -> None:  # pragma: no cover - CLI entrypoint
         else None
     )
     config = load_config()
-    app = create_hub_app(store=HermesStore(args.db), allowed_roots=roots, providers=providers, pmo_config=config)
+    app = create_hub_app(store=HermesStore(args.db), allowed_roots=roots, providers=providers, pmo_config=config,
+                         allowed_origins=[f"http://{h}:{args.port}" for h in ("127.0.0.1", "localhost")])
     beat = app.state.heartbeat
 
     def projects() -> list[Path]:

@@ -5,6 +5,10 @@
   "heartbeat_seconds": 3600,
   "workstreams": { "<asana-workstream-task-id>": "<folder-name-under-your-projects-root>" },
   "links": { "<folder-name-under-your-projects-root>": "https://github.com/<owner>/<repo>/pull/<number>" },
+  "acceptance_folder": "acceptance",
+  "standing_approval": {
+    "<folder-name-under-your-projects-root>": { "paths": ["<folder agents may change without asking>"], "max_tasks_per_day": 3, "pause_after_failures": 2 }
+  },
   "checks": {
     "suite": { "argv": ["{python}", "-m", "unittest", "discover", "-s", "tests"], "protects": [] }
   },

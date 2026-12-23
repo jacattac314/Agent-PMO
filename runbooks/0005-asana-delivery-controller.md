@@ -15,7 +15,22 @@ Let Hermes take approved deliverables from one Asana project, delegate them, che
 - An Asana access token that can edit the project.
 - Only one hub per Asana project.
 
-## Procedure
+## Quick setup on a Mac
+
+Use a separate copy of the repository, so Hermes never works in a folder you are editing.
+
+```bash
+mkdir -p ~/HermesPMO && cd ~/HermesPMO
+git clone https://github.com/jacattac314/Agent-PMO.git && cd Agent-PMO
+python3 -m venv .venv && .venv/bin/pip install fastapi uvicorn httpx
+.venv/bin/python -m hermes.connect
+```
+
+It asks for the Asana project link, a token (hidden as you type), the workstream, and an optional pull request link and iMessage address. It then checks that Asana and both agents answer, saves the settings in `~/.hermes-pmo` for your user only, turns on standing approval for `assurance/` and `tests/`, and starts the hub on port 8790. It needs Python 3.10 or later.
+
+Open `http://127.0.0.1:8790/ops` and enter the key shown by `.venv/bin/python -m hermes.connect key`. Use `status` to see whether it is running and `stop` to stop it.
+
+## Manual procedure
 
 1. Copy `config/pmo.example.json` to `config/pmo.json` and fill in the project ID, workstream task IDs and checks. Git ignores this file; keep it out of commits.
 2. Put `ASANA_ACCESS_TOKEN` in the hub's private environment file. Never put it in the config or in Asana. Hermes removes it from the environment it gives to agents.
@@ -37,6 +52,11 @@ Let Hermes take approved deliverables from one Asana project, delegate them, che
    ```
 
 4. Read the contract, then write your own name after `Approved by:`. Only a person may do this. Hermes will not start the task before then. It rejects known agent names, but it cannot tell who typed the line, so limit who can edit the project.
+
+   To skip this step for safe work, add a `standing_approval` grant to the config. It covers a task only when the task is reversible, stays inside the granted folders, deletes nothing and has a check the agent cannot edit. Leave `Approved by:` empty for those tasks. Write `no` there to hold one.
+
+   Each committed `acceptance/<name>_check.py` is available to tasks as `[check:<name>]`, and no task may change that folder. Write the check before the task, and have a person merge it.
+
 5. Run one heartbeat by hand:
 
    ```bash
@@ -62,7 +82,9 @@ Let Hermes take approved deliverables from one Asana project, delegate them, che
 | `standby` | No suitable agent, or no usable review | Check agent sign-in and usage limits |
 | `escalated` | Attempts ran out | Read the blocker, fix the contract or cause, then run `retry` |
 
-Stop a task with `python3 -m hermes.pmo cancel <task-id>`. Allow another round with `python3 -m hermes.pmo retry <task-id>`.
+Stop a task with `python3 -m hermes.pmo cancel <task-id>`. Allow another round with `python3 -m hermes.pmo retry <task-id>`. After two tasks in a row need a decision, standing approval pauses. Fix the cause, then run `python3 -m hermes.pmo resume <project-folder>`.
+
+For a hub started by the quick setup, use `.venv/bin/python -m hermes.connect` with `cancel <task-id>`, `retry <task-id>` or `resume` instead.
 
 ## Rollback
 

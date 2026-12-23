@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from hermes.aeil import verify_manifest
-from hermes.contract import Contract, path_allowed
+from hermes.contract import STANDING, Contract, path_allowed
 from hermes.redaction import bound_text, redact_text
 from hermes.worktree import _run_git, run_trusted_checks
 
@@ -98,6 +98,8 @@ def inspect_commit(repo: Path, base: str, sha: str, contract: Contract) -> dict[
             problems.append(f"{path} is outside the allowed paths")
         if new_mode in ("120000", "160000"):
             problems.append(f"{path} is a link, not a file")
+        if new_mode == "000000" and contract.approved_by == STANDING:
+            problems.append(f"{path} is deleted, which standing approval does not cover")
     if _run_git(repo, "merge-base", "--is-ancestor", base, sha).returncode != 0:
         problems.append("the commit does not build on the assigned starting point")
     return {

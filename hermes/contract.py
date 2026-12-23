@@ -25,6 +25,11 @@ _FIELD = re.compile(
 _CRITERION = re.compile(r"^[-*]\s*(AC\d+)\s*\[(review|check:[a-z0-9_-]+)\]\s*(.+)$", re.I)
 
 
+WAITING = "waiting for operator approval"
+STANDING = "standing approval"  # set only by Hermes from the operator's own config, never read from the record
+_REFUSED = {"no", "none", "hold", "on hold", "wait", "not yet", "pending", "declined", "rejected", "n/a", "tbd"}
+
+
 def split_notes(notes: str) -> tuple[str, dict[str, str]]:
     """Return the human-written part and the fields of Hermes's own state block."""
     match = _BLOCK.search(notes or "")
@@ -86,9 +91,9 @@ def _number(raw: str, name: str, low: int, high: int, problems: list[str]) -> in
     return 0
 
 
-def _safe_path(path: str) -> bool:
+def safe_path(path: str) -> bool:
     p = PurePosixPath(path)
-    return bool(path) and not p.is_absolute() and ".." not in p.parts and p.parts[:1] != (".git",) and p.parts != (".",)
+    return bool(p.parts) and not p.is_absolute() and ".." not in p.parts and p.parts[0] != ".git"  # "." has no parts
 
 
 def paths_overlap(a: str, b: str) -> bool:
@@ -142,7 +147,7 @@ def parse_contract(notes: str, checks: dict[str, Any]) -> Contract:
     paths = listed("allowed paths")
     if not paths:
         problems.append("allowed paths are missing")
-    problems += [f"allowed path is unsafe: {p}" for p in paths if not _safe_path(p)]
+    problems += [f"allowed path is unsafe: {p}" for p in paths if not safe_path(p)]
     for name in dict.fromkeys(c.check for c in criteria if c.check):
         if name not in checks:
             problems.append(f"check '{name}' is not configured")
@@ -154,8 +159,12 @@ def parse_contract(notes: str, checks: dict[str, Any]) -> Contract:
     if risk not in ("reversible", "sensitive"):
         problems.append("risk must be 'reversible' or 'sensitive'")
     approver = raw.get("approved by", "")
-    if not approver:
-        problems.append("waiting for operator approval")
+    if not approver or approver.strip().lower() == STANDING:
+        approver = ""
+        problems.append(WAITING)
+    elif approver.strip(" .").lower() in _REFUSED:
+        approver = ""
+        problems.append("held by the operator")
     elif approver.strip().lower() in AGENT_ACTORS | {"hermes"}:
         problems.append("an agent cannot approve a deliverable")
     return Contract(

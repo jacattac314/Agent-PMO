@@ -53,3 +53,13 @@ flowchart TD
  S --> H
 ```
 See EAC-AEIL.md. Next: independent evidence collection and durable incomplete-run tracking. No new scheduler.
+
+## 2026-12-22 — ROADMAP-EXEC-01 / SUP-001
+Durable SQLite run history published in `assurance/run_history.py` with eight locally passing regression tests (0.057 s). Baseline: missing ledger; now persistent observations, duplicate rejection, rolling rate and escalation. Independent review, exact-head CI and trusted evidence collector remain pending. The ledger accepts externally verified observations; it does not authenticate them. Next: bind exact-commit evidence to ledger recording and test same-second ordering. No live worker or scheduler changes.
+```mermaid
+flowchart LR
+ E[EAC: proposed] --> Q[AEIL gate: implemented]
+ Q --> V[Independent evidence collector: pending]
+ V --> L[SQLite run ledger: implemented and locally tested]
+ L --> H[Hermes escalation: integration pending]
+```

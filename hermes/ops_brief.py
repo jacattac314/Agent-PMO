@@ -28,10 +28,18 @@ def reported_status(section: str, notes: str = "") -> str:
     return next((s for s in STATUSES if head.startswith(s)), "UNCONFIRMED")
 
 
+def _phase(run: dict[str, Any] | None) -> str:
+    """What is happening in a running attempt right now, read from what it has already recorded."""
+    if not run or run["state"] != "running" or not run["commit_sha"]:
+        return "build"
+    return "review" if "checks" in (run["result"] or {}) else "check"
+
+
 def _row(c: DeliveryController, stream: dict[str, Any], held: list[dict[str, str]]) -> dict[str, Any]:
     tasks = {a["task_id"]: a for a in c.records.assignments() if a["workstream_id"] == stream["id"]}
     reported = reported_status(stream["section"], stream["notes"])
     status, source, remedy, active = reported, "reported in Asana", "", False
+    phase, attempt = "", 0
     by_state: dict[str, list[dict[str, Any]]] = {}
     for a in tasks.values():
         by_state.setdefault(a["state"], []).append(a)
@@ -43,7 +51,9 @@ def _row(c: DeliveryController, stream: dict[str, Any], held: list[dict[str, str
     elif by_state.get("running"):
         a = by_state["running"][0]
         active, source = True, "measured by Hermes"
-        status = "CAUTION" if any(r["state"] == "failed" for r in c.records.runs(a["task_id"], a["contract_hash"], a["round"])) else status
+        runs = c.records.runs(a["task_id"], a["contract_hash"], a["round"])
+        phase, attempt = _phase(runs[-1] if runs else None), len(runs)
+        status = "CAUTION" if any(r["state"] == "failed" for r in runs) else status
         remedy = f"{a['agent']} is working on: {a['title']}"
     elif by_state.get("verified"):
         status, source, remedy = "CAUTION", "measured by Hermes", "Verified. Waiting for Asana to confirm the saved result."
@@ -79,7 +89,7 @@ def _row(c: DeliveryController, stream: dict[str, Any], held: list[dict[str, str
                          for r in c.records.runs(a["task_id"])],
             "unsaved_writes": sum(o["status"] != "saved" for o in c.records.outbox(a["task_id"])),
         })
-    return {"id": stream["id"], "name": stream["name"].split(" — ")[0], "status": status, "source": source, "remediation": remedy, "active": active,
+    return {"id": stream["id"], "name": stream["name"].split(" — ")[0], "status": status, "source": source, "remediation": remedy, "active": active, "phase": phase, "attempt": attempt,
             "asana_url": stream["url"], "evidence_url": c.links.get(c.workstreams.get(stream["id"], ""), ""), "held": waiting, "deliverables": details}
 
 

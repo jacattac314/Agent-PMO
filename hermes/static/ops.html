@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="dark light">
 <title>Hermes operations</title>
 <style>
-:root{--bg:#080B10;--line:#1D2530;--text:#E8EDF3;--soft:#98A4B3;--strand:#00F590;--good:#00F590;--warn:#F5B84B;--bad:#FF7A70}
-@media (prefers-color-scheme:light){:root{--bg:#F5F2EA;--line:#DAD4C5;--text:#142334;--soft:#55616F;--strand:#00A862;--good:#00744A;--warn:#8A5300;--bad:#B3261E}}
+:root{--bg:#080B10;--line:#1D2530;--text:#E8EDF3;--soft:#98A4B3;--strand:#00F590;--second:#5CCBFF;--good:#00F590;--warn:#F5B84B;--bad:#FF7A70}
+@media (prefers-color-scheme:light){:root{--bg:#F5F2EA;--line:#DAD4C5;--text:#142334;--soft:#55616F;--strand:#00A862;--second:#1F6FB2;--good:#00744A;--warn:#8A5300;--bad:#B3261E}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 main{max-width:640px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}
@@ -20,7 +20,9 @@ form button{width:40px;height:40px;border:0;border-radius:50%;background:var(--l
 form button.go{background:var(--strand);color:#080B10}
 #reply{margin:12px 2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 #live{margin-top:24px;text-align:center}
-canvas{display:block;width:100%;height:84px}
+#live.done #names{opacity:0;transition:opacity .4s}
+canvas{display:block;width:100%;height:72px}
+#names button{font:inherit;color:inherit;background:none;border:0;padding:8px 4px;cursor:pointer}
 #names{margin:10px 0 0;color:var(--good);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px}
 #note{margin:20px 0 0;color:var(--soft);font-size:13px}
 #rows{border-top:1px solid var(--line);margin-top:20px;padding:8px 0}
@@ -69,32 +71,62 @@ const safe = (url) => /^https:\/\//.test(url || '');
 const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const STATE = { claiming: 'Assigned', running: 'In progress', ready: 'Waiting to start', verified: 'Verified, saving to Asana', delivered: 'Verified and saved to Asana', escalated: 'Needs a decision', cancelled: 'Cancelled' };
 
-// The Emerald V10 loop, same formula and speed. Drawn only while an agent is really working.
-function v10(u, span, ph) {
-  const s = span / 100, env = Math.pow(Math.sin(Math.PI * u), 1.35), edge = Math.min(1, u * 15, (1 - u) * 15), tap = edge * edge * (3 - 2 * edge),
-    h = (1.5 + 10 * env) * tap * s, w = (3.7 + 2.8 * env) * tap * s, a = u * 20 * Math.PI + ph;
-  return [span * u + w * Math.sin(a), -h * (1 - Math.cos(a))];
+// One strand per running workstream. Its shape is the stage Hermes has recorded, never a timer:
+// building is one coil, checking squeezes it, reviewing twists in a second strand, and a retry turns it amber.
+const COILS = 24, SPIN = 28, PHASE = { build: [1, 0], check: [0.5, 0], review: [0.9, 1] };
+function coil(u, span, size, ph) {
+  const pitch = span / COILS, edge = Math.min(1, u * 9, (1 - u) * 9), tap = edge * edge * (3 - 2 * edge) * size, a = u * COILS * 2 * Math.PI + ph;
+  return [span * u + 0.56 * pitch * tap * Math.sin(a), -0.08 * span * Math.pow(Math.sin(Math.PI * u), 0.7) * tap * Math.cos(a)];
 }
-let frame = 0, asking = false, working = [];
+const strands = new Map();
+let frame = 0, last = 0, asking = false, working = [];
 function draw(t) {
   frame = 0;
-  if ($('live').hidden) return;
-  const c = document.querySelector('canvas'), d = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d');
+  const c = document.querySelector('canvas'), dt = Math.min(0.05, (t - last) / 1000 || 0), k = still.matches ? 1 : 1 - Math.exp(-dt * 5);
+  last = t;
+  for (const [id, s] of strands) {
+    const [size, pair] = s.on ? PHASE[s.phase] : [0, 0];
+    s.size += (size - s.size) * k; s.pair += (pair - s.pair) * k; s.ph -= still.matches ? 0 : dt * SPIN;
+    if (!s.on && s.size < 0.01) strands.delete(id);
+  }
+  $('live').hidden = !strands.size;
+  if (!strands.size) return;
+  const d = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d'), css = getComputedStyle(document.documentElement);
   if (c.width !== Math.round(W * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
-  // V10 is 23 units tall for every 100 wide, and its end loops reach a little past each side.
-  const span = Math.min(W - 16, (H - 6) / 0.23), left = (W - span) / 2;
-  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.beginPath();
-  for (let i = 0; i <= 700; i++) { const [x, y] = v10(i / 700, span, still.matches ? 0 : -t / 1000 * 28); g.lineTo(left + x, H - 3 + y); }
-  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--strand'); g.lineWidth = 1.7; g.lineJoin = 'round'; g.stroke();
+  const span = Math.min(W - 24, (H - 6) / 0.17), left = (W - span) / 2;
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.lineWidth = 1.5; g.lineJoin = 'round';
+  let n = 0;
+  for (const s of strands.values()) {
+    const pulse = 1 + 0.08 * s.pair * Math.sin(s.ph / 9), start = s.ph + n++ * 1.1;
+    for (const two of s.pair > 0.01 ? [1, 0] : [0]) {
+      g.beginPath();
+      for (let i = 0; i <= 1200; i++) { const [x, y] = coil(i / 1200, span, s.size * pulse, start + two * Math.PI * s.pair); g.lineTo(left + x, H / 2 + y); }
+      g.strokeStyle = css.getPropertyValue(two ? '--second' : s.retry ? '--warn' : '--strand'); g.globalAlpha = two ? s.pair : 1; g.stroke();
+    }
+  }
+  g.globalAlpha = 1;
   if (!still.matches && !document.hidden) frame = requestAnimationFrame(draw);
 }
+const wake = () => { if (!frame) { last = performance.now(); frame = requestAnimationFrame(draw); } };
 function showLive() {
-  const names = [...working, ...(asking ? ['Hermes'] : [])];
-  $('live').hidden = !names.length;
-  $('names').replaceChildren(...names.map((n) => make('span', n)));
-  if (names.length) wake();
+  const now = [...working, ...(asking ? [{ id: 'ask', name: 'Hermes', phase: 'build', attempt: 1 }] : [])], ids = new Set(now.map((w) => w.id));
+  for (const [id, s] of strands) if (!ids.has(id)) s.on = false;
+  for (const w of now) {
+    const s = strands.get(w.id) || { size: 0, pair: 0, ph: 0 };
+    strands.set(w.id, Object.assign(s, { on: true, phase: PHASE[w.phase] ? w.phase : 'build', retry: w.attempt > 1 }));
+  }
+  const key = now.map((w) => w.id + w.name).join();
+  if (now.length && $('names').dataset.key !== key) {
+    $('names').dataset.key = key;
+    $('names').replaceChildren(...now.map((w) => {
+      const b = make('button', w.name); b.type = 'button';
+      b.onclick = () => { const e = nodes.get(w.id)?.el; if (!e) return; if ($('rest').contains(e)) $('all').open = true; e.open = true; e.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }); };
+      return b;
+    }));
+  }
+  $('live').classList.toggle('done', !now.length);
+  wake();
 }
-const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
 
 function deliverable(d) {
   const box = make('section');
@@ -131,7 +163,10 @@ function row(r) {
   return n.el;
 }
 
+let timer = 0, loading = false;
 async function load() {
+  if (loading) return;
+  loading = true; clearTimeout(timer);
   let next = 30000;
   try {
     const res = await fetch('/pmo/brief');
@@ -145,15 +180,16 @@ async function load() {
     fill($('rest'), b.rows.filter((r) => !urgent(r)));
     $('all').hidden = !$('rest').children.length;
     $('rows').hidden = !$('rows').children.length;
-    working = b.rows.filter((r) => r.active).map((r) => r.name);
+    working = b.rows.filter((r) => r.active);
     $('note').textContent = !b.record_read_at ? 'Asana has not been read yet.' : `Asana read ${when(b.record_read_at)}${b.record_fresh ? '' : '. That is out of date'}`;
-    if (working.length) next = 4000;
+    if (working.length) next = 2000;
   } catch (e) {
     working = []; // unknown is not the same as working
     $('note').textContent = e instanceof TypeError ? 'Hermes is not reachable. Showing the last view.' : e.message;
   }
   showLive();
-  setTimeout(load, next);
+  loading = false;
+  if (!document.hidden) timer = setTimeout(load, next);
 }
 $('text').addEventListener('input', () => $('send').classList.toggle('go', !!$('text').value.trim()));
 $('ask').addEventListener('submit', async (e) => {
@@ -168,9 +204,9 @@ $('ask').addEventListener('submit', async (e) => {
     said = res.status === 401 ? 'Sign in on the main Hermes page first.' : !res.ok ? String(out.detail || 'Hermes could not send that.') : out.summary || out.error || 'Hermes sent no reply.';
     if (res.ok && out.ok) { $('text').value = ''; $('send').classList.remove('go'); }
   } catch { said = 'Hermes is not reachable. Your message is still in the box.'; }
-  asking = false; $('reply').textContent = said; $('reply').hidden = false; showLive();
+  asking = false; $('reply').textContent = said; $('reply').hidden = false; showLive(); load(); // the message may have started something
 });
-document.addEventListener('visibilitychange', wake);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); load(); } });
 addEventListener('resize', wake);
 load();
 </script>

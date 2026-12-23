@@ -12,7 +12,9 @@ import time
 import unittest
 import urllib.parse
 from pathlib import Path
+from unittest import mock
 
+from hermes import verification
 from hermes.contract import contract_hash, parse_contract, split_notes, with_state
 from hermes.controller import DeliveryController
 from hermes.heartbeat import HeartbeatScheduler
@@ -656,6 +658,17 @@ class BriefTests(Base):
         self.assertEqual((after["status"], after["active"], after["source"]), ("CAUTION", False, "measured by Hermes"))
         self.assertIn("Merge the verified branch", after["remediation"])
         self.assertEqual(after["deliverables"][0]["checks"][0]["tests_run"], 2)
+
+    def test_the_live_stage_is_what_the_run_has_recorded(self) -> None:
+        seen: list[tuple] = []
+        look = lambda: seen.append((self.row()["phase"], self.row()["attempt"], self.row()["active"]))
+        build, plan, checks = self.good, self.c.providers["judge"].plan, verification.run_checks
+        self.steps = [lambda cwd, cancel: (look(), self.bad(cwd, cancel))[1], lambda cwd, cancel: (look(), build(cwd, cancel))[1]]
+        self.c.providers["judge"].plan = lambda *a, **k: (look(), plan(*a, **k))[1]
+        with mock.patch.object(verification, "run_checks", lambda *a, **k: (look(), checks(*a, **k))[1]):
+            self.tick()
+        self.assertEqual(seen, [("build", 1, True), ("check", 1, True), ("build", 2, True), ("check", 2, True), ("review", 2, True)])
+        self.assertEqual((self.row()["phase"], self.row()["active"]), ("", False))
 
     def test_notes_settle_a_section_that_names_two_statuses(self) -> None:
         both = "UNCONFIRMED / STANDBY"

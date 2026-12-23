@@ -17,3 +17,13 @@ References: https://docs.temporal.io/ ; https://docs.langchain.com/oss/python/la
 Reconcile SUP-001: implement assurance/run_history.py and tests/test_assurance_run_history.py, at least six actual tests including restart, duplicates, escalation and verified reset. Prefer existing Python/SQLite; verify official contracts and licenses before dependencies. Publish on isolated PR branch, verify diff/readback and exact-head CI, independent review or explicitly pending. Record baseline, correction, measured outcome and next action in roadmap and Asana. No documentation-only success.
 ## Acceptance and constraints
 Three consecutive verified iterations, then target >=90% verified success over 24 hours and seven days sustained improvement. These are targets, not achieved results. No main merge, spending, device installation, secrets, weakened tests or duplicate scheduler. Private Mac execution, independent evidence collection, live integrations and autonomous recovery remain unverified. Resume checkpoints and notify only meaningful verified progress or new blockers.
+
+## 2026-12-22 — ROADMAP-EXEC-01 / SUP-001
+Durable SQLite run history published in `assurance/run_history.py` with eight locally passing regression tests (0.057 s). Baseline: missing ledger; now persistent observations, duplicate rejection, rolling rate and escalation. Independent review, exact-head CI and trusted evidence collector remain pending. The ledger accepts externally verified observations; it does not authenticate them. Next: bind exact-commit evidence to ledger recording and test same-second ordering. No live worker or scheduler changes.
+```mermaid
+flowchart LR
+ E[EAC: proposed] --> Q[AEIL gate: implemented]
+ Q --> V[Independent evidence collector: pending]
+ V --> L[SQLite run ledger: implemented and locally tested]
+ L --> H[Hermes escalation: integration pending]
+```

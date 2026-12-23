@@ -1,0 +1,9 @@
+# Localhost & documented Tailnet placeholders
+^https?://127\.0\.0\.1
+^https?://localhost
+<hub-host>\.<tailnet>\.ts\.net
+<worker-host>\.<tailnet>\.ts\.net
+# Private repo reference paths mentioned in prose
+^overseer/
+# External sites that block automated bots (LinkedIn)
+^https://www\.linkedin\.com/

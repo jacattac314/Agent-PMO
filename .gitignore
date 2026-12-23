@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editors & IDEs
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Environment & Secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+
+# Python / Tooling caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.bak

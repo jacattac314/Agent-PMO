@@ -1,0 +1,26 @@
+name: Spec or Contract Drift
+description: Report a mismatch between docs/, schemas/, and the Hermes runtime
+title: "[Drift]: "
+labels: ["spec-drift", "hermes"]
+body:
+  - type: input
+    id: artifact
+    attributes:
+      label: Affected Spec or Schema
+      placeholder: "docs/hermes-agent-v2.md or schemas/openapi.yaml"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Documented Contract
+      description: What do the docs or OpenAPI schema currently state?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Observed Runtime Behavior
+      description: What does the implementation actually do (redacted of any secrets or private paths)?
+    validations:
+      required: true

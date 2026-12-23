@@ -28,5 +28,5 @@ flowchart LR
  L --> H[Hermes escalation: integration pending]
 ```
 
-## 2026-12-23 — Run ledger ordering fix
-`assurance/run_history.py` stored whole seconds, so runs in the same second were ordered by ID and a newest passing run could still trigger escalation. Times are now kept to the microsecond, ties use recording order, and existing files are upgraded once on opening. An upgraded run keeps its whole-second time, so replaying it with a fractional time is a conflict. Seven tests added (15 for this ledger); four failed before the fix. Still pending: independent review, a trusted evidence collector, and a caller that records real runs.
+## 2026-12-23 — One run ledger
+The owner chose `assurance/run_ledger.py` (PR #6) as the only run ledger, because it separates workstreams and records unverified runs. The streak and escalation check from `assurance/run_history.py` moved there, and `run_history.py` and its tests were removed from this branch. Mentions of `run_history.py` above are history. Still pending: independent review, a trusted evidence collector, and a caller that records real runs.

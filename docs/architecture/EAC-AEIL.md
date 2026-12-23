@@ -23,3 +23,5 @@ flowchart LR
  V --> L[SQLite run ledger: implemented and locally tested]
  L --> H[Hermes escalation: integration pending]
 ```
+
+Superseded 2026-12-23: `assurance/run_ledger.py` (PR #6) replaces `run_history.py`. See [One run ledger](WORKFORCE-AND-EXECUTION-ROADMAP.md#2026-12-23--one-run-ledger).

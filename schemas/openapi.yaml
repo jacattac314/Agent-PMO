@@ -1,0 +1,528 @@
+openapi: 3.1.0
+info:
+  title: Hermes Agent v2 Control Plane & Worker API
+  version: 2.0.0
+  description: |
+    Machine-readable HTTP interface contract for the Hermes Agent v2 hub (`app_main.py`, :8765)
+    and worker node daemon (`node_agent.py`, :8766). Exposed privately over Tailscale Serve (:8443).
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://<hub-host>.<tailnet>.ts.net:8443
+    description: Primary Hub via Tailscale Serve
+  - url: http://127.0.0.1:8765
+    description: Primary Hub (localhost)
+  - url: http://<worker-host>.<tailnet>.ts.net:8766
+    description: Worker Node Daemon (`node_agent.py`)
+security:
+  - SessionCookie: []
+  - BearerAuth: []
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: hermes_session
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    ChatSendRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        project:
+          type: string
+        agents:
+          type: array
+          items:
+            type: string
+            enum: [claude, codex, gemini, grok, muse, local]
+        mode:
+          type: string
+          enum: [coordinate, parallel]
+          default: coordinate
+        timeout:
+          type: integer
+          minimum: 5
+          maximum: 600
+          default: 120
+        node_id:
+          type: string
+          description: Optional worker node ID to forward execution to via node_agent.py.
+    NotifyRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          default: Hermes
+        imessage_to:
+          type: string
+    ChecklistCreateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        agent:
+          type: string
+          enum: [auto, claude, codex, gemini, grok, muse, local, all]
+          default: auto
+        items:
+          type: array
+          items:
+            type: object
+            required: [title]
+            properties:
+              title:
+                type: string
+              agent:
+                type: string
+                enum: [auto, claude, codex, gemini, grok, muse, local, all]
+                default: auto
+    ChecklistPatchRequest:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [pending, in_progress, done, failed]
+        title:
+          type: string
+        agent:
+          type: string
+          enum: [auto, claude, codex, gemini, grok, muse, local, all]
+    RunTimeoutRequest:
+      type: object
+      properties:
+        timeout:
+          type: integer
+          minimum: 5
+          maximum: 600
+paths:
+  /:
+    get:
+      summary: Serve standalone PWA
+      security: []
+      responses:
+        "200":
+          description: "HTML PWA shell (`Cache-Control: no-store`)"
+  /home:
+    get:
+      summary: Serve Apple-meets-Linear Mission Control landing page
+      security: []
+      responses:
+        "200":
+          description: "HTML Mission Control page (`Cache-Control: no-store`)"
+  /goals/clarify:
+    post:
+      summary: Generate 2-3 multiple-choice clarification questions for a goal (recommended option first)
+      responses:
+        "200":
+          description: Clarification questions and target project
+        "400":
+          description: Empty goal
+  /goals/launch:
+    post:
+      summary: Plan and launch a clarified (or Enter-skipped) goal into the prioritized queue
+      responses:
+        "200":
+          description: Planned checklist items and initial parallel execution result
+  /heartbeat/queue:
+    get:
+      summary: List prioritized active tasks, verified tasks, and pending worktree approvals across all projects
+      responses:
+        "200":
+          description: Cross-project Heartbeat queue
+  /heartbeat/queue/reorder:
+    post:
+      summary: Persist drag-and-drop task priority order across projects
+      responses:
+        "200":
+          description: Reordered queue
+  /heartbeat/queue/prioritize:
+    post:
+      summary: Re-rank cross-project tasks via Hermes (@local)
+      responses:
+        "200":
+          description: Prioritized queue
+  /projects/{project_name}/build:
+    post:
+      summary: Decompose a spec into checklist tasks and execute local-first in parallel
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Planned tasks and execution result
+  /projects/{project_name}/checklist/autopopulate:
+    post:
+      summary: Auto-populate an empty checklist with @local improvement tasks
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Populated checklist
+  /chat:
+    get:
+      summary: Serve standalone PWA (`/chat`)
+      security: []
+      responses:
+        "200":
+          description: "HTML PWA shell (`Cache-Control: no-store`)"
+  /manifest.webmanifest:
+    get:
+      summary: Serve PWA web manifest
+      security: []
+      responses:
+        "200":
+          description: Web app manifest
+  /hermes/readiness:
+    get:
+      summary: Run 12-point live readiness audit
+      responses:
+        "200":
+          description: Readiness score, percentage, and individual check results
+  /hermes/instructions:
+    get:
+      summary: Return permanent Hermes operating instructions
+      responses:
+        "200":
+          description: Operating instructions payload
+  /chat/health:
+    get:
+      summary: Hub status, agents, allowed roots, projects, nodes, and history count
+      responses:
+        "200":
+          description: Hub health summary
+  /search:
+    get:
+      summary: Full-text search across transcripts and checklists (SQLite FTS5)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: project
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Matching message and checklist snippets
+  /chat/voice:
+    post:
+      summary: Transcribe local audio via mlx-whisper and dispatch turn
+      responses:
+        "200":
+          description: Consolidated agent response with voice transcript metadata
+        "400":
+          description: Empty, oversized, or unsupported audio payload
+        "503":
+          description: mlx-whisper not installed
+  /projects/{project_name}/checklist/run-parallel:
+    post:
+      summary: Run up to max_parallel pending checklist items concurrently in isolated worktrees
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: max_parallel
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 4
+            default: 2
+      responses:
+        "200":
+          description: Parallel execution results and updated checklist progress
+  /chat/history:
+    get:
+      summary: Read recent shared transcript
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        "200":
+          description: Recent chat messages
+    delete:
+      summary: Clear shared transcript and reset exhausted agents
+      responses:
+        "200":
+          description: History cleared
+  /chat/send:
+    post:
+      summary: Dispatch a single- or multi-agent turn (hub or target worker node)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatSendRequest"
+      responses:
+        "200":
+          description: Consolidated agent response with worker details
+        "400":
+          description: Invalid request or unknown node_id
+        "403":
+          description: Project path outside ALLOWED_PROJECT_ROOTS
+        "502":
+          description: Upstream worker node error
+        "503":
+          description: No eligible agent available or worker unreachable
+  /chat/events:
+    get:
+      summary: Server-Sent Events stream for live channel updates
+      responses:
+        "200":
+          description: text/event-stream
+  /chat/runs/{run_id}/stream:
+    get:
+      summary: Server-Sent Events stream for a specific run
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: text/event-stream
+        "404":
+          description: Unknown run_id
+  /chat/notify:
+    post:
+      summary: Send operator notification (macOS banner, optional iMessage, optional ntfy)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifyRequest"
+      responses:
+        "200":
+          description: Delivery status per configured channel
+  /projects/{project_name}/checklist:
+    get:
+      summary: Get project git summary, checklist items, and progress
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Project checklist state
+        "403":
+          description: Project outside allowed roots
+        "404":
+          description: Project not found
+    post:
+      summary: Add one or batch checklist items
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChecklistCreateRequest"
+      responses:
+        "200":
+          description: Created checklist item(s)
+        "400":
+          description: Invalid payload
+        "403":
+          description: Project outside allowed roots
+        "404":
+          description: Project not found
+  /projects/{project_name}/checklist/{item_id}:
+    patch:
+      summary: Update checklist item status, title, or agent
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChecklistPatchRequest"
+      responses:
+        "200":
+          description: Updated item
+        "400":
+          description: Invalid status or payload
+        "403":
+          description: Project outside allowed roots
+        "404":
+          description: Project or item not found
+    delete:
+      summary: Remove a checklist item
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+        "403":
+          description: Project outside allowed roots
+        "404":
+          description: Project or item not found
+  /projects/{project_name}/checklist/run-next:
+    post:
+      summary: Execute first pending checklist item
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunTimeoutRequest"
+      responses:
+        "200":
+          description: Execution result
+        "403":
+          description: Project outside allowed roots
+        "404":
+          description: Project or pending item not found
+        "503":
+          description: Agent unavailable
+  /projects/{project_name}/checklist/{item_id}/run:
+    post:
+      summary: Execute a specific checklist item by ID
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunTimeoutRequest"
+      responses:
+        "200":
+          description: Execution result
+        "403":
+          description: Project outside allowed roots
+        "404":
+          description: Project or item not found
+        "503":
+          description: Agent unavailable
+  /nodes:
+    get:
+      summary: List registered hub and worker nodes
+      responses:
+        "200":
+          description: Node registry list
+  /nodes/{node_id}/health:
+    get:
+      summary: Probe hub or worker node health
+      parameters:
+        - name: node_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Node health payload
+        "404":
+          description: Unknown node_id
+  /preview/{project_name}/{asset_path}:
+    get:
+      summary: Serve sandboxed agent-built preview with strict CSP
+      parameters:
+        - name: project_name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: asset_path
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Sandboxed preview response
+        "403":
+          description: Path outside allowed project root
+  /health:
+    get:
+      summary: Worker node readiness (`node_agent.py`, :8766)
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Worker status, agents, and projects
+        "401":
+          description: Missing or invalid Bearer token
+        "503":
+          description: Worker auth token not configured

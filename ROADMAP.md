@@ -6,16 +6,17 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
-- [ ] `[hermes]` Route a turn to a chosen worker: add a `node_id` selector to `/chat/send` that forwards to `node_agent.py`
-- [ ] `[hermes]` Deliver mobile alerts through self-hosted `ntfy` (`NTFY_TOPIC_URL`) alongside macOS banners
-- [ ] `[hermes]` Enable the hourly heartbeat for one pilot project and review a week of runs
+- [ ] `[hermes]` Review 1 week of `hermes-digest` Heartbeat pilot runs (`local_first=1`, escalation rate, `ntfy` alerts)
+- [ ] `[pmo]` Walk through [runbooks 0001–0004](runbooks/README.md) end-to-end and record `Last Verified` dates
 
 ## Next
 
-- [ ] `[hermes]` Run several checklist items in parallel, each in its own worktree and `tmux` session
-- [ ] `[tri-chat]` Search transcripts and checklists with SQLite FTS5 (optional semantic index)
-- [ ] `[voice]` Prototype `POST /chat/voice` with `mlx-whisper` → `dispatch_turn()` ([spec](docs/voice-cli.md))
-- [ ] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook
+- [ ] `[hermes]` **Zero-friction onboarding:** auto-scaffold new projects + auto-detect `pytest`/`npm test` checks on `/goals/launch`
+- [ ] `[hermes]` **Worktree Live Preview:** serve `/preview/{project}/?proposal_id=...` directly inside `/home` with SSE auto-reload
+- [ ] `[hermes]` **Hold-to-Comment steering:** 450ms touch-and-hold / right-click on Live Preview or tasks drops a pinned `(x, y, selector, comment)` that dispatches a targeted worktree fix (`POST /projects/{project}/steer`)
+- [ ] `[voice]` Install `mlx-whisper`, benchmark latency on Mac Studio & MacBook, and wire mic button in `/home`
+- [ ] `[hermes]` Parse explicit `dependencies` in `plan_project_from_spec()` so parallel tasks never touch the same file
+- [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
 
@@ -37,11 +38,20 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] Multi-agent routing (`@mentions`, `@all`, `@auto`, keywords) with staged `coordinate` and `parallel` modes and limit-based failover
 - [x] Per-project checklists with evidence-backed verification and operator-configured check commands
 - [x] Heartbeat pilot (opt-in): planning, approval holds, checkpoints, stall recovery, two-fix stop, single notification
-- [x] Worker daemon (`node_agent.py`, `:8766`) with constant-time Bearer auth and hub health probing
+- [x] Worker daemon (`node_agent.py`, `:8766`) with constant-time Bearer auth, hub health probing, and `node_id` turn forwarding from `/chat/send`
+- [x] Mobile alerts via `ntfy` (`NTFY_TOPIC_URL`) alongside macOS banners and optional iMessage
+- [x] SQLite FTS5 full-text search across transcripts and checklists (`GET /search`)
+- [x] Parallel checklist execution in isolated git worktrees with optional `tmux` sessions (`POST /projects/{project_name}/checklist/run-parallel`)
+- [x] Local-first Voice endpoint (`POST /chat/voice` via `voice.py` / `mlx-whisper` adapter)
+- [x] Apple-meets-Linear Mission Control (`/home`) with Emerald Heartbeat hero, cross-project drag-and-drop, and 1-tap `Approve & Merge`
+- [x] Goal Clarify → Enter-to-Launch (`POST /goals/clarify`, `POST /goals/launch`)
+- [x] Qwen3 30B (`qwen3:30b` on `:11434`) local-first Attempt 1 with hosted escalation on Attempt 2+
+- [x] 5-stage Debate decision engine (blind proposals, cross-exam, 5-criteria ranking, 2-round cap, single expandable verdict)
 
 **Quality**
-- [x] pytest suite (61/61) and 13 Playwright gates across phone and desktop, light and dark, XSS sanitization
+- [x] pytest suite (91/91) and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
 **PMO**
 - [x] Repository structure, architecture case study and example run
-- [x] ADRs 0001–0004 and the hub operations runbook
+- [x] ADRs 0001–0004 and runbooks 0001–0004 (hub ops & recovery drills verified 2026-12-22)
+- [x] GitHub branch protection on `main` + `v0.3.0` release tag

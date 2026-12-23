@@ -312,6 +312,19 @@ def home_landing() -> FileResponse:
     return FileResponse(home_file, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
+@app.get("/static/{asset_path:path}", include_in_schema=False)
+def static_assets(asset_path: str) -> FileResponse:
+    base = STATIC_DIR.resolve()
+    target = (base / asset_path).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail="Invalid static asset path.") from exc
+    if not target.is_file():
+        raise HTTPException(status_code=404, detail="Static asset not found.")
+    return FileResponse(target, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def manifest() -> JSONResponse:
     return JSONResponse(

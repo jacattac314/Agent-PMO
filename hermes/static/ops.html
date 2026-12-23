@@ -10,34 +10,55 @@
 @media (prefers-color-scheme:light){:root{--bg:#F5F2EA;--line:#DAD4C5;--text:#142334;--soft:#55616F;--strand:#00A862;--good:#00744A;--warn:#8A5300;--bad:#B3261E}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:760px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
-h1{font-size:20px;line-height:1.3;margin:0 0 2px}
-#note{margin:0 0 20px;color:var(--soft);font-size:14px}
-details{border-top:1px solid var(--line)}
-#rows>details:last-child{border-bottom:1px solid var(--line)}
-summary{list-style:none;cursor:pointer;padding:14px 0 6px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+main{max-width:640px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}
+h1,.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+form{display:flex;align-items:center;gap:8px;border:1.5px solid var(--strand);border-radius:20px;padding:5px 5px 5px 14px}
+form:focus-within{outline:2px solid var(--strand);outline-offset:2px}
+input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font:inherit;font-size:17px;height:40px}
+input::placeholder{color:var(--soft);opacity:1}
+form button{width:40px;height:40px;border:0;border-radius:50%;background:var(--line);color:var(--soft);font-size:19px;line-height:1;cursor:pointer}
+form button.go{background:var(--strand);color:#080B10}
+#reply{margin:12px 2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#live{margin-top:24px;text-align:center}
+canvas{display:block;width:100%;height:84px}
+#names{margin:10px 0 0;color:var(--good);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px}
+#note{margin:20px 0 0;color:var(--soft);font-size:13px}
+#rows{border-top:1px solid var(--line);margin-top:20px;padding:8px 0}
+.row{position:relative}
+summary{list-style:none;cursor:pointer}
 summary::-webkit-details-marker{display:none}
-summary:focus-visible,a:focus-visible{outline:2px solid var(--strand);outline-offset:3px;border-radius:4px}
-.name{font-weight:600;overflow-wrap:anywhere}
-.status{font-size:13px;font-weight:700;letter-spacing:.03em;line-height:23px;white-space:nowrap}
+summary:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--strand);outline-offset:3px;border-radius:4px}
+.row summary{padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+.name{font-size:18px;font-weight:600;overflow-wrap:anywhere}
+.status{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
+.status::after{content:"";width:44px;height:2px;background:currentColor}
 .NOMINAL{color:var(--good)}.CAUTION{color:var(--warn)}.NO-GO{color:var(--bad)}.STANDBY,.UNCONFIRMED{color:var(--soft)}
-.do{grid-column:1/-1;margin-top:2px;overflow-wrap:anywhere}
-canvas{grid-column:1/-1;display:block;width:200px;height:44px;margin-top:6px}
-.links{grid-column:1/-1;display:flex;gap:20px}
-a{color:var(--text);text-underline-offset:3px;display:inline-block;padding:10px 0;font-size:14px}
-.more{padding:0 0 18px;font-size:14px}
+.do{overflow-wrap:anywhere;padding-top:2px}
+.links{display:flex;justify-content:flex-end;gap:4px}
+a{color:inherit;text-underline-offset:3px;font-size:14px;padding:8px 0;display:inline-block}
+.links a{min-width:32px;padding:4px 0 8px 8px;text-align:right}
+.links a.out{text-decoration:none;font-size:18px;line-height:20px}
+.more{padding:0 0 16px;font-size:14px}
 .more h2{font-size:15px;margin:12px 0 4px;overflow-wrap:anywhere}
 .more p,.more li{margin:2px 0;overflow-wrap:anywhere}
 .more ul{margin:4px 0;padding-left:18px}
 .quiet{color:var(--soft)}
+#all{border-top:1px solid var(--line)}
+#all>summary{display:flex;justify-content:space-between;padding:16px 0;color:var(--good)}
+#all>summary::after{content:"\203A";font-size:22px;line-height:1}
+#all[open]>summary::after{transform:rotate(90deg)}
 code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
 </style>
 </head>
 <body>
 <main>
-<h1>Operations</h1>
-<p id="note" role="status">Loading…</p>
+<h1>Hermes operations</h1>
+<form id="ask"><label class="sr" for="text">Ask or delegate</label><input id="text" placeholder="Ask or delegate…" autocomplete="off" enterkeyhint="send"><button id="send" aria-label="Send">↑</button></form>
+<p id="reply" role="status" hidden></p>
+<div id="live" hidden><canvas aria-hidden="true"></canvas><p id="names"></p></div>
 <div id="rows"></div>
+<details id="all" hidden><summary>All workstreams</summary><div id="rest"></div></details>
+<p id="note" role="status">Loading…</p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id), nodes = new Map(), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -53,18 +74,24 @@ function v10(u, span, ph) {
     h = (1.5 + 10 * env) * tap * s, w = (3.7 + 2.8 * env) * tap * s, a = u * 20 * Math.PI + ph;
   return [span * u + w * Math.sin(a), -h * (1 - Math.cos(a))];
 }
-let frame = 0;
+let frame = 0, asking = false, working = [];
 function draw(t) {
   frame = 0;
-  const live = [...document.querySelectorAll('canvas')];
-  for (const c of live) {
-    const d = devicePixelRatio || 1, g = c.getContext('2d');
-    if (c.width !== 200 * d) { c.width = 200 * d; c.height = 44 * d; }
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, 200, 44); g.beginPath();
-    for (let i = 0; i <= 500; i++) { const [x, y] = v10(i / 500, 176, still.matches ? 0 : -t / 1000 * 28); g.lineTo(12 + x, 41 + y); }
-    g.strokeStyle = getComputedStyle(document.body).getPropertyValue('--strand'); g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
-  }
-  if (live.length && !still.matches && !document.hidden) frame = requestAnimationFrame(draw);
+  if ($('live').hidden) return;
+  const c = document.querySelector('canvas'), d = devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight, g = c.getContext('2d');
+  if (c.width !== Math.round(W * d)) { c.width = Math.round(W * d); c.height = Math.round(H * d); }
+  // V10 is 23 units tall for every 100 wide, and its end loops reach a little past each side.
+  const span = Math.min(W - 16, (H - 6) / 0.23), left = (W - span) / 2;
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, W, H); g.beginPath();
+  for (let i = 0; i <= 700; i++) { const [x, y] = v10(i / 700, span, still.matches ? 0 : -t / 1000 * 28); g.lineTo(left + x, H - 3 + y); }
+  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--strand'); g.lineWidth = 1.7; g.lineJoin = 'round'; g.stroke();
+  if (!still.matches && !document.hidden) frame = requestAnimationFrame(draw);
+}
+function showLive() {
+  const names = [...working, ...(asking ? ['Hermes'] : [])];
+  $('live').hidden = !names.length;
+  $('names').replaceChildren(...names.map((n) => make('span', n)));
+  if (names.length) wake();
 }
 const wake = () => { if (!frame) frame = requestAnimationFrame(draw); };
 
@@ -91,15 +118,14 @@ function row(r) {
   const json = JSON.stringify(r);
   if (json === n.json) return n.el;
   n.json = json;
-  const head = make('summary'), links = make('div', '', 'links'), more = make('div', '', 'more');
-  head.append(make('span', r.name, 'name'), make('span', r.status, `status ${r.status}`), make('span', r.remediation, 'do'));
-  if (r.active) { const c = make('canvas'); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'An agent is working'); head.append(c); }
-  if (safe(r.asana_url)) links.append(link('Asana', r.asana_url));
+  n.el.className = 'row';
+  const head = make('summary'), links = make('span', '', `links ${r.status}`), more = make('div', '', 'more');
   if (safe(r.evidence_url)) links.append(link('Evidence', r.evidence_url));
+  if (safe(r.asana_url)) { const a = link('↗', r.asana_url); a.className = 'out'; a.setAttribute('aria-label', `Open ${r.name} in Asana`); links.append(a); }
+  head.append(make('span', r.name, 'name'), make('span', r.status, `status ${r.status}`), make('span', r.remediation, `do ${r.status}`), links);
   more.append(make('p', `Status ${r.source}.`, 'quiet'), ...r.deliverables.map(deliverable));
   for (const h of r.held) more.append(make('p', `Not started: ${h.title}. ${h.reason}.`));
   if (!r.deliverables.length && !r.held.length) more.append(make('p', 'Hermes has not verified anything here yet.'));
-  if (links.children.length) head.append(links);
   n.el.replaceChildren(head, more);
   return n.el;
 }
@@ -111,16 +137,40 @@ async function load() {
     if (res.status === 401) throw new Error('Sign in on the main Hermes page first.');
     if (!res.ok) throw new Error((await res.json()).detail || 'Hermes could not answer.');
     const b = await res.json();
-    const want = b.rows.map(row);
-    if (want.some((e, i) => $('rows').children[i] !== e) || $('rows').children.length !== want.length) $('rows').replaceChildren(...want);
+    // First whatever needs a person, then everything else one tap away.
+    const urgent = (r) => ['NO-GO', 'CAUTION'].includes(r.status) || r.held.some((h) => h.reason.includes('operator approval'));
+    const fill = (box, rows) => { const want = rows.map(row); if (want.length !== box.children.length || want.some((e, i) => box.children[i] !== e)) box.replaceChildren(...want); };
+    fill($('rows'), b.rows.filter(urgent));
+    fill($('rest'), b.rows.filter((r) => !urgent(r)));
+    $('all').hidden = !$('rest').children.length;
+    $('rows').hidden = !$('rows').children.length;
+    working = b.rows.filter((r) => r.active).map((r) => r.name);
     $('note').textContent = !b.record_read_at ? 'Asana has not been read yet.' : `Asana read ${when(b.record_read_at)}${b.record_fresh ? '' : '. That is out of date'}`;
-    if (b.rows.some((r) => r.active)) { next = 4000; wake(); }
+    if (working.length) next = 4000;
   } catch (e) {
+    working = []; // unknown is not the same as working
     $('note').textContent = e instanceof TypeError ? 'Hermes is not reachable. Showing the last view.' : e.message;
   }
+  showLive();
   setTimeout(load, next);
 }
+$('text').addEventListener('input', () => $('send').classList.toggle('go', !!$('text').value.trim()));
+$('ask').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const message = $('text').value.trim();
+  if (!message || asking) return;
+  asking = true; showLive(); $('reply').hidden = true;
+  let said;
+  try {
+    const res = await fetch('/chat/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+    const out = await res.json();
+    said = res.status === 401 ? 'Sign in on the main Hermes page first.' : !res.ok ? String(out.detail || 'Hermes could not send that.') : out.summary || out.error || 'Hermes sent no reply.';
+    if (res.ok && out.ok) { $('text').value = ''; $('send').classList.remove('go'); }
+  } catch { said = 'Hermes is not reachable. Your message is still in the box.'; }
+  asking = false; $('reply').textContent = said; $('reply').hidden = false; showLive();
+});
 document.addEventListener('visibilitychange', wake);
+addEventListener('resize', wake);
 load();
 </script>
 </body>

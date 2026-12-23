@@ -1807,13 +1807,23 @@ def heartbeat_queue_list(auto_seed: bool = True) -> dict[str, object]:
             for r in _ACTIVE_GOAL_RUNS.values()
             if r["status"] == "running"
         ]
+    pilot = get_pilot_project_name()
+    pilot_hb_enabled = False
+    target_hb_proj = pilot or (tasks[0]["project"] if tasks else "")
+    if target_hb_proj:
+        try:
+            hb_state = get_project_heartbeat_state(target_hb_proj)
+            pilot_hb_enabled = bool((hb_state.get("config") or {}).get("enabled"))
+        except Exception:
+            pilot_hb_enabled = False
     return {
         "tasks": tasks,
         "verified": verified,
         "pending_proposals": pending_props,
         "active_processes": active_procs,
         "scheduler_enabled": is_scheduler_enabled(),
-        "pilot_project": get_pilot_project_name(),
+        "pilot_project": pilot,
+        "pilot_heartbeat_enabled": pilot_hb_enabled,
     }
 
 

@@ -283,3 +283,39 @@ def test_losing_connection_shows_disconnected_not_working(tmp_path: Path):
             browser.close()
     finally:
         _stop_server(proc)
+
+
+def test_expanded_workstream_and_reorder_persist_across_refresh(tmp_path: Path):
+    proc, url, env, _ = _start_server(tmp_path)
+    old = {k: os.environ.get(k) for k in env if k.startswith(("ALLOWED_", "HERMES_"))}
+    os.environ.update({k: v for k, v in env.items() if k.startswith(("ALLOWED_", "HERMES_"))})
+    try:
+        checklist.add_checklist_items("pomodoro-app", ["First task", "Second task"], agent="local")
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(viewport={"width": 430, "height": 932}, color_scheme="dark")
+            page.goto(url, wait_until="networkidle")
+            page.wait_for_selector("#upNextList .task-row")
+            # Expand first row and check second checkbox
+            first_row = page.locator("#upNextList .task-row").first
+            first_row.click()
+            assert "expanded" in (first_row.get_attribute("class") or "")
+            second_cb = first_row.locator(".ws-action-item input").nth(1)
+            second_cb.check()
+            # Trigger loadQueue() refresh -> expanded & checked state MUST stay intact
+            page.evaluate("loadQueue()")
+            page.wait_for_timeout(300)
+            assert "expanded" in (first_row.get_attribute("class") or "")
+            assert second_cb.is_checked() is True
+            # Reorder in Prioritize mode -> Second task moves above First task and persists
+            page.click("#prioritizeBtn")
+            page.locator("#upNextList .task-row").nth(1).locator(".act-up").click()
+            page.wait_for_timeout(300)
+            assert page.locator("#upNextList .task-row .task-title").first.text_content() == "Second task"
+            page.reload(wait_until="networkidle")
+            assert page.locator("#upNextList .task-row .task-title").first.text_content() == "Second task"
+            browser.close()
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        _stop_server(proc)

@@ -41,6 +41,7 @@
       }
     }
     * { box-sizing: border-box; }
+    button, a, label, .task-row { touch-action: manipulation; }
     html, body {
       margin: 0;
       padding: 0;
@@ -124,7 +125,7 @@
       background: transparent;
       color: var(--text);
       font: inherit;
-      font-size: 15px;
+      font-size: 16px;
       outline: none;
     }
     .composer input::placeholder { color: var(--muted); }
@@ -369,8 +370,19 @@
     .task-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
     .task-title { font-size: 15px; font-weight: 500; line-height: 1.3; }
     .task-meta { font-size: 12.5px; color: var(--muted); }
-    .grab { display: none; color: var(--muted); font-size: 15px; cursor: grab; user-select: none; padding: 2px 4px; }
-    body.reorder-mode .grab { display: inline-block; }
+    .reorder-btns { display: none; gap: 4px; flex-shrink: 0; }
+    body.reorder-mode .reorder-btns { display: inline-flex; }
+    .reorder-btn {
+      border: 0.5px solid var(--border);
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .reorder-btn:disabled { opacity: 0.3; cursor: default; }
 
     .task-detail {
       display: none;
@@ -956,6 +968,18 @@
       });
     }
 
+    async function moveTask(from, to) {
+      if (from < 0 || to < 0 || from >= tasks.length || to >= tasks.length || from === to) return;
+      const [moved] = tasks.splice(from, 1);
+      tasks.splice(to, 0, moved);
+      renderTasks();
+      await fetch("/heartbeat/queue/reorder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ order: tasks.map((x) => ({ project: x.project, id: x.id })) }),
+      });
+    }
+
     function renderTasks() {
       if (!tasks.length) {
         upNextHead.style.display = "none";
@@ -966,36 +990,62 @@
         upNextList.style.display = "block";
         document.getElementById("proceedRow").style.display = "flex";
         queueLabel.textContent = `Prioritized tasks (${tasks.length})`;
-        upNextList.innerHTML = "";
+        const keepKeys = new Set(tasks.map((t) => `${t.project}::${t.id}`));
+        Array.from(upNextList.children).forEach((ch) => {
+          if (!keepKeys.has(ch.dataset.taskKey)) ch.remove();
+        });
         tasks.forEach((t, idx) => {
-          const row = document.createElement("div");
-          row.className = "task-row";
-          row.style.opacity = String(Math.max(0.58, 1 - idx * 0.06));
+          const key = `${t.project}::${t.id}`;
           const statusText = t.item_type === "steer" ? "Preview comment · Queued" : (t.status === "failed" ? "Needs attention" : "Queued");
-          const actions = [
-            t.title,
-            `Run checks on ${t.project}`,
-            `Stage worktree for ${t.project} review`,
-          ];
-          const checksHtml = actions.map((act, aIdx) => `
-            <label class="ws-action-item">
-              <input type="checkbox" value="${esc(act)}" ${aIdx === 0 ? "checked" : ""} />
-              <span>${esc(act)}</span>
-            </label>`).join("");
-          row.innerHTML = `
-            <span class="row-dot ${t.status === "failed" ? "blocked" : ""}"></span>
-            <div class="task-main">
-              <div class="task-title">${esc(t.title)}</div>
-              <div class="task-meta">${esc(t.project)} · ${esc(statusText)}</div>
-            </div>
-            <span class="grab" aria-hidden="true">⋮⋮</span>
-            <div class="task-detail">
-              <div class="ws-actions-list">${checksHtml}</div>
-            </div>`;
-          row.addEventListener("click", (e) => {
-            if (e.target.closest("label, input")) return;
-            row.classList.toggle("expanded");
-          });
+          let row = upNextList.querySelector(`[data-task-key="${CSS.escape(key)}"]`);
+          if (!row) {
+            row = document.createElement("div");
+            row.className = "task-row";
+            row.dataset.taskKey = key;
+            const actions = [
+              t.title,
+              `Run checks on ${t.project}`,
+              `Stage worktree for ${t.project} review`,
+            ];
+            const checksHtml = actions.map((act, aIdx) => `
+              <label class="ws-action-item">
+                <input type="checkbox" value="${esc(act)}" ${aIdx === 0 ? "checked" : ""} />
+                <span>${esc(act)}</span>
+              </label>`).join("");
+            row.innerHTML = `
+              <span class="row-dot ${t.status === "failed" ? "blocked" : ""}"></span>
+              <div class="task-main">
+                <div class="task-title">${esc(t.title)}</div>
+                <div class="task-meta">${esc(t.project)} · ${esc(statusText)}</div>
+              </div>
+              <span class="reorder-btns">
+                <button type="button" class="reorder-btn act-up" aria-label="Move up">↑</button>
+                <button type="button" class="reorder-btn act-down" aria-label="Move down">↓</button>
+              </span>
+              <div class="task-detail">
+                <div class="ws-actions-list">${checksHtml}</div>
+              </div>`;
+            row.addEventListener("click", (e) => {
+              if (e.target.closest("label, input, .reorder-btn")) return;
+              row.classList.toggle("expanded");
+            });
+            row.querySelector(".act-up").addEventListener("click", (e) => {
+              e.stopPropagation();
+              moveTask(Number(row.dataset.idx), Number(row.dataset.idx) - 1);
+            });
+            row.querySelector(".act-down").addEventListener("click", (e) => {
+              e.stopPropagation();
+              moveTask(Number(row.dataset.idx), Number(row.dataset.idx) + 1);
+            });
+          } else {
+            row.querySelector(".row-dot").className = `row-dot ${t.status === "failed" ? "blocked" : ""}`;
+            row.querySelector(".task-title").textContent = t.title;
+            row.querySelector(".task-meta").textContent = `${t.project} · ${statusText}`;
+          }
+          row.dataset.idx = String(idx);
+          row.style.opacity = String(Math.max(0.58, 1 - idx * 0.06));
+          row.querySelector(".act-up").disabled = idx === 0;
+          row.querySelector(".act-down").disabled = idx === tasks.length - 1;
           upNextList.appendChild(row);
         });
       }
@@ -1004,10 +1054,16 @@
         completedHead.style.display = "flex";
         completedList.style.display = "block";
         completedLabel.textContent = `Verified (${verifiedTasks.length})`;
-        completedList.innerHTML = "";
+        const keepComp = new Set(verifiedTasks.map((v) => `${v.project}::${v.id}`));
+        Array.from(completedList.children).forEach((ch) => {
+          if (!keepComp.has(ch.dataset.taskKey)) ch.remove();
+        });
         verifiedTasks.forEach((v) => {
+          const key = `${v.project}::${v.id}`;
+          if (completedList.querySelector(`[data-task-key="${CSS.escape(key)}"]`)) return;
           const row = document.createElement("div");
           row.className = "task-row";
+          row.dataset.taskKey = key;
           const tr = v.test_results || {};
           const summary = tr.command && tr.commit_sha ? `${tr.test_count || 1} tests passed, ${tr.commit_sha}` : (tr.summary || "Verified");
           row.innerHTML = `
@@ -1045,12 +1101,8 @@
         pendingProposals = data.pending_proposals || [];
         activeProcesses = data.active_processes || [];
         pilotProject = data.pilot_project || (tasks[0] && tasks[0].project) || "";
-        if (pilotProject) {
-          const hbRes = await fetch(`/projects/${encodeURIComponent(pilotProject)}/heartbeat`);
-          if (hbRes.ok) {
-            const hb = await hbRes.json();
-            hbToggle.checked = Boolean(hb.config?.enabled);
-          }
+        if (typeof data.pilot_heartbeat_enabled === "boolean") {
+          hbToggle.checked = data.pilot_heartbeat_enabled;
         }
         renderAll();
       } catch {
@@ -1120,6 +1172,7 @@
         requestAnimationFrame(() => stretchPill.classList.add("converged"));
       }
       promptInput.value = "";
+      promptInput.blur();
 
       const goalId = `goal_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       createOrUpdateGoalCard(goalId, {
@@ -1128,6 +1181,17 @@
         stage: "Starting",
         running: true,
       });
+
+      fetch("/goals/clarify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ goal: msg, project: pilotProject || null }),
+      }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+        const cur = goalStore.get(goalId);
+        if (d && cur && !cur.buildingBegun) {
+          createOrUpdateGoalCard(goalId, { questions: d.questions || [] });
+        }
+      }).catch(() => {});
 
       setTimeout(() => {
         composerForm.classList.remove("converging");
@@ -1154,11 +1218,17 @@
       }
     });
 
+    let _queueTimer = null;
+    function scheduleLoadQueue() {
+      if (_queueTimer) clearTimeout(_queueTimer);
+      _queueTimer = setTimeout(() => { loadQueue(); }, 150);
+    }
+
     try {
       const evSrc = new EventSource("/chat/events");
       evSrc.onopen = () => setConnected(true);
       evSrc.onerror = () => setConnected(false);
-      evSrc.onmessage = () => { loadQueue(); };
+      evSrc.onmessage = () => { scheduleLoadQueue(); };
     } catch {
       setConnected(false);
     }

@@ -1196,7 +1196,11 @@ def plan_project_from_spec(
 
     project_path = str(checklist.ensure_project_ready(project_name))
     pool = avail_override if avail_override is not None else available_agents()
-    plan_agents = [a for a in ("local", "claude", "codex", "gemini") if a in pool][:2]
+    explicit_debate = "debate" in clean_spec.lower() or not local_first
+    if not explicit_debate and "local" in pool:
+        plan_agents = ["local"]
+    else:
+        plan_agents = [a for a in ("local", "claude", "codex", "gemini") if a in pool][:2]
     if on_event:
         agents_meta = [
             {"id": a, "label": a.capitalize(), "family": "emerald" if a == "local" else a}
@@ -1208,7 +1212,7 @@ def plan_project_from_spec(
         for a in (plan_agents or ["local"]):
             on_event({"event": "agent.started", "data": {"agent": a, "stage": "draft"}})
     prompt = (
-        f"Break this project specification into 3 to 6 concrete, ordered implementation tasks (one bullet per line starting with '- '):\n\n{clean_spec}"
+        f"Break this project specification into 1 to 4 concrete, ordered implementation tasks (one bullet per line starting with '- '):\n\n{clean_spec}"
     )
     if len(plan_agents) >= 2:
         plan_res = dispatch_turn(
@@ -1222,7 +1226,7 @@ def plan_project_from_spec(
         plan_text = (plan_res.get("verdict") or {}).get("summary") or plan_res.get("consolidated", {}).get("text", "")
     else:
         plan_res = dispatch_turn(
-            raw=prompt,
+            raw=f"@{plan_agents[0]} {prompt}" if plan_agents else prompt,
             project=project_path,
             timeout=timeout,
             agent_caller=agent_caller,

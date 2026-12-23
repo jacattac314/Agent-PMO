@@ -18,6 +18,7 @@ from hermes.heartbeat import HeartbeatScheduler
 from hermes.ops_brief import build_brief
 from hermes.policy import PolicyEngine
 from hermes.providers import AgentProvider, SubscriptionCLIProvider
+from hermes.run_log import RunLog
 from hermes.storage import HermesStore
 from hermes.tracker import AsanaTracker, RelayTracker, WorkTracker
 from hermes.worktree import WorktreeManager
@@ -54,12 +55,13 @@ def make_controller(cfg: dict[str, Any], *, store: HermesStore, policy: PolicyEn
         owner=cfg.get("owner") or platform.node() or "hermes", notify_fn=notify_fn, clock=clock, timeouts=cfg.get("timeouts"),
         commit_trailers=cfg.get("commit_trailers", ""), links=cfg.get("links"),
         standing_approval=cfg.get("standing_approval"), acceptance_folder=cfg.get("acceptance_folder", ""),
+        run_log=RunLog(evidence_root.parent / "run-ledger.sqlite", watches=cfg.get("run_watches"), clock=clock),
     )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run one PMO heartbeat, show the brief, cancel or retry a task, or resume standing approval")
-    parser.add_argument("command", choices=["tick", "brief", "cancel", "retry", "resume"])
+    parser = argparse.ArgumentParser(description="Run one PMO heartbeat, show the brief, cancel or retry a task, resume standing approval, or record and show runs")
+    parser.add_argument("command", choices=["tick", "brief", "cancel", "retry", "resume", "runs"])
     parser.add_argument("target", nargs="?", default="", help="project for tick and resume, task ID for cancel and retry")
     parser.add_argument("--root", default=os.environ.get("ALLOWED_PROJECT_ROOTS", str(Path.home() / "Projects")))
     parser.add_argument("--db", default=os.environ.get("HERMES_DB_PATH", str(Path.home() / ".overseer" / "hermes.sqlite")))
@@ -87,6 +89,8 @@ def main() -> None:
         out: Any = beat.tick(args.target, device="cli", repo_path=Path(args.root).expanduser() / args.target)
     elif args.command == "brief":
         out = build_brief(c)
+    elif args.command == "runs":
+        out = {"read": c.run_log.observe(), "runs": c.run_log.report(sorted(set(c.workstreams.values())))}
     else:
         out = getattr(c, args.command)(args.target, actor="operator") or {"error": "nothing by that name"}
     print(json.dumps({"result": out, "alerts": alerts}, indent=2))

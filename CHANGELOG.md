@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Standing approval:** an operator can approve one kind of safe, reversible work in advance, with a daily limit and an automatic pause.
 - **Mac setup:** `python3 -m hermes.connect` asks a few questions and installs the background service. Not yet run on a Mac.
 - **Run ledger:** `assurance/run_ledger.py`, the first task delivered through the controller. It also counts runs since the last verified one and flags two in a row. It replaces `assurance/run_history.py` from PR #3.
+- **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every heartbeat for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
 
 ### Fixed
 - An agent's reply no longer counts as verification, and heartbeat alerts are now sent.

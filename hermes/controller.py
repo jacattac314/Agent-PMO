@@ -25,6 +25,7 @@ from hermes.pmo_records import ACTIVE, PmoRecords, iso
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
 from hermes.providers import AgentProvider, ProviderResult
 from hermes.redaction import bound_text, redact_text
+from hermes.run_log import RunLog
 from hermes.storage import HermesStore
 from hermes.tracker import TrackedTask, TrackerAccessDenied, TrackerRejected, TrackerUnavailable, WorkTracker
 from hermes.worktree import WorktreeManager, git_summary
@@ -72,6 +73,7 @@ class DeliveryController:
         links: dict[str, str] | None = None,
         standing_approval: dict[str, dict[str, Any]] | None = None,
         acceptance_folder: str = "",
+        run_log: RunLog | None = None,
     ) -> None:
         self.store, self.policy, self.tracker, self.worktrees = store, policy, tracker, worktrees
         self.providers, self.workstreams, self.checks = providers, workstreams, checks
@@ -84,6 +86,7 @@ class DeliveryController:
         self.links = links or {}
         self.standing = _checked_standing(standing_approval or {}, set(workstreams.values()))
         self.acceptance_folder = acceptance_folder
+        self.run_log = run_log
         self._configured_checks = dict(checks)
         self.evidence_root = Path(evidence_root)
         self.evidence_root.mkdir(parents=True, exist_ok=True)
@@ -100,7 +103,21 @@ class DeliveryController:
         with cross_platform_file_lock(self.evidence_root / f"{project}.tick.lock") as mine:
             if not mine:
                 return {"status": "busy", "project": project}
-            return {"project": project, **self._tick(project, Path(repo_path), device)}
+            result = {"project": project, **self._tick(project, Path(repo_path), device)}
+            self._record_runs(project)
+            return result
+
+    def _record_runs(self, project: str) -> None:
+        """Save finished runs in the ledger. It is a record only, so a fault here never stops delivery."""
+        if self.run_log is None:
+            return
+        try:
+            self.run_log.attempts(project, [r for a in self.records.assignments(project) for r in self.records.runs(a["task_id"])])
+            missed = [w for w in self.run_log.observe() if w["status"] != "ok"]
+        except Exception as exc:
+            missed = [{"workstream": project, "status": "not_saved", "reason": type(exc).__name__}]
+        if missed:
+            self.store.append_audit(event_type="pmo_runs_not_recorded", actor="hermes", project=project, details={"missed": missed})
 
     def cancel(self, task_id: str, *, actor: str) -> dict[str, Any] | None:
         a = self.records.assignment(task_id)

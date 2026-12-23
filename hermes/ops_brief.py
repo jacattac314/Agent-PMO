@@ -101,7 +101,8 @@ def build_brief(c: DeliveryController) -> dict[str, Any]:
         for r in rows:
             if not r["active"] and r["source"] == "reported in Asana":
                 r["status"], r["source"] = "UNCONFIRMED", "Asana has not been read in the last 24 hours"
-    return {"rows": rows, "record_read_at": saved_at, "record_fresh": fresh}
+    return {"rows": rows, "record_read_at": saved_at, "record_fresh": fresh,
+            "runs": c.run_log.report(sorted(set(c.workstreams.values()))) if c.run_log else []}
 
 
 def digest_text(brief: dict[str, Any]) -> str:

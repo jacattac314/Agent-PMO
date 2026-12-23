@@ -185,7 +185,7 @@ def serve(home: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Set up and run Hermes on this Mac")
-    parser.add_argument("command", nargs="?", default="setup", choices=["setup", "serve", "status", "key", "stop", "resume", "retry", "cancel", "brief"])
+    parser.add_argument("command", nargs="?", default="setup", choices=["setup", "serve", "status", "key", "stop", "resume", "retry", "cancel", "brief", "runs"])
     parser.add_argument("target", nargs="?", default="", help="task ID, for retry and cancel")
     parser.add_argument("--home", type=Path, default=Path.home() / ".hermes-pmo")
     args = parser.parse_args()
@@ -193,7 +193,7 @@ def main() -> None:
         setup(args.home)
     elif args.command == "serve":
         serve(args.home)
-    elif args.command in ("resume", "retry", "cancel", "brief"):
+    elif args.command in ("resume", "retry", "cancel", "brief", "runs"):
         operate(args.home, args.command, args.target)
     elif args.command == "key":
         print(json.loads((args.home / "private.json").read_text(encoding="utf-8"))["HERMES_ACCESS_TOKEN"])

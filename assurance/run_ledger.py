@@ -122,3 +122,11 @@ def failure_streak(path: str | Path, *, workstream: str, now: str | datetime) ->
 def needs_escalation(path: str | Path, *, workstream: str, now: str | datetime) -> bool:
     """True once ESCALATE_AFTER runs in a row have ended without verification."""
     return failure_streak(path, workstream=workstream, now=now) >= ESCALATE_AFTER
+
+
+def recorded_runs(path: str | Path, *, workstream: str) -> set[str]:
+    """The run IDs already stored for the workstream."""
+    _require_ids(workstream)
+    with closing(_connect(path)) as db, db:
+        rows = db.execute("SELECT run_id FROM delivery_runs WHERE workstream=?", (workstream,)).fetchall()
+    return {run_id for (run_id,) in rows}

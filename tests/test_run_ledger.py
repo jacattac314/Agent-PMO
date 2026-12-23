@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from assurance.run_ledger import failure_streak, needs_escalation, record_run, summary
+from assurance.run_ledger import failure_streak, needs_escalation, record_run, recorded_runs, summary
 
 NOW = datetime(2026, 1, 2, 12, 0, tzinfo=timezone.utc)
 
@@ -159,6 +159,12 @@ class RunLedgerTests(unittest.TestCase):
         for bad in (dict(workstream=" ", now=NOW), dict(workstream="w", now=NOW.replace(tzinfo=None))):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 failure_streak(self.path, **bad)
+
+    def test_recorded_runs_lists_ids_per_workstream(self):
+        self.assertEqual(recorded_runs(self.path, workstream="w"), set())
+        self.add("a")
+        self.add("b", workstream="other")
+        self.assertEqual(recorded_runs(self.path, workstream="w"), {"a"})
 
 
 if __name__ == "__main__":

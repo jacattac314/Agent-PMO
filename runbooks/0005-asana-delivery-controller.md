@@ -66,6 +66,22 @@ Open `http://127.0.0.1:8790/ops` and enter the key shown by `.venv/bin/python -m
 
 6. When that works, turn on the scheduler as described in Runbook 0004.
 
+## Recording runs
+
+Each heartbeat saves Hermes's finished attempts in `run-ledger.sqlite`, next to the hub's database. No setup is needed.
+
+To count an outside hourly automation as well, add a `run_watches` entry to the config, as in `config/pmo.example.json`. A private repository also needs `HERMES_GITHUB_READONLY_TOKEN` in the hub's private environment. The hub then judges each whole hour from GitHub, one hour after it ends:
+
+| Outcome | What GitHub showed |
+| :--- | :--- |
+| `verified` | A new commit by that author that changes code, every named check passed on it, and another account approved that exact commit |
+| `failed` | A named check did not pass on the hour's last commit |
+| `unverified` | Anything else, including no commit. GitHub cannot show whether the automation ran |
+
+An hour is judged once and never changed, so an approval that comes later does not count. An approval from the commit author's own account never counts. If GitHub cannot be read, nothing is recorded and the next heartbeat tries again, up to seven days back. This does not check the whole definition of a good run, such as checkpoints.
+
+Show the results with `python3 -m hermes.pmo runs`, or `.venv/bin/python -m hermes.connect runs` after the quick setup.
+
 ## Verification
 
 - The subtask shows `State: DELIVERED`, a commit and a run ID, plus one evidence comment.

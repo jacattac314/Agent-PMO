@@ -59,5 +59,5 @@ Anything else waits for a named person. Merging always does.
 - **The Mac service.** The setup command and the hub were tested on Linux. The macOS background service has not been run.
 - **Failure handling on real work.** The real task passed first time. Failed checks, reviewer disagreement, cancellation, retries and lost connections are proven only in tests.
 - **Reviewer independence.** Both agents were models from one vendor and may share blind spots.
-- **The ledger in use.** Nothing records runs in it yet, so it cannot settle older success claims.
+- **The ledger in use.** The recorder has been run by hand against real GitHub history, but not yet by a hub on its own schedule.
 - **Agent isolation.** A worktree separates files, but it is not a security sandbox. Tests that an agent writes run with the hub user's permissions.

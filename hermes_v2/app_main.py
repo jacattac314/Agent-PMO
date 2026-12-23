@@ -333,9 +333,13 @@ def manifest() -> JSONResponse:
             "short_name": "Hermes",
             "start_url": "/home",
             "display": "standalone",
-            "background_color": "#000000",
-            "theme_color": "#007AFF",
+            "background_color": "#0B0C0E",
+            "theme_color": "#00F590",
             "description": "Apple-native Hermes central orchestrator and project workspace.",
+            "icons": [
+                {"src": "/static/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
+                {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"},
+            ],
         },
         media_type="application/manifest+json",
     )

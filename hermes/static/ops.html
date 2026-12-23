@@ -33,7 +33,8 @@ summary:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var
 .status{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
 .status::after{content:"";width:44px;height:2px;background:currentColor}
 .NOMINAL{color:var(--good)}.CAUTION{color:var(--warn)}.NO-GO{color:var(--bad)}.STANDBY,.UNCONFIRMED{color:var(--soft)}
-.do{overflow-wrap:anywhere;padding-top:2px}
+.do{overflow-wrap:anywhere;margin-top:2px;align-self:start;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.row[open] .do{-webkit-line-clamp:none}
 .links{display:flex;justify-content:flex-end;gap:4px}
 a{color:inherit;text-underline-offset:3px;font-size:14px;padding:8px 0;display:inline-block}
 .links a{min-width:32px;padding:4px 0 8px 8px;text-align:right}

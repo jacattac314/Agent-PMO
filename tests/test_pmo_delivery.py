@@ -16,7 +16,7 @@ from pathlib import Path
 from hermes.contract import contract_hash, parse_contract, split_notes, with_state
 from hermes.controller import DeliveryController
 from hermes.heartbeat import HeartbeatScheduler
-from hermes.ops_brief import build_brief, send_digest
+from hermes.ops_brief import build_brief, reported_status, send_digest
 from hermes.pmo_records import PmoRecords
 from hermes.policy import PolicyEngine
 from hermes.providers import FakeProvider, ProviderResult, clean_env
@@ -657,6 +657,12 @@ class BriefTests(Base):
         self.assertIn("Merge the verified branch", after["remediation"])
         self.assertEqual(after["deliverables"][0]["checks"][0]["tests_run"], 2)
 
+    def test_notes_settle_a_section_that_names_two_statuses(self) -> None:
+        both = "UNCONFIRMED / STANDBY"
+        self.assertEqual(reported_status(both, "Status: STANDBY. Starts tomorrow."), "STANDBY")
+        self.assertEqual(reported_status(both, "Status: NOMINAL."), "UNCONFIRMED")
+        self.assertEqual(reported_status("NO-GO · Recovery", "Status: NOMINAL."), "NO-GO")
+
     def test_old_reports_become_unconfirmed(self) -> None:
         self.asana.add("W2", "Watch", section="NOMINAL · Monitor")
         self.c._read_backlog()
@@ -708,7 +714,7 @@ class HubTests(Base):
         self.assertNotIn("tok", json.dumps(row).split())
         self.assertEqual(web.post("/pmo/tasks/T1/retry", headers=auth).json()["state"], "ready")
         self.assertEqual(web.post("/pmo/tasks/T1/complete", headers=auth).status_code, 404)
-        self.assertIn("Operations", web.get("/ops").text)
+        self.assertIn("<h1>Hermes operations</h1>", web.get("/ops").text)
 
 
 if __name__ == "__main__":

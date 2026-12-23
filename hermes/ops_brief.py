@@ -18,15 +18,19 @@ STATUSES = ("NO-GO", "CAUTION", "UNCONFIRMED", "STANDBY", "NOMINAL")
 STALE = dt.timedelta(hours=24)
 
 
-def reported_status(section: str) -> str:
-    """The status a person gave the workstream through its section."""
+def reported_status(section: str, notes: str = "") -> str:
+    """The status a person gave the workstream through its section. Its notes decide when the section names several."""
     head = section.upper()
+    named = [s for s in STATUSES if s in head]
+    written = notes.upper().partition("STATUS:")[2].strip()
+    if len(named) > 1:
+        return next((s for s in named if written.startswith(s)), named[0])
     return next((s for s in STATUSES if head.startswith(s)), "UNCONFIRMED")
 
 
 def _row(c: DeliveryController, stream: dict[str, Any], held: list[dict[str, str]]) -> dict[str, Any]:
     tasks = {a["task_id"]: a for a in c.records.assignments() if a["workstream_id"] == stream["id"]}
-    reported = reported_status(stream["section"])
+    reported = reported_status(stream["section"], stream["notes"])
     status, source, remedy, active = reported, "reported in Asana", "", False
     by_state: dict[str, list[dict[str, Any]]] = {}
     for a in tasks.values():

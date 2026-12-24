@@ -507,6 +507,9 @@
     <!-- Ask bar at the top -->
     <form class="composer" id="composerForm">
       <input id="promptInput" type="text" placeholder="Ask or delegate…" aria-label="Ask or delegate" autocomplete="off" />
+      <button class="send-btn" id="voiceBtn" type="button" aria-label="Voice input" title="Voice input" style="background:transparent;color:var(--muted)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+      </button>
       <button class="send-btn" id="sendBtn" type="submit" aria-label="Send">↑</button>
     </form>
     <div class="stretch-pill" id="stretchPill" aria-hidden="true"></div>
@@ -535,18 +538,22 @@
     </div>
     <div class="group-card" id="approvalList" style="display:none"></div>
 
-    <!-- Prioritized Tasks -->
-    <div class="sec-head" id="upNextHead" style="display:none">
-      <div class="sec-title" id="queueLabel">Prioritized tasks</div>
-      <button class="text-btn" id="prioritizeBtn" type="button">Prioritize</button>
-    </div>
-    <div class="group-card" id="upNextList" style="display:none"></div>
+    <!-- Collapsible Queue & Verified Drawer (collapsed when approvals exist) -->
+    <button class="text-btn" id="queueDrawerToggle" type="button" style="display:none;align-self:flex-start;color:var(--muted)">Queue &amp; Verified ▾</button>
+    <div id="queueDrawer" style="display:flex;flex-direction:column;gap:14px">
+      <!-- Prioritized Tasks -->
+      <div class="sec-head" id="upNextHead" style="display:none">
+        <div class="sec-title" id="queueLabel">Prioritized tasks</div>
+        <button class="text-btn" id="prioritizeBtn" type="button">Prioritize</button>
+      </div>
+      <div class="group-card" id="upNextList" style="display:none"></div>
 
-    <!-- Completed -->
-    <div class="sec-head" id="completedHead" style="display:none">
-      <div class="sec-title" id="completedLabel">Verified</div>
+      <!-- Completed -->
+      <div class="sec-head" id="completedHead" style="display:none">
+        <div class="sec-title" id="completedLabel">Verified</div>
+      </div>
+      <div class="group-card" id="completedList" style="display:none"></div>
     </div>
-    <div class="group-card" id="completedList" style="display:none"></div>
   </div>
 
   <!-- Bottom Sheet for Pin Comments -->
@@ -578,6 +585,8 @@
 
     const approvalHead = document.getElementById("approvalHead");
     const approvalList = document.getElementById("approvalList");
+    const queueDrawerToggle = document.getElementById("queueDrawerToggle");
+    const queueDrawer = document.getElementById("queueDrawer");
     const upNextHead = document.getElementById("upNextHead");
     const upNextList = document.getElementById("upNextList");
     const queueLabel = document.getElementById("queueLabel");
@@ -600,6 +609,7 @@
     let activeProcesses = [];
     let pilotProject = "";
     let reorderMode = false;
+    let drawerUserToggled = null;
     let connected = true;
     let pendingPin = null;
 
@@ -1084,8 +1094,24 @@
       renderStatusStrip();
       syncApprovals();
       renderTasks();
+      const totalQueue = tasks.length + verifiedTasks.length;
+      if (totalQueue > 0) {
+        queueDrawerToggle.style.display = "inline-block";
+        const shouldOpen = drawerUserToggled !== null ? drawerUserToggled : pendingProposals.length === 0;
+        queueDrawer.style.display = shouldOpen ? "flex" : "none";
+        queueDrawerToggle.textContent = shouldOpen ? `Queue & Verified (${totalQueue}) ▴` : `Queue & Verified (${totalQueue}) ▾`;
+      } else {
+        queueDrawerToggle.style.display = "none";
+        queueDrawer.style.display = "none";
+      }
       for (const rec of goalStore.values()) renderGoalMeta(rec);
     }
+
+    queueDrawerToggle.addEventListener("click", () => {
+      const openNow = queueDrawer.style.display !== "none";
+      drawerUserToggled = !openNow;
+      renderAll();
+    });
 
     async function loadQueue() {
       try {
@@ -1231,6 +1257,49 @@
       evSrc.onmessage = () => { scheduleLoadQueue(); };
     } catch {
       setConnected(false);
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) scheduleLoadQueue();
+    });
+
+    const voiceBtn = document.getElementById("voiceBtn");
+    let mediaRec = null;
+    let audioChunks = [];
+    if (voiceBtn && (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)) {
+      voiceBtn.style.display = "none";
+    } else if (voiceBtn) {
+      voiceBtn.addEventListener("click", async () => {
+        if (mediaRec && mediaRec.state === "recording") {
+          mediaRec.stop();
+          voiceBtn.style.color = "var(--muted)";
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRec = new MediaRecorder(stream);
+          mediaRec.ondataavailable = (ev) => { if (ev.data.size > 0) audioChunks.push(ev.data); };
+          mediaRec.onstop = async () => {
+            stream.getTracks().forEach((t) => t.stop());
+            const blob = new Blob(audioChunks, { type: "audio/webm" });
+            const fd = new FormData();
+            fd.append("file", blob, "voice.webm");
+            const r = await fetch("/chat/voice", { method: "POST", body: fd });
+            if (r.ok) {
+              const d = await r.json();
+              if (d.text) {
+                promptInput.value = d.text;
+                composerForm.requestSubmit();
+              }
+            }
+          };
+          mediaRec.start();
+          voiceBtn.style.color = "var(--emerald)";
+        } catch {
+          voiceBtn.style.display = "none";
+        }
+      });
     }
 
     loadQueue();

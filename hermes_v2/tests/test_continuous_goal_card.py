@@ -319,3 +319,41 @@ def test_expanded_workstream_and_reorder_persist_across_refresh(tmp_path: Path):
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         _stop_server(proc)
+
+
+def test_approval_inbox_collapses_queue_when_approval_exists(tmp_path: Path):
+    proc, url, env, demo_proj = _start_server(tmp_path)
+    old = {k: os.environ.get(k) for k in env if k.startswith(("ALLOWED_", "HERMES_"))}
+    os.environ.update({k: v for k, v in env.items() if k.startswith(("ALLOWED_", "HERMES_"))})
+    try:
+        checklist.add_checklist_items("pomodoro-app", ["Queued task 1"], agent="local")
+        wt_dir = tmp_path / "wt-inbox"
+        wt_dir.mkdir()
+        (wt_dir / "index.html").write_text("<h1>Ready</h1>", encoding="utf-8")
+        storage.create_proposal_record(
+            proposal_id="prop_inbox",
+            conversation_id="default",
+            project_name="pomodoro-app",
+            project_path=str(demo_proj),
+            branch_name="hermes/inbox",
+            worktree_path=str(wt_dir),
+            base_commit="HEAD",
+            summary="Inbox test",
+            diff_stat="1 file changed",
+            diff_preview="",
+            changed_files=["index.html"],
+        )
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="chrome", headless=True)
+            page = browser.new_page(viewport={"width": 430, "height": 932}, color_scheme="dark")
+            page.goto(url, wait_until="networkidle")
+            page.wait_for_selector("#approvalList .task-row")
+            assert page.locator("#queueDrawerToggle").is_visible() is True
+            assert page.locator("#queueDrawer").is_visible() is False
+            page.click("#queueDrawerToggle")
+            assert page.locator("#queueDrawer").is_visible() is True
+            browser.close()
+    finally:
+        for k, v in old.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+        _stop_server(proc)

@@ -192,6 +192,7 @@ class GoalLaunchRequest(BaseModel):
     goal: str = Field(..., min_length=1, max_length=4000)
     goal_id: str | None = None
     project: str | None = None
+    node_id: str | None = None
     answers: dict[str, str] = Field(default_factory=dict)
     skipped: bool = False
     local_first: bool = True
@@ -1649,6 +1650,49 @@ def goals_runs_start(payload: GoalLaunchRequest) -> dict[str, object]:
 
     def _worker() -> None:
         try:
+            node_id = (payload.node_id or "").strip()
+            if node_id:
+                nodes = {n["id"]: n for n in load_nodes()}
+                node = nodes.get(node_id)
+                if node is None:
+                    raise ValueError(f"Unknown node: {node_id}")
+                if not node.get("local"):
+                    token = os.environ.get("NODE_AUTH_TOKEN", "").strip()
+                    if not token:
+                        raise RuntimeError("NODE_AUTH_TOKEN is not configured on the hub.")
+                    base_url = node["url"].rstrip("/")
+                    headers = {"Authorization": f"Bearer {token}"}
+                    start_resp = httpx.post(
+                        f"{base_url}/goals/runs",
+                        headers=headers,
+                        json={
+                            "goal": payload.goal,
+                            "goal_id": goal_id,
+                            "project": target_project,
+                            "answers": payload.answers,
+                            "local_first": use_local,
+                            "max_parallel": payload.max_parallel,
+                        },
+                        timeout=30.0,
+                    )
+                    start_resp.raise_for_status()
+                    remote_run_id = start_resp.json()["run_id"]
+                    with httpx.stream("GET", f"{base_url}/goals/runs/{remote_run_id}/stream", headers=headers, timeout=None) as stream:
+                        for line in stream.iter_lines():
+                            if line.startswith("data: "):
+                                ev = json.loads(line[6:])
+                                _emit_goal_run_event(run_id, ev)
+                                if ev.get("event") in ("run.finished", "run.failed", "run.cancelled"):
+                                    break
+                    final_resp = httpx.get(f"{base_url}/goals/runs/{remote_run_id}", headers=headers, timeout=15.0)
+                    final_data = final_resp.json() if final_resp.status_code == 200 else {}
+                    with _GOAL_RUNS_LOCK:
+                        run = _ACTIVE_GOAL_RUNS[run_id]
+                        run["status"] = final_data.get("status", "finished")
+                        run["result"] = final_data.get("result")
+                        run["error"] = final_data.get("error")
+                    return
+
             res = plan_project_from_spec(
                 target_project,
                 enriched_spec,

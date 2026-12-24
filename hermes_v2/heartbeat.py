@@ -1249,6 +1249,18 @@ def plan_project_from_spec(
             on_event({"event": "agent.finished", "data": {"agent": a, "stage": "draft"}})
 
     added = checklist.add_checklist_items(project_name, titles[:6], agent="auto", goal_id=goal_id)
+    wt_handle = None
+    try:
+        import worktree_sandbox
+        if (Path(project_path) / ".git").is_dir():
+            wt_handle = worktree_sandbox.create_worktree_for_task(
+                project_dir=Path(project_path),
+                task_hint=goal_id or project_name,
+                task_id=goal_id,
+            )
+    except Exception:
+        wt_handle = None
+
     if on_event:
         on_event({"event": "agent.started", "data": {"agent": "local" if local_first else (plan_agents[0] if plan_agents else "local"), "stage": "revise"}})
     exec_res = checklist.run_parallel_checklist_items(
@@ -1261,6 +1273,17 @@ def plan_project_from_spec(
         reviewer=reviewer,
         local_first=local_first,
     )
+    staged_prop = None
+    if wt_handle is not None:
+        try:
+            import worktree_sandbox
+            staged_prop = worktree_sandbox.finalize_worktree(
+                wt_handle,
+                conversation_id="default",
+                summary=clean_spec[:160],
+            )
+        except Exception:
+            staged_prop = None
     if on_event:
         results = exec_res.get("results") or []
         on_event({"event": "agent.finished", "data": {"agent": "local" if local_first else (plan_agents[0] if plan_agents else "local"), "stage": "revise"}})
@@ -1284,6 +1307,7 @@ def plan_project_from_spec(
         "added_count": len(added.get("created") or []),
         "created_ids": [c["id"] for c in (added.get("created") or [])],
         "execution": exec_res,
+        "proposal": staged_prop,
     }
 
 

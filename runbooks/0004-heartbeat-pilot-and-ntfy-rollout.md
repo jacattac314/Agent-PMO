@@ -12,10 +12,12 @@ Enable mobile push alerts via self-hosted `ntfy` and turn on the opt-in hourly H
 
 1. Run `ntfy` privately inside your Tailscale tailnet (or authenticated self-hosted instance).
 2. Add to the Mac Studio hub's local `.env` (never committed):
+
    ```bash
    NTFY_TOPIC_URL=https://<ntfy-host>.<tailnet>.ts.net/<private-topic>
    NTFY_AUTH_TOKEN=<bearer-token>
    ```
+
 3. Subscribe to `<private-topic>` in the iPhone `ntfy` app over Tailscale.
 4. Send a test alert via `POST /chat/notify` and verify:
    - Banner arrives on iPhone with redacted content (no raw secrets or private home paths).
@@ -26,9 +28,11 @@ Enable mobile push alerts via self-hosted `ntfy` and turn on the opt-in hourly H
 1. Complete and date-stamp [Runbook 0001](0001-hub-operations.md) first; confirm `GET /hermes/readiness` passes all core security checks.
 2. Set `HERMES_HEARTBEAT_SCHEDULER_ENABLED=1` in the hub's local `.env` and restart the hub.
 3. Opt in **exactly one** low-risk pilot project:
+
    ```bash
    POST /heartbeat/<pilot-project>/enable   {"enabled": true}
    ```
+
 4. Trigger one live single-tick dry run (`POST /heartbeat/<pilot-project>/tick`) and confirm:
    - Low-risk items run with 1 implementing worker + 1 distinct read-only reviewer.
    - Sensitive items pause at `awaiting_approval` and send a single `ntfy` alert.

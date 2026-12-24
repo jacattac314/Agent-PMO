@@ -18,20 +18,26 @@ Bootstrap a remote worker running `hermes/worker.py` on `:8766` inside the priva
 ## Bootstrap Procedure
 
 1. **Generate a shared worker token** (never commit to Git):
+
    ```bash
    python3 -c "import secrets; print(secrets.token_urlsafe(32))"
    ```
+
 2. **Store the token locally with restricted permissions:**
    - **MacBook (macOS):** write to `~/.hermes_node_token` (`chmod 600 ~/.hermes_node_token`) or local `.env` (`NODE_AUTH_TOKEN=...`).
    - **Surface (Windows PowerShell):** store in local `.env` or `$HOME\.hermes_node_token` with user-only ACL (`icacls $HOME\.hermes_node_token /inheritance:r /grant:r "$env:USERNAME:F"`).
 3. **Start the worker bound to the Tailscale interface (never `0.0.0.0` on public Wi-Fi):**
+
    ```bash
    hermes-worker --node-id macbook --host <tailscale-ip> --port 8766 --root ~/Projects
    ```
+
    On Surface (Windows):
+
    ```powershell
    hermes-worker --node-id surface --host <tailscale-ip> --port 8766 --root C:\Users\<operator>\Projects
    ```
+
 4. **Register the node in hub `config/nodes.json`** (copied from `config/nodes.example.json`, kept untracked in local deployment) using `<worker-host>.<tailnet>.ts.net:8766`.
 
 ## Verification

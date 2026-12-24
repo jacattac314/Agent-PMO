@@ -66,12 +66,18 @@ def run_trusted_checks(
     commands: list[list[str]],
     *,
     timeout: int = 120,
+    sandbox_mode: str | None = None,
 ) -> dict[str, Any]:
-    """Execute operator-configured check commands (shell=False, clean_env) and return redacted evidence."""
+    """Execute operator-configured check commands (shell=False, clean_env, air-gapped sandbox) and return redacted evidence."""
     if not commands:
         return {"passed": False, "reason": "no operator-configured check commands", "checks": []}
+    from hermes.sandbox import SandboxPolicy, SandboxUnavailableError, resolve_sandbox_mode, wrap_command
+
+    mode = resolve_sandbox_mode(sandbox_mode)
+    sb_policy = SandboxPolicy(worktree_path=Path(cwd), mode=mode, allow_network_domains=())
     results: list[dict[str, Any]] = []
     all_passed = True
+    sandbox_backend = "none"
     for cmd in commands:
         if not cmd or not isinstance(cmd, list) or not all(isinstance(part, str) for part in cmd):
             all_passed = False
@@ -79,9 +85,11 @@ def run_trusted_checks(
             continue
         t0 = time.perf_counter()
         tests_run = 0
+        cleanup_cfg: Path | None = None
         try:
+            wrapped_cmd, sandbox_backend, cleanup_cfg = wrap_command(cmd, sb_policy)
             proc = subprocess.run(
-                cmd,
+                wrapped_cmd,
                 cwd=str(cwd),
                 capture_output=True,
                 text=True,
@@ -93,12 +101,18 @@ def run_trusted_checks(
             full = redact_text(f"{proc.stdout}\n{proc.stderr}".strip())
             tests_run = count_tests(full)
             out = _tail(full, 1500)
+        except SandboxUnavailableError as exc:
+            code = 126
+            out = redact_text(str(exc))
         except subprocess.TimeoutExpired:
             code = 124
             out = f"check timed out after {timeout}s"
         except Exception as exc:
             code = 1
             out = redact_text(f"check failed to start: {type(exc).__name__}")
+        finally:
+            if cleanup_cfg is not None:
+                cleanup_cfg.unlink(missing_ok=True)
         passed = code == 0
         if not passed:
             all_passed = False
@@ -110,14 +124,46 @@ def run_trusted_checks(
                 "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
                 "output": out,
                 "tests_run": tests_run if passed else 0,
+                "sandbox_backend": sandbox_backend,
             }
         )
     return {
         "passed": all_passed,
         "passed_count": sum(1 for r in results if r["passed"]),
         "total_count": len(results),
+        "sandbox_mode": mode,
+        "sandbox_backend": sandbox_backend,
         "checks": results,
     }
+
+
+def merge_preflight(repo_path: Path, base_branch: str, branch: str) -> dict[str, Any]:
+    """Check whether merging `branch` into `base_branch` will conflict without touching the working tree.
+
+    Uses `git merge-tree --write-tree` (git >= 2.38) so conflicts surface before iPhone 1-tap approval.
+    """
+    proc = _run_git(repo_path, "merge-tree", "--write-tree", base_branch, branch)
+    if proc.returncode == 0:
+        tree_sha = proc.stdout.splitlines()[0].strip() if proc.stdout.strip() else ""
+        return {"clean": True, "tree_sha": tree_sha, "conflicts": []}
+    if proc.returncode == 1:
+        conflict_lines = [
+            line.strip()
+            for line in f"{proc.stdout}\n{proc.stderr}".splitlines()
+            if "CONFLICT" in line or line.strip().startswith("100")
+        ]
+        return {"clean": False, "tree_sha": "", "conflicts": conflict_lines[:20]}
+    # Older git or missing ref fallback: report unknown without blocking valid merges.
+    return {"clean": True, "tree_sha": "", "conflicts": [], "skipped": redact_text(proc.stderr.strip()[:200])}
+
+
+def unified_diff_text(wt_path: Path, base_branch: str, *, max_chars: int = 32000) -> str:
+    """Return a bounded, redacted unified git diff against `base_branch` for mobile Approve & Merge review."""
+    proc = _run_git(wt_path, "diff", base_branch)
+    raw = redact_text(proc.stdout)
+    if len(raw) <= max_chars:
+        return raw
+    return raw[:max_chars] + f"\n... [diff truncated {len(raw) - max_chars} chars]"
 
 
 class WorktreeManager:
@@ -176,6 +222,8 @@ class WorktreeManager:
         *,
         check_commands: list[list[str]],
         commit_message: str | None = None,
+        run_secret_scan: bool = True,
+        sandbox_mode: str | None = None,
     ) -> dict[str, Any]:
         wt = self.store.get_worktree(worktree_id)
         if not wt:
@@ -190,12 +238,38 @@ class WorktreeManager:
         diff_proc = _run_git(wt_path, "diff", "--stat", wt["base_branch"])
         status_proc = _run_git(wt_path, "status", "--short")
         diff_text = "\n".join(p for p in (diff_proc.stdout.strip(), status_proc.stdout.strip()) if p)
-        evidence = run_trusted_checks(wt_path, check_commands)
+        evidence = run_trusted_checks(wt_path, check_commands, sandbox_mode=sandbox_mode)
+
+        if run_secret_scan:
+            from hermes.secret_scan import scan_directory_for_secrets
+
+            secret_res = scan_directory_for_secrets(wt_path)
+            evidence["secret_scan"] = secret_res
+            if not secret_res["passed"]:
+                evidence["passed"] = False
+                evidence["reason"] = f"pre-merge secret scan detected {secret_res['finding_count']} potential secret(s)"
+
+        preflight = merge_preflight(wt_path, wt["base_branch"], wt["branch"])
+        evidence["merge_preflight"] = preflight
+        if not preflight["clean"]:
+            evidence["passed"] = False
+            evidence["reason"] = "merge preflight detected conflicts against base branch"
+
         wt["diff_summary"] = diff_text or "no changes"
         wt["check_evidence"] = evidence
         wt["status"] = "ready_for_approval" if evidence["passed"] else "checks_failed"
         self.store.save_worktree(wt)
         return wt
+
+    def get_unified_diff(self, worktree_id: str, *, max_chars: int = 32000) -> str:
+        """Return bounded redacted unified diff for an existing worktree."""
+        wt = self.store.get_worktree(worktree_id)
+        if not wt:
+            raise KeyError(f"Unknown worktree_id: {worktree_id}")
+        wt_path = Path(wt["path"])
+        if not wt_path.exists():
+            return ""
+        return unified_diff_text(wt_path, wt["base_branch"], max_chars=max_chars)
 
     def approve_and_merge(
         self,
@@ -207,7 +281,7 @@ class WorktreeManager:
         policy_engine: PolicyEngine,
         now: dt.datetime | None = None,
     ) -> dict[str, Any]:
-        """Merge an isolated worktree ONLY after valid human approval and passing trusted checks."""
+        """Merge an isolated worktree ONLY after valid human approval, passing checks, and clean preflight."""
         wt = self.store.get_worktree(worktree_id)
         if not wt:
             raise KeyError(f"Unknown worktree_id: {worktree_id}")
@@ -225,6 +299,9 @@ class WorktreeManager:
         evidence = wt.get("check_evidence") or {}
         if not evidence.get("passed"):
             raise ValueError("Merge blocked: trusted checks have not passed for this worktree")
+        secret_scan = evidence.get("secret_scan")
+        if isinstance(secret_scan, dict) and not secret_scan.get("passed", True):
+            raise ValueError("Merge blocked: pre-merge secret scan failed for this worktree")
 
         wt_path = Path(wt["path"])
         verified_sha = evidence.get("commit_sha")
@@ -240,6 +317,15 @@ class WorktreeManager:
             if st.stdout.strip():
                 _run_git(wt_path, "add", "-A")
                 _run_git(wt_path, "commit", "-m", f"Hermes verified worktree {worktree_id}")
+
+        # Guard against dirty live repo_path and run conflict preflight before modifying base checkout.
+        repo_status = _run_git(repo_path, "status", "--porcelain")
+        if repo_status.stdout.strip():
+            raise RuntimeError("Merge blocked: base repository has uncommitted changes; commit or stash them first")
+
+        preflight = merge_preflight(repo_path, wt["base_branch"], wt["branch"])
+        if not preflight["clean"]:
+            raise RuntimeError(f"Merge conflict on {wt['branch']} (preflight): {', '.join(preflight['conflicts'])}")
 
         checkout = _run_git(repo_path, "checkout", wt["base_branch"])
         if checkout.returncode != 0:

@@ -19,14 +19,17 @@ Provision a secondary machine as a Hermes worker node running `node_agent.py` on
 ### Initial Bootstrap
 
 1. **Generate a shared token** on the hub:
+
    ```bash
    openssl rand -hex 32
    ```
+
 2. **Store the token on both machines** (never commit it):
    - Hub: set `NODE_AUTH_TOKEN=<token>` in `overseer/hermes_v2/.env`.
    - Worker: set `NODE_AUTH_TOKEN=<token>` in `overseer/hermes_v2/.env` or `~/.hermes_node_token` (`chmod 600`).
 3. **Register the worker** in `config/nodes.json` on the hub using its Tailscale MagicDNS hostname (`http://<worker-host>.<tailnet>.ts.net:8766`).
 4. **Start `node_agent.py`** on the worker:
+
    ```bash
    uvicorn node_agent:app --host 0.0.0.0 --port 8766
    ```

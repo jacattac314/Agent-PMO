@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import time
+import urllib.parse
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Iterator
@@ -15,6 +17,53 @@ try:
     from opentelemetry import trace as _otel_trace  # type: ignore[import-not-found]
 except Exception:  # pragma: no cover - optional dependency
     _otel_trace = None
+
+_TRACEPARENT_RE = re.compile(r"^00-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$")
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def format_traceparent(trace_id: str, span_id: str) -> str:
+    """Format a W3C `traceparent` header for hub-to-worker trace correlation."""
+    tid = re.sub(r"[^0-9a-f]", "", (trace_id or "").lower()).ljust(32, "0")[:32]
+    sid = re.sub(r"[^0-9a-f]", "", (span_id or "").lower()).ljust(16, "0")[:16]
+    return f"00-{tid}-{sid}-01"
+
+
+def parse_traceparent(header_value: str | None) -> tuple[str | None, str]:
+    """Parse a W3C `traceparent` header into `(trace_id, parent_span_id)`."""
+    raw = (header_value or "").strip().lower()
+    m = _TRACEPARENT_RE.match(raw)
+    if not m:
+        return None, ""
+    return m.group(1), m.group(2)
+
+
+def configure_local_otlp_exporter(
+    *,
+    service_name: str = "hermes-control-plane",
+    endpoint: str = "http://127.0.0.1:4318/v1/traces",
+) -> dict[str, Any]:
+    """Attach a strictly local loopback OTLP HTTP exporter (e.g. `otel-desktop-viewer` or `otel-tui`).
+
+    Refuses non-loopback URLs so trace metadata never leaves the operator's host by accident.
+    """
+    parsed = urllib.parse.urlparse(endpoint)
+    host = (parsed.hostname or "").lower()
+    if host not in _LOOPBACK_HOSTS:
+        raise ValueError(f"Local OTLP exporter refuses non-loopback host '{host}'")
+    try:
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter  # type: ignore[import-not-found]
+        from opentelemetry.sdk.resources import Resource  # type: ignore[import-not-found]
+        from opentelemetry.sdk.trace import TracerProvider  # type: ignore[import-not-found]
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor  # type: ignore[import-not-found]
+    except Exception:
+        return {"configured": False, "reason": "opentelemetry OTLP exporter packages not installed", "endpoint": endpoint}
+
+    provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint)))
+    if _otel_trace is not None:
+        _otel_trace.set_tracer_provider(provider)
+    return {"configured": True, "service_name": service_name, "endpoint": endpoint}
 
 
 @dataclass

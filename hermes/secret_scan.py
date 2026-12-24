@@ -1,0 +1,219 @@
+"""Offline pre-merge secret scanner for isolated worktrees (Kingfisher / Betterleaks + built-in fallback).
+
+Strictly offline: never validates live keys against third-party APIs so private
+tokens never leave the operator's tailnet.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from hermes.providers import clean_env
+
+_SKIP_DIRS = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"})
+_MAX_FILE_BYTES = 1_000_000
+
+_BUILTIN_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("private_key_block", re.compile(r"-----BEGIN [A-Z0-9 ]+ PRIVATE KEY-----")),
+    ("openai_or_anthropic_key", re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{16,}\b")),
+    ("github_token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("google_api_key", re.compile(r"\bAIza[0-9A-Za-z_\-]{20,}\b")),
+    ("tailscale_auth_key", re.compile(r"\btskey-(?:auth|api|client|ephemeral)-[A-Za-z0-9\-]{12,}\b")),
+    ("slack_token", re.compile(r"\bxox[baprs]-[0-9A-Za-z\-]{12,}\b")),
+    ("stripe_key", re.compile(r"\b(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}\b")),
+    ("database_uri_password", re.compile(r"(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/@]+:[^@\s/]{6,}@")),
+)
+
+
+def _scan_with_kingfisher(target_dir: Path, binary: str, timeout: int) -> dict[str, Any] | None:
+    """Run MongoDB Kingfisher strictly offline (`--no-validate`)."""
+    try:
+        proc = subprocess.run(
+            [binary, "scan", str(target_dir), "--no-validate", "--format", "json", "--git-history=none"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=False,
+            env=clean_env(),
+        )
+    except Exception:
+        return None
+    if proc.returncode not in (0, 200, 205):
+        return None
+    findings: list[dict[str, Any]] = []
+    raw = proc.stdout.strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            items = parsed if isinstance(parsed, list) else parsed.get("findings", [])
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                findings.append(
+                    {
+                        "rule": str(item.get("rule_id") or item.get("rule") or "kingfisher"),
+                        "file": str(item.get("path") or item.get("file") or ""),
+                        "line": int(item.get("line") or 0),
+                    }
+                )
+        except Exception:
+            if proc.returncode != 0:
+                findings.append({"rule": "kingfisher_finding", "file": str(target_dir.name), "line": 0})
+    return {
+        "passed": len(findings) == 0,
+        "engine": "kingfisher",
+        "offline": True,
+        "finding_count": len(findings),
+        "findings": findings[:50],
+    }
+
+
+def _scan_with_betterleaks(target_dir: Path, binary: str, timeout: int) -> dict[str, Any] | None:
+    """Run Betterleaks directory scan strictly offline."""
+    try:
+        proc = subprocess.run(
+            [binary, "dir", str(target_dir), "--report-format", "json", "--report-path", "-", "--no-banner"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            shell=False,
+            env=clean_env(),
+        )
+    except Exception:
+        return None
+    if proc.returncode not in (0, 1):
+        return None
+    findings: list[dict[str, Any]] = []
+    raw = proc.stdout.strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                for item in parsed:
+                    if not isinstance(item, dict):
+                        continue
+                    findings.append(
+                        {
+                            "rule": str(item.get("RuleID") or item.get("rule") or "betterleaks"),
+                            "file": str(item.get("File") or item.get("file") or ""),
+                            "line": int(item.get("StartLine") or item.get("line") or 0),
+                        }
+                    )
+        except Exception:
+            if proc.returncode == 1:
+                findings.append({"rule": "betterleaks_finding", "file": str(target_dir.name), "line": 0})
+    return {
+        "passed": len(findings) == 0,
+        "engine": "betterleaks",
+        "offline": True,
+        "finding_count": len(findings),
+        "findings": findings[:50],
+    }
+
+
+def scan_directory_builtin(target_dir: Path) -> dict[str, Any]:
+    """Fast deterministic built-in secret scanner (zero external binaries required)."""
+    root = Path(target_dir)
+    findings: list[dict[str, Any]] = []
+    files_scanned = 0
+
+    if not root.exists():
+        return {"passed": True, "engine": "builtin", "offline": True, "files_scanned": 0, "finding_count": 0, "findings": []}
+
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        if any(part in _SKIP_DIRS for part in path.relative_to(root).parts):
+            continue
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+        if size <= 0 or size > _MAX_FILE_BYTES:
+            continue
+        try:
+            raw_bytes = path.read_bytes()
+        except OSError:
+            continue
+        if b"\x00" in raw_bytes[:2048]:
+            continue  # Skip binary files.
+        files_scanned += 1
+        rel = path.relative_to(root).as_posix()
+        text = raw_bytes.decode("utf-8", errors="replace")
+        for line_no, line in enumerate(text.splitlines(), start=1):
+            for rule_name, pattern in _BUILTIN_RULES:
+                if pattern.search(line):
+                    # Never record the raw secret value in findings!
+                    findings.append({"rule": rule_name, "file": rel, "line": line_no})
+                    if len(findings) >= 50:
+                        return {
+                            "passed": False,
+                            "engine": "builtin",
+                            "offline": True,
+                            "files_scanned": files_scanned,
+                            "finding_count": len(findings),
+                            "findings": findings,
+                        }
+
+    return {
+        "passed": len(findings) == 0,
+        "engine": "builtin",
+        "offline": True,
+        "files_scanned": files_scanned,
+        "finding_count": len(findings),
+        "findings": findings,
+    }
+
+
+def scan_directory_for_secrets(
+    target_dir: Path,
+    *,
+    engine: str = "auto",
+    timeout: int = 30,
+    which_fn: Any = None,
+) -> dict[str, Any]:
+    """Scan a worktree directory offline before Approve & Merge.
+
+    Prefers MongoDB Kingfisher (`--no-validate`) or Betterleaks when installed,
+    and always runs the deterministic built-in scanner as a baseline floor.
+    """
+    which = which_fn or shutil.which
+    choice = (engine or "auto").strip().lower()
+    external: dict[str, Any] | None = None
+
+    if choice in ("auto", "kingfisher"):
+        kf = which("kingfisher")
+        if kf:
+            external = _scan_with_kingfisher(target_dir, str(kf), timeout)
+    if external is None and choice in ("auto", "betterleaks"):
+        bl = which("betterleaks")
+        if bl:
+            external = _scan_with_betterleaks(target_dir, str(bl), timeout)
+
+    builtin = scan_directory_builtin(target_dir)
+    if external is None:
+        return builtin
+
+    # Combine external + built-in findings (deduped by file+line+rule) for defense-in-depth.
+    seen = {(f["rule"], f["file"], f["line"]) for f in external["findings"]}
+    merged = list(external["findings"])
+    for item in builtin["findings"]:
+        key = (item["rule"], item["file"], item["line"])
+        if key not in seen:
+            seen.add(key)
+            merged.append(item)
+
+    return {
+        "passed": len(merged) == 0,
+        "engine": f"{external['engine']}+builtin",
+        "offline": True,
+        "files_scanned": builtin.get("files_scanned", 0),
+        "finding_count": len(merged),
+        "findings": merged[:50],
+    }

@@ -13,7 +13,7 @@ from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
 from hermes.storage import HermesStore
-from hermes.telemetry import HermesTracer
+from hermes.telemetry import HermesTracer, format_traceparent
 
 
 class NodeDispatcher:
@@ -155,7 +155,8 @@ class NodeDispatcher:
                 "timeout": timeout,
             }
             try:
-                status, body = self.http_call("POST", url, payload, self._auth_headers(), timeout)
+                headers = {**self._auth_headers(), "traceparent": format_traceparent(span.trace_id, span.span_id)}
+                status, body = self.http_call("POST", url, payload, headers, timeout)
                 span.exit_code = 0 if status == 200 else status
                 if status == 200:
                     self.store.set_node_status(target_id, online=True)

@@ -13,6 +13,11 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})\b"), "[REDACTED_GH_TOKEN]"),
     (re.compile(r"\b(AIza[0-9A-Za-z_\-]{20,})\b"), "[REDACTED_GOOGLE_KEY]"),
     (re.compile(r"\b(AKIA[0-9A-Z]{16})\b"), "[REDACTED_AWS_KEY]"),
+    (re.compile(r"\b(tskey-(?:auth|api|client|ephemeral)-[A-Za-z0-9\-]{12,})\b"), "[REDACTED_TS_KEY]"),
+    (re.compile(r"\b(xox[baprs]-[0-9A-Za-z\-]{12,})\b"), "[REDACTED_SLACK_TOKEN]"),
+    (re.compile(r"\b((?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,})\b"), "[REDACTED_STRIPE_KEY]"),
+    (re.compile(r"\b(eyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})\b"), "[REDACTED_JWT]"),
+    (re.compile(r"((?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://)([^:\s/@]+:[^@\s/]+)(@)"), r"\1[REDACTED]\3"),
     (re.compile(r"(?i)((?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|password|passwd|node_auth_token)\s*[=:]\s*['\"]?)([^\s'\",;}{]+)"), r"\1[REDACTED]"),
 )
 
@@ -20,6 +25,7 @@ _PATH_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"/Users/[A-Za-z0-9._\-]+/"), "~/"),
     (re.compile(r"/home/[A-Za-z0-9._\-]+/"), "~/"),
     (re.compile(r"[A-Za-z]:\\Users\\[A-Za-z0-9._\-]+\\"), r"~\\"),
+    (re.compile(r"\b(?!<)[A-Za-z0-9][A-Za-z0-9\-]{1,}\.[A-Za-z0-9][A-Za-z0-9\-]{1,}\.ts\.net\b"), "<redacted>.ts.net"),
 )
 
 # Keys whose values must never appear raw in telemetry or published evidence.

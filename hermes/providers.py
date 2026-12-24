@@ -10,9 +10,11 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 from hermes.redaction import bound_text, redact_text
@@ -128,46 +130,99 @@ class AgentProvider(abc.ABC):
 SubprocessRunner = Callable[[list[str], dict[str, str], str, int, threading.Event | None], tuple[int, str, str]]
 
 
+def _drain_stream(stream: Any, chunks: list[str], max_bytes: int) -> None:
+    """Drain a subprocess pipe concurrently so >64KB output never deadlocks."""
+    captured = 0
+    try:
+        while True:
+            chunk = stream.read(8192)
+            if not chunk:
+                break
+            if captured < max_bytes:
+                remaining = max_bytes - captured
+                chunks.append(chunk[:remaining])
+                captured += len(chunk)
+    except Exception:
+        pass
+    finally:
+        try:
+            stream.close()
+        except Exception:
+            pass
+
+
 def default_subprocess_runner(
     argv: list[str],
     env: dict[str, str],
     cwd: str,
     timeout: int,
     cancel_event: threading.Event | None = None,
+    *,
+    sandbox_policy: Any | None = None,
+    max_capture_bytes: int = 2 * 1024 * 1024,
 ) -> tuple[int, str, str]:
-    """Safe subprocess invocation with shell=False, timeout, and cooperative cancellation."""
+    """Safe subprocess invocation with shell=False, non-deadlocking pipe drain, timeout, cancellation, and optional sandbox."""
     if cancel_event is not None and cancel_event.is_set():
         return 130, "", "cancelled before start"
-    proc = subprocess.Popen(
-        argv,
-        cwd=cwd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        shell=False,
-    )
-    deadline = time.monotonic() + max(1, timeout)
-    while proc.poll() is None:
-        if cancel_event is not None and cancel_event.is_set():
-            proc.terminate()
+
+    run_argv = list(argv)
+    cleanup_cfg: Path | None = None
+    if sandbox_policy is not None:
+        from hermes.sandbox import wrap_command
+
+        run_argv, _, cleanup_cfg = wrap_command(run_argv, sandbox_policy)
+
+    try:
+        proc = subprocess.Popen(
+            run_argv,
+            cwd=cwd,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            shell=False,
+        )
+        out_chunks: list[str] = []
+        err_chunks: list[str] = []
+        t_out = threading.Thread(target=_drain_stream, args=(proc.stdout, out_chunks, max_capture_bytes), daemon=True)
+        t_err = threading.Thread(target=_drain_stream, args=(proc.stderr, err_chunks, max_capture_bytes), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        deadline = time.monotonic() + max(1, timeout)
+        cancelled = False
+        timed_out = False
+        while proc.poll() is None:
+            if cancel_event is not None and cancel_event.is_set():
+                cancelled = True
+                proc.terminate()
+                break
+            if time.monotonic() >= deadline:
+                timed_out = True
+                proc.terminate()
+                break
+            time.sleep(0.02)
+
+        if cancelled or timed_out:
             try:
-                out, err = proc.communicate(timeout=2)
+                proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 proc.kill()
-                out, err = proc.communicate()
+                proc.wait(timeout=2)
+
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        out = "".join(out_chunks)
+        err = "".join(err_chunks)
+        if cancelled:
             return 130, out, err or "cancelled"
-        if time.monotonic() >= deadline:
-            proc.terminate()
-            try:
-                out, err = proc.communicate(timeout=2)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                out, err = proc.communicate()
+        if timed_out:
             return 124, out, err or f"timed out after {timeout}s"
-        time.sleep(0.05)
-    out, err = proc.communicate()
-    return int(proc.returncode or 0), out, err
+        return int(proc.returncode or 0), out, err
+    finally:
+        if cleanup_cfg is not None:
+            cleanup_cfg.unlink(missing_ok=True)
+
 
 
 class SubscriptionCLIProvider(AgentProvider):
@@ -310,8 +365,23 @@ class SubscriptionCLIProvider(AgentProvider):
         )
 
 
+_LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
+
+
+def _validate_local_endpoint(url: str, *, allow_non_loopback: bool = False) -> str:
+    """Enforce ADR 0002 / local-only privacy: LocalModelProvider targets loopback by default."""
+    cleaned = (url or "").strip().rstrip("/")
+    parsed = urllib.parse.urlparse(cleaned)
+    if parsed.scheme not in ("http", "https"):
+        raise ValueError(f"Unsupported local model scheme in '{cleaned}'")
+    host = (parsed.hostname or "").lower()
+    if not allow_non_loopback and host not in _LOCAL_HOSTS:
+        raise ValueError(f"LocalModelProvider refuses non-loopback host '{host}' (set allow_non_loopback=True only for private tailnet)")
+    return cleaned
+
+
 class LocalModelProvider(AgentProvider):
-    """Zero-cost local model provider auto-probing Ollama (:11434) and LM Studio (:1234)."""
+    """Zero-cost local model provider supporting Ollama (:11434) `/api/chat` tool loops, JSON Schema, and LM Studio (:1234)."""
 
     name = "local"
 
@@ -320,13 +390,18 @@ class LocalModelProvider(AgentProvider):
         *,
         ollama_url: str = "http://127.0.0.1:11434",
         lmstudio_url: str = "http://127.0.0.1:1234",
-        model: str = "llama3.2",
+        model: str | None = None,
         http_fn: Callable[[str, bytes | None, int], tuple[int, str]] | None = None,
+        mcp_gateway: Any | None = None,
+        max_tool_rounds: int = 4,
+        allow_non_loopback: bool = False,
     ) -> None:
-        self.ollama_url = ollama_url.rstrip("/")
-        self.lmstudio_url = lmstudio_url.rstrip("/")
-        self.model = model
+        self.ollama_url = _validate_local_endpoint(ollama_url, allow_non_loopback=allow_non_loopback)
+        self.lmstudio_url = _validate_local_endpoint(lmstudio_url, allow_non_loopback=allow_non_loopback)
+        self.model = (model or os.environ.get("HERMES_LOCAL_MODEL", "qwen3:30b")).strip() or "qwen3:30b"
         self.http_fn = http_fn or self._default_http
+        self.mcp_gateway = mcp_gateway
+        self.max_tool_rounds = max(1, min(int(max_tool_rounds), 8))
 
     @staticmethod
     def _default_http(url: str, body: bytes | None, timeout: int) -> tuple[int, str]:
@@ -358,14 +433,141 @@ class LocalModelProvider(AgentProvider):
             try:
                 status, _ = self.http_fn(probe_url, None, 2)
                 if 200 <= status < 300:
-                    return {"agent": self.name, "available": True, "backend": backend, "local_only": True}
+                    return {
+                        "agent": self.name,
+                        "available": True,
+                        "backend": backend,
+                        "model": self.model,
+                        "tools_enabled": self.mcp_gateway is not None,
+                        "local_only": True,
+                    }
             except Exception:
                 continue
-        return {"agent": self.name, "available": False, "backend": "none", "local_only": True}
+        return {
+            "agent": self.name,
+            "available": False,
+            "backend": "none",
+            "model": self.model,
+            "tools_enabled": self.mcp_gateway is not None,
+            "local_only": True,
+        }
+
+    def _invoke_ollama_chat(
+        self,
+        full_prompt: str,
+        *,
+        timeout: int,
+        json_schema: dict[str, Any] | None = None,
+    ) -> tuple[bool, str, int, list[dict[str, Any]]]:
+        """Run Ollama `/api/chat` with optional JSON Schema `format` and bounded policy-gated MCP tool loop."""
+        messages: list[dict[str, Any]] = [{"role": "user", "content": full_prompt}]
+        tools = self.mcp_gateway.list_tools() if (self.mcp_gateway is not None and json_schema is None) else None
+        tool_trace: list[dict[str, Any]] = []
+
+        for _ in range(self.max_tool_rounds):
+            req_body: dict[str, Any] = {"model": self.model, "messages": messages, "stream": False}
+            if tools:
+                req_body["tools"] = tools
+            if json_schema is not None:
+                req_body["format"] = json_schema
+            payload = json.dumps(req_body).encode("utf-8")
+            status, body = self.http_fn(f"{self.ollama_url}/api/chat", payload, timeout)
+            if not (200 <= status < 300):
+                return False, "", status, tool_trace
+            data = json.loads(body) if body else {}
+            msg = data.get("message") or {}
+            tool_calls = msg.get("tool_calls") or []
+            if tool_calls and self.mcp_gateway is not None:
+                messages.append(msg)
+                for call in tool_calls[:4]:
+                    fn = call.get("function") or {}
+                    fn_name = str(fn.get("name", ""))
+                    raw_args = fn.get("arguments") or {}
+                    if isinstance(raw_args, str):
+                        try:
+                            raw_args = json.loads(raw_args)
+                        except Exception:
+                            raw_args = {}
+                    res = self.mcp_gateway.call_tool(fn_name, raw_args, actor="local")
+                    tool_trace.append({"tool": fn_name, "ok": bool(res.get("ok"))})
+                    messages.append({"role": "tool", "name": fn_name, "content": json.dumps(res, separators=(",", ":"))})
+                continue
+            content = str(msg.get("content") or data.get("response") or "").strip()
+            return bool(content), content, status, tool_trace
+
+        return False, "", 200, tool_trace
+
+    def _invoke_lmstudio_chat(self, full_prompt: str, *, timeout: int) -> tuple[bool, str, int]:
+        """Fallback to LM Studio OpenAI-compatible local `/v1/chat/completions`."""
+        payload = json.dumps(
+            {
+                "model": self.model,
+                "messages": [{"role": "user", "content": full_prompt}],
+                "stream": False,
+            }
+        ).encode("utf-8")
+        status, body = self.http_fn(f"{self.lmstudio_url}/v1/chat/completions", payload, timeout)
+        if not (200 <= status < 300):
+            return False, "", status
+        data = json.loads(body) if body else {}
+        choices = data.get("choices") or []
+        content = str(((choices[0] if choices else {}).get("message") or {}).get("content", "")).strip()
+        return bool(content), content, status
+
+    def invoke_structured(
+        self,
+        prompt: str,
+        *,
+        schema: dict[str, Any],
+        project: str = "",
+        timeout: int = 60,
+        context: str = "",
+    ) -> dict[str, Any] | None:
+        """Request schema-constrained JSON output from local Ollama (ideal for DAG planning on `qwen3:30b`)."""
+        full_prompt = f"{context}\n\n[PLAN][project={project}]\n{prompt}".strip()
+        try:
+            ok, content, _, _ = self._invoke_ollama_chat(full_prompt, timeout=timeout, json_schema=schema)
+            if not ok or not content:
+                return None
+            parsed = json.loads(content)
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
 
     def _invoke(self, prompt: str, *, mode: str, project: str, timeout: int, context: str) -> ProviderResult:
         t0 = time.perf_counter()
         full_prompt = f"{context}\n\n[{mode.upper()}][project={project}]\n{prompt}".strip()
+        # 1. Prefer Ollama `/api/chat` (supports bounded MCP tools + modern chat templates).
+        try:
+            ok, content, status, tool_trace = self._invoke_ollama_chat(full_prompt, timeout=timeout)
+            if ok:
+                return ProviderResult(
+                    agent=self.name,
+                    ok=True,
+                    exit_code=0,
+                    output=bound_text(redact_text(content), 4000),
+                    duration_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                    evidence={"backend": "ollama-chat", "model": self.model, "tool_calls": tool_trace},
+                )
+        except Exception:
+            pass
+
+        # 2. Fallback to LM Studio local `/v1/chat/completions`.
+        try:
+            ok, content, status = self._invoke_lmstudio_chat(full_prompt, timeout=timeout)
+            if ok:
+                return ProviderResult(
+                    agent=self.name,
+                    ok=True,
+                    exit_code=0,
+                    output=bound_text(redact_text(content), 4000),
+                    duration_ms=round((time.perf_counter() - t0) * 1000.0, 3),
+                    evidence={"backend": "lmstudio", "model": self.model},
+                )
+        except Exception:
+            pass
+
+        # 3. Legacy Ollama `/api/generate` compatibility fallback.
         payload = json.dumps({"model": self.model, "prompt": full_prompt, "stream": False}).encode("utf-8")
         try:
             status, body = self.http_fn(f"{self.ollama_url}/api/generate", payload, timeout)

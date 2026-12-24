@@ -20,6 +20,7 @@ from hermes.dispatcher import NodeDispatcher
 from hermes.events import EventBus
 from hermes.github_readonly import GitHubReadOnlyClient
 from hermes.heartbeat import HeartbeatScheduler
+from hermes.mcp_hub import HermesMCPGateway, build_external_mcp_configs
 from hermes.notifications import NotificationDispatcher
 from hermes.ops_brief import build_brief, send_digest
 from hermes.pmo import load_config, make_controller
@@ -28,10 +29,19 @@ from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, Su
 from hermes.readiness import run_readiness_audit
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
-from hermes.security import PREVIEW_CSP, SessionManager, check_csrf_origin, verify_bearer_token
+from hermes.sandbox import detect_sandbox_runtime
+from hermes.security import (
+    PREVIEW_CSP,
+    SessionManager,
+    check_csrf_origin,
+    compute_approval_challenge,
+    extract_tailscale_identity,
+    is_secure_request,
+    verify_bearer_token,
+)
 from hermes.storage import HermesStore
 from hermes.telemetry import HermesTracer
-from hermes.voice import MLXWhisperBackend, VoicePipeline
+from hermes.voice import VoicePipeline, select_default_voice_backend
 from hermes.worktree import WorktreeManager, run_trusted_checks
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -168,11 +178,23 @@ def create_hub_app(
     authorized_devices = {n["node_id"] for n in hub_store.list_nodes()}
     policy = PolicyEngine(allowed_roots=roots, authorized_devices=authorized_devices)
 
+    wt_dir = worktree_root or (Path(hub_store.db_path).parent / "worktrees" if str(hub_store.db_path) != ":memory:" else Path("/tmp/hermes-worktrees"))
+    worktrees = WorktreeManager(store=hub_store, worktree_root=wt_dir)
+    mcp_gateway = HermesMCPGateway(
+        store=hub_store,
+        policy=policy,
+        allowed_roots=roots,
+        device_id=hub_node_id,
+        worktrees=worktrees,
+        project_checks=project_checks,
+        github_client=github_client,
+    )
+
     hub_providers = providers or {
         "claude": SubscriptionCLIProvider(name="claude", binary="claude"),
         "codex": SubscriptionCLIProvider(name="codex", binary="codex"),
         "gemini": SubscriptionCLIProvider(name="gemini", binary="gemini"),
-        "local": LocalModelProvider(),
+        "local": LocalModelProvider(mcp_gateway=mcp_gateway),
         "antigravity": AntigravityAdapter(policy_engine=policy, device_id=hub_node_id, live_enabled=False),
     }
 
@@ -190,10 +212,8 @@ def create_hub_app(
         clock=clock,
     )
 
-    wt_dir = worktree_root or (Path(hub_store.db_path).parent / "worktrees" if str(hub_store.db_path) != ":memory:" else Path("/tmp/hermes-worktrees"))
-    worktrees = WorktreeManager(store=hub_store, worktree_root=wt_dir)
     checklists = ChecklistEngine(store=hub_store, router=router, worktrees=worktrees, project_checks=project_checks)
-    voice = voice_pipeline or VoicePipeline(MLXWhisperBackend())
+    voice = voice_pipeline or VoicePipeline(select_default_voice_backend())
 
     hb_enabled = (
         heartbeat_scheduler_enabled
@@ -243,6 +263,7 @@ def create_hub_app(
     app.state.router = router
     app.state.dispatcher = dispatcher
     app.state.worktrees = worktrees
+    app.state.mcp_gateway = mcp_gateway
     app.state.checklists = checklists
     app.state.heartbeat = heartbeat
     app.state.pmo = pmo
@@ -358,20 +379,28 @@ def create_hub_app(
         return HTMLResponse(content=body, headers={"Content-Security-Policy": PREVIEW_CSP, "Cache-Control": "no-store"})
 
     @app.post("/auth/unlock")
-    def auth_unlock(req: UnlockRequest, response: Response) -> dict[str, Any]:
+    def auth_unlock(req: UnlockRequest, request: Request, response: Response) -> dict[str, Any]:
         if not op_token:
             return {"ok": True, "auth_enabled": False}
-        cookie_val = sessions.unlock(req.token, actor=req.actor)
+        client_host = request.client.host if request.client else None
+        ts_login = extract_tailscale_identity(request.headers, client_host)
+        effective_actor = ts_login or req.actor
+        cookie_val = sessions.unlock(req.token, actor=effective_actor)
         if not cookie_val:
             raise HTTPException(status_code=401, detail="invalid access token")
+        secure_cookie = is_secure_request(
+            scheme=request.url.scheme,
+            forwarded_proto=request.headers.get("x-forwarded-proto"),
+            force_secure_env=os.environ.get("HERMES_COOKIE_SECURE"),
+        )
         response.set_cookie(
             key=SessionManager.COOKIE_NAME,
             value=cookie_val,
             httponly=True,
             samesite="strict",
-            secure=False,
+            secure=secure_cookie,
         )
-        return {"ok": True, "actor": req.actor}
+        return {"ok": True, "actor": effective_actor, "secure_cookie": secure_cookie}
 
     # ---- Health, Readiness & Instructions ----
 
@@ -410,6 +439,8 @@ def create_hub_app(
             "node_auth_configured": bool(n_token),
             "ntfy_configured": bool(notif.ntfy_topic_url),
             "voice_backend": voice.backend.name,
+            "sandbox": detect_sandbox_runtime(),
+            "mcp_tools": [t["function"]["name"] for t in mcp_gateway.list_tools()],
         }
 
     # ---- Chat, Voice, Search, SSE & Notifications ----
@@ -452,8 +483,14 @@ def create_hub_app(
         return {"query": q, "results": hub_store.search(q, scope=scope, project=project, limit=limit)}
 
     @app.get("/chat/events")
-    def stream_events(max_events: int | None = Query(default=None, ge=1, le=50)) -> StreamingResponse:
-        return StreamingResponse(events.subscribe(max_events=max_events, timeout=1.0), media_type="text/event-stream")
+    def stream_events(
+        max_events: int | None = Query(default=None, ge=1, le=50),
+        last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+    ) -> StreamingResponse:
+        return StreamingResponse(
+            events.subscribe(max_events=max_events, timeout=1.0, last_event_id=last_event_id),
+            media_type="text/event-stream",
+        )
 
     @app.post("/chat/send")
     def chat_send(
@@ -599,6 +636,28 @@ def create_hub_app(
     def list_approvals(decision: str | None = None) -> dict[str, Any]:
         return {"approvals": hub_store.list_approvals(decision=decision)}
 
+    @app.get("/approvals/{approval_id}/challenge")
+    def get_approval_challenge(
+        approval_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        apr = hub_store.get_approval(approval_id)
+        if not apr:
+            raise HTTPException(status_code=404, detail="approval not found")
+        challenge = compute_approval_challenge(
+            approval_id=apr["approval_id"],
+            job_id=apr["job_id"],
+            action=apr["action"],
+            project=apr["project"],
+            device=apr["device"],
+            payload_hash=apr["payload_hash"],
+            expires_at=apr["expires_at"],
+        )
+        return {"approval_id": approval_id, "challenge": challenge, "expires_at": apr["expires_at"]}
+
     @app.post("/approvals/{approval_id}/approve")
     def approve_request(
         approval_id: str,
@@ -607,16 +666,18 @@ def create_hub_app(
         authorization: str | None = Header(default=None),
         hermes_session: str | None = Cookie(default=None),
     ) -> dict[str, Any]:
-        _authenticate(request, authorization, hermes_session, state_changing=True)
-        if not req.actor.strip() or req.actor.strip().lower() in AGENT_ACTORS:
+        auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        if not req.actor.strip() or req.actor.strip().lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
             raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
+        # Prevent session-cookie actor spoofing: bind to authenticated cookie actor when present.
+        effective_actor = auth_actor if (op_token and hermes_session) else req.actor.strip()
         now = clock() if clock else dt.datetime.now(dt.timezone.utc)
-        apr = hub_store.decide_approval(approval_id, decision="approved", actor=req.actor, reason=req.reason, now=now)
+        apr = hub_store.decide_approval(approval_id, decision="approved", actor=effective_actor, reason=req.reason, now=now)
         if not apr:
             raise HTTPException(status_code=404, detail="approval not found")
         hub_store.append_audit(
             event_type="approval_decided",
-            actor=req.actor,
+            actor=effective_actor,
             project=apr["project"],
             node_id=apr["device"],
             job_id=apr["job_id"],
@@ -637,14 +698,15 @@ def create_hub_app(
         authorization: str | None = Header(default=None),
         hermes_session: str | None = Cookie(default=None),
     ) -> dict[str, Any]:
-        _authenticate(request, authorization, hermes_session, state_changing=True)
-        apr = hub_store.decide_approval(approval_id, decision="denied", actor=req.actor, reason=req.reason)
+        auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        effective_actor = auth_actor if (op_token and hermes_session) else (req.actor.strip() or auth_actor)
+        apr = hub_store.decide_approval(approval_id, decision="denied", actor=effective_actor, reason=req.reason)
         if not apr:
             raise HTTPException(status_code=404, detail="approval not found")
         hub_store.update_job(apr["job_id"], state=State.DENIED.value, error=req.reason or "denied by operator")
         hub_store.append_audit(
             event_type="approval_denied",
-            actor=req.actor,
+            actor=effective_actor,
             project=apr["project"],
             node_id=apr["device"],
             job_id=apr["job_id"],
@@ -887,6 +949,96 @@ def create_hub_app(
     @app.get("/traces")
     def get_traces(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
         return {"traces": hub_store.list_traces(limit=limit), "metrics": tracer.summarize_metrics(limit=limit)}
+
+    # ---- Worktree Diff, Conflict-Free DAG Planning & Policy-Gated MCP Gateway ----
+
+    @app.get("/worktrees/{worktree_id}/diff")
+    def get_worktree_diff(
+        worktree_id: str,
+        request: Request,
+        max_chars: int = Query(default=32000, ge=256, le=128000),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        try:
+            patch = worktrees.get_unified_diff(worktree_id, max_chars=max_chars)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        wt = hub_store.get_worktree(worktree_id) or {}
+        return {
+            "worktree_id": worktree_id,
+            "branch": wt.get("branch", ""),
+            "base_branch": wt.get("base_branch", ""),
+            "unified_diff": patch,
+        }
+
+    @app.post("/projects/{project_name}/checklist/plan-waves")
+    def plan_checklist_waves(
+        project_name: str,
+        payload: dict[str, Any],
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        from hermes.dag_planner import plan_conflict_free_waves
+
+        _authenticate(request, authorization, hermes_session, state_changing=True)
+        proj_path = _resolve_project_or_403(project_name)
+        tasks = payload.get("tasks")
+        if not isinstance(tasks, list):
+            raise HTTPException(status_code=400, detail="payload must contain a 'tasks' list")
+        try:
+            return plan_conflict_free_waves(tasks, repo_path=proj_path)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/mcp/tools")
+    def list_mcp_tools(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        return {"tools": mcp_gateway.list_tools()}
+
+    @app.post("/mcp/call")
+    def call_mcp_tool_endpoint(
+        payload: dict[str, Any],
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        name = str(payload.get("name", "")).strip()
+        arguments = payload.get("arguments") if isinstance(payload.get("arguments"), dict) else {}
+        res = mcp_gateway.call_tool(name, arguments, actor=actor)
+        if res.get("denied"):
+            raise HTTPException(status_code=403, detail=res.get("error", "tool denied by policy"))
+        return res
+
+    @app.get("/mcp/external-config")
+    def get_external_mcp_config(
+        request: Request,
+        local_only: bool = Query(default=False),
+        project: str | None = None,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        proj_str = ""
+        if project:
+            proj_str = str(_resolve_project_or_403(project))
+        hub_origin = f"{request.url.scheme}://{request.url.netloc}" if request.url.netloc else "http://127.0.0.1:8765"
+        return {
+            "local_only": local_only,
+            "servers": build_external_mcp_configs(
+                hub_origin=hub_origin,
+                local_only_project=local_only,
+                enable_serena_lsp=bool(proj_str),
+                project_path=proj_str,
+            ),
+        }
 
     return app
 

@@ -101,12 +101,17 @@ def validate_project_path(
     if not allowed_roots:
         return False, None, "no allowed project roots configured"
     try:
-        resolved = Path(os.path.expanduser(raw)).resolve(strict=False)
+        expanded = os.path.expanduser(raw)
+        resolved = Path(expanded).resolve(strict=False)
+        real_resolved = Path(os.path.realpath(expanded))
         for root in allowed_roots:
-            root_resolved = Path(os.path.expanduser(str(root))).resolve(strict=False)
+            root_expanded = os.path.expanduser(str(root))
+            root_resolved = Path(root_expanded).resolve(strict=False)
+            root_real = Path(os.path.realpath(root_expanded))
             try:
                 resolved.relative_to(root_resolved)
-                return True, resolved, "ok"
+                real_resolved.relative_to(root_real)
+                return True, real_resolved, "ok"
             except ValueError:
                 continue
         return False, None, "project path outside ALLOWED_PROJECT_ROOTS"

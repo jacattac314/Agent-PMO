@@ -211,33 +211,40 @@ class ChecklistEngine:
         check_commands: list[list[str]] | None = None,
         on_worktree_ready: Callable[[Path, dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
-        """Run multiple checklist items concurrently, each in its own isolated git worktree."""
+        """Run checklist items in conflict-free parallel waves, each item in its own isolated git worktree."""
+        from hermes.dag_planner import plan_conflict_free_waves
+
         all_items = self.store.list_checklist(project)
         if item_ids:
             targets = [i for i in all_items if i["id"] in set(item_ids)]
         else:
             targets = [i for i in all_items if i["status"] == "pending"]
         if not targets:
-            return {"project": project, "ran": 0, "verified": 0, "failed": 0, "results": []}
+            return {"project": project, "ran": 0, "verified": 0, "failed": 0, "waves": [], "results": []}
 
-        workers = max(1, min(max_workers, len(targets), 5))
+        plan = plan_conflict_free_waves(
+            [{"id": i["id"], "title": i["title"], "agent": i["agent"]} for i in targets],
+            repo_path=repo_path,
+        )
         results: list[dict[str, Any]] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [
-                pool.submit(
-                    self.run_item,
-                    project,
-                    item["id"],
-                    repo_path=repo_path,
-                    timeout=timeout,
-                    use_worktree=True,
-                    check_commands=check_commands,
-                    on_worktree_ready=on_worktree_ready,
-                )
-                for item in targets
-            ]
-            for fut in concurrent.futures.as_completed(futures):
-                results.append(fut.result())
+        for wave in plan["waves"]:
+            workers = max(1, min(max_workers, len(wave), 5))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [
+                    pool.submit(
+                        self.run_item,
+                        project,
+                        tid,
+                        repo_path=repo_path,
+                        timeout=timeout,
+                        use_worktree=True,
+                        check_commands=check_commands,
+                        on_worktree_ready=on_worktree_ready,
+                    )
+                    for tid in wave
+                ]
+                for fut in concurrent.futures.as_completed(futures):
+                    results.append(fut.result())
 
         verified_count = sum(1 for r in results if r["verified"])
         return {
@@ -245,5 +252,6 @@ class ChecklistEngine:
             "ran": len(results),
             "verified": verified_count,
             "failed": len(results) - verified_count,
+            "waves": plan["waves"],
             "results": results,
         }

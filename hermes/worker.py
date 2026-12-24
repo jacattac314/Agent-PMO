@@ -132,7 +132,10 @@ def create_worker_app(
     def worker_chat_send(
         req: WorkerChatRequest,
         authorization: str | None = Header(default=None),
+        traceparent: str | None = Header(default=None),
     ) -> dict[str, Any]:
+        from hermes.telemetry import HermesTracer, parse_traceparent
+
         _require_auth(authorization)
         cwd = str(roots[0])
         if req.project:
@@ -146,20 +149,24 @@ def create_worker_app(
                 raise HTTPException(status_code=403, detail=pol.reason)
             cwd = str(proj_path)
 
-        return router.dispatch_turn(
-            message=req.message,
-            project=req.project,
-            cwd=cwd,
-            explicit_agents=req.agents,
-            mode=req.mode,
-            timeout=req.timeout,
-            sender="hub-forward",
-        )
+        trace_id, parent_span_id = parse_traceparent(traceparent)
+        tracer = HermesTracer(worker_store, service_name=f"hermes-worker-{node_id}")
+        with tracer.span("worker_chat_send", trace_id=trace_id, parent_span_id=parent_span_id, node_id=node_id, project=req.project):
+            return router.dispatch_turn(
+                message=req.message,
+                project=req.project,
+                cwd=cwd,
+                explicit_agents=req.agents,
+                mode=req.mode,
+                timeout=req.timeout,
+                sender="hub-forward",
+            )
 
     @app.post("/jobs/execute")
     def worker_execute_job(
         req: WorkerJobExecuteRequest,
         authorization: str | None = Header(default=None),
+        traceparent: str | None = Header(default=None),
     ) -> dict[str, Any]:
         _require_auth(authorization)
 

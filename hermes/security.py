@@ -95,3 +95,56 @@ class SessionManager:
         if int(payload.get("exp", 0)) < current:
             return None
         return {"actor": str(payload.get("actor", "operator"))}
+
+
+_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
+
+
+def extract_tailscale_identity(
+    headers: dict[str, str] | Any,
+    client_host: str | None,
+) -> str | None:
+    """Read `Tailscale-User-Login` ONLY when proxied directly from local Tailscale Serve loopback.
+
+    Never trust Tailscale identity headers from non-loopback peers (prevents header spoofing).
+    """
+    host = (client_host or "").strip().lower()
+    if host not in _LOOPBACK_HOSTS:
+        return None
+    login = ""
+    if hasattr(headers, "get"):
+        login = str(headers.get("tailscale-user-login") or headers.get("Tailscale-User-Login") or "").strip()
+    return login or None
+
+
+def is_secure_request(
+    *,
+    scheme: str = "http",
+    forwarded_proto: str | None = None,
+    force_secure_env: str | None = None,
+) -> bool:
+    """Return True when cookies should be marked `Secure` (HTTPS, Tailscale Serve TLS, or explicit env)."""
+    if (force_secure_env or "").strip() in {"1", "true", "yes"}:
+        return True
+    if (scheme or "").strip().lower() == "https":
+        return True
+    proto = (forwarded_proto or "").split(",")[0].strip().lower()
+    return proto == "https"
+
+
+def compute_approval_challenge(
+    *,
+    approval_id: str,
+    job_id: str,
+    action: str,
+    project: str,
+    device: str,
+    payload_hash: str,
+    expires_at: str,
+) -> str:
+    """Compute a deterministic SHA-256 challenge binding a WebAuthn/Passkey signature to exact approval scope."""
+    canonical = "|".join(
+        (approval_id, job_id, action, project, device, payload_hash, expires_at)
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+

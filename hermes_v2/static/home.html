@@ -266,20 +266,33 @@
       gap: 8px;
     }
     .hb-timer-track {
+      position: relative;
       width: 100%;
-      height: 2px;
+      height: 3px;
       background: rgba(0, 245, 144, 0.16);
-      border-radius: 2px;
-      overflow: hidden;
+      border-radius: 3px;
+      overflow: visible;
     }
     .hb-timer-fill {
       width: 100%;
       height: 100%;
       background: var(--emerald);
+      border-radius: 3px;
       transform-origin: left;
       transform: scaleX(0);
       transition: transform 400ms linear;
     }
+    .hb-tip-loop {
+      position: absolute;
+      top: 50%;
+      left: 0;
+      width: 28px;
+      height: 16px;
+      transform: translate(-4px, -50%);
+      pointer-events: none;
+      display: none;
+    }
+    .hb-tip-loop.visible { display: block; }
     .hb-loop-host {
       width: 72px;
       min-width: 72px;
@@ -552,7 +565,10 @@
 
     <!-- Unified Pulse, Timer, Schedule & Recommended Action Strip -->
     <section class="status-strip" id="statusStrip" aria-label="Status">
-      <div class="hb-timer-track" aria-label="Heartbeat timer"><div class="hb-timer-fill" id="hbTimerFill"></div></div>
+      <div class="hb-timer-track" aria-label="Heartbeat timer">
+        <div class="hb-timer-fill" id="hbTimerFill"></div>
+        <canvas class="hb-tip-loop" id="hbTipCanvas" width="56" height="32"></canvas>
+      </div>
       <div class="status-row">
         <span class="work-pill" id="workPill"><span class="work-dot"></span><span id="workLabel">Idle</span></span>
         <label class="hb-switch-wrap" for="hbToggle">
@@ -616,7 +632,7 @@
     const workPill = document.getElementById("workPill");
     const workLabel = document.getElementById("workLabel");
     const hbTimerFill = document.getElementById("hbTimerFill");
-    const hbLoopHost = document.getElementById("hbLoopHost");
+    const hbTipCanvas = document.getElementById("hbTipCanvas");
     const hbCountdown = document.getElementById("hbCountdown");
     const hbToggle = document.getElementById("hbToggle");
     const scheduleErr = document.getElementById("scheduleErr");
@@ -932,10 +948,64 @@
       };
     }
 
+    let hbTipRaf = null;
+    function startTipLoop() {
+      if (hbTipRaf || !hbTipCanvas) return;
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      const W = 28, H = 16;
+      hbTipCanvas.width = Math.round(W * dpr);
+      hbTipCanvas.height = Math.round(H * dpr);
+      const ctx = hbTipCanvas.getContext("2d");
+      const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const draw = (ts) => {
+        if (!hbToggle.checked) {
+          hbTipRaf = null;
+          return;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        const phase = reduced ? 0 : (ts / 1000) * 5.2;
+        const pts = 44;
+        ctx.beginPath();
+        for (let i = 0; i <= pts; i++) {
+          const u = i / pts;
+          let x, y;
+          if (window.EmeraldConvergence && window.EmeraldConvergence.v10) {
+            const p = window.EmeraldConvergence.v10(u, W - 5, 0.42, phase);
+            x = 2 + p[0];
+            y = H / 2 + p[1] * 0.55 + 2.2;
+          } else {
+            const env = Math.sin(Math.PI * u);
+            x = 2 + u * (W - 6);
+            y = H / 2 + Math.sin(u * Math.PI * 6 - phase) * 4.2 * env;
+          }
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "#00F590";
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+
+        const endX = W - 3;
+        const endY = H / 2 + (window.EmeraldConvergence && window.EmeraldConvergence.v10 ? 2.2 : 0);
+        ctx.beginPath();
+        ctx.arc(endX, endY, 2.0, 0, Math.PI * 2);
+        ctx.fillStyle = "#00F590";
+        ctx.fill();
+
+        if (!reduced) hbTipRaf = requestAnimationFrame(draw);
+        else hbTipRaf = null;
+      };
+      hbTipRaf = requestAnimationFrame(draw);
+    }
+
     function renderHeartbeatTimer() {
       const enabled = Boolean(hbToggle.checked);
       if (!enabled) {
         hbTimerFill.style.transform = "scaleX(0)";
+        hbTipCanvas.classList.remove("visible");
         hbCountdown.textContent = "";
         return;
       }
@@ -946,6 +1016,9 @@
       const mins = Math.floor(rem / 60);
       const secs = rem % 60;
       hbTimerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      hbTipCanvas.style.left = `calc(${(ratio * 100).toFixed(2)}% - 2px)`;
+      hbTipCanvas.classList.add("visible");
+      startTipLoop();
       hbCountdown.textContent = mins > 0 ? `${mins}m` : `${secs}s`;
     }
 

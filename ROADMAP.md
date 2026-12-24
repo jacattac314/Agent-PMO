@@ -11,10 +11,12 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Next
 
-- [ ] `[hermes]` **Zero-friction onboarding:** auto-scaffold new projects + auto-detect `pytest`/`npm test` checks on `/goals/launch`
-- [ ] `[hermes]` **Worktree Live Preview:** serve `/preview/{project}/?proposal_id=...` directly inside `/home` with SSE auto-reload
-- [ ] `[hermes]` **Hold-to-Comment steering:** 450ms touch-and-hold / right-click on Live Preview or tasks drops a pinned `(x, y, selector, comment)` that dispatches a targeted worktree fix (`POST /projects/{project}/steer`)
-- [ ] `[voice]` Install `mlx-whisper`, benchmark latency on Mac Studio & MacBook, and wire mic button in `/home`
+- [x] `[hermes]` **Zero-friction onboarding:** auto-scaffold new projects + auto-detect `pytest`/`npm test` checks on `/goals/launch`
+- [x] `[hermes]` **Worktree Live Preview:** serve `/preview/{project}/?proposal_id=...` directly inside `/home` with SSE auto-reload
+- [x] `[hermes]` **Hold-to-Comment steering:** 450ms touch-and-hold / right-click on Live Preview or tasks drops a pinned `(x, y, selector, comment)` that dispatches a targeted worktree fix (`POST /projects/{project}/steer`)
+- [x] `[hermes]` **Approval & Steering Inbox + `EmeraldConvergence`:** top Ask/Voice bar, live `EmeraldConvergence` loop, commit-pinned `Approve & Merge` gates, collapsible queue drawer, iOS PWA icon/meta tags, and `ios/HermesApp/` SwiftUI shell
+- [x] `[hermes]` **Multi-node async/SSE & SQLite WAL durability:** `node_id` forwarding on `/goals/runs`, token-level `on_chunk` streaming, and SQLite WAL persistence for checklists and goal runs
+- [ ] `[voice]` Install `mlx-whisper`, benchmark latency on Mac Studio & MacBook, and verify end-to-end mic capture in `/home`
 - [ ] `[hermes]` Parse explicit `dependencies` in `plan_project_from_spec()` so parallel tasks never touch the same file
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
@@ -49,7 +51,7 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] 5-stage Debate decision engine (blind proposals, cross-exam, 5-criteria ranking, 2-round cap, single expandable verdict)
 
 **Quality**
-- [x] pytest suite (91/91) and Playwright gates across phone and desktop, light and dark, XSS sanitization
+- [x] pytest suite (101/101) and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
 **PMO**
 - [x] Repository structure, architecture case study and example run

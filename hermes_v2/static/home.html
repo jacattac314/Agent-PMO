@@ -276,23 +276,6 @@
       height: 54px;
       display: block;
     }
-    .hb-timer-track {
-      position: relative;
-      width: 100%;
-      height: 2px;
-      background: rgba(0, 245, 144, 0.14);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .hb-timer-fill {
-      width: 100%;
-      height: 100%;
-      background: var(--emerald);
-      border-radius: 2px;
-      transform-origin: left;
-      transform: scaleX(0);
-      transition: transform 400ms linear;
-    }
     /* Unused legacy selectors removed */
     .hb-countdown {
       font-size: 11.5px;
@@ -554,18 +537,14 @@
     <!-- Active Goals (each with own ID, state, agent, check count, and EmeraldConvergence view) -->
     <div class="goal-cards" id="goalCards"></div>
 
-    <!-- Unified Pulse, Timer, Schedule & Recommended Action Strip -->
+    /* Unified Pulse, Schedule & Recommended Action Strip */
     <section class="status-strip" id="statusStrip" aria-label="Status">
-      <div class="hb-twirl-wrap" id="hbTwirlWrap" aria-hidden="true">
+      <div class="hb-twirl-wrap" id="hbTwirlWrap" aria-label="Heartbeat timer">
         <canvas class="hb-twirl-canvas" id="hbTwirlCanvas"></canvas>
-      </div>
-      <div class="hb-timer-track" aria-label="Heartbeat timer">
-        <div class="hb-timer-fill" id="hbTimerFill"></div>
       </div>
       <div class="status-row">
         <span class="work-pill" id="workPill"><span class="work-dot"></span><span id="workLabel">Idle</span></span>
         <label class="hb-switch-wrap" for="hbToggle">
-          <span class="hb-countdown" id="hbCountdown"></span>
           <span>Hourly</span>
           <input class="hb-switch" type="checkbox" id="hbToggle" aria-label="Hourly schedule" />
         </label>
@@ -624,10 +603,8 @@
 
     const workPill = document.getElementById("workPill");
     const workLabel = document.getElementById("workLabel");
-    const hbTimerFill = document.getElementById("hbTimerFill");
     const hbTwirlWrap = document.getElementById("hbTwirlWrap");
     const hbTwirlCanvas = document.getElementById("hbTwirlCanvas");
-    const hbCountdown = document.getElementById("hbCountdown");
     const hbToggle = document.getElementById("hbToggle");
     const scheduleErr = document.getElementById("scheduleErr");
 
@@ -945,8 +922,9 @@
     let hbTwirlRaf = null;
     let hbTwirlPhase = 0;
     let hbTwirlLastTs = null;
-    let hbTwirlAmp = 0.62;
+    let hbTwirlAmp = 0.65;
     let hbTwirlSpeed = 5.5;
+    let hbDisplayProg = null;
     function startTwirlLoop() {
       if (hbTwirlRaf || !hbTwirlCanvas) return;
       const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -954,6 +932,7 @@
         if (!hbToggle.checked) {
           hbTwirlRaf = null;
           hbTwirlLastTs = null;
+          hbDisplayProg = null;
           return;
         }
         const rect = hbTwirlCanvas.getBoundingClientRect();
@@ -968,9 +947,16 @@
         const dt = hbTwirlLastTs == null ? 0.016 : Math.min(0.05, Math.max(0, (ts - hbTwirlLastTs) / 1000));
         hbTwirlLastTs = ts;
 
+        const nowSec = Date.now() / 1000;
+        const interval = Math.max(60, hbIntervalSec);
+        const elapsed = hbLastTickAt ? Math.max(0, nowSec - hbLastTickAt) : 0;
+        const targetProg = Math.max(0.06, Math.min(1, (elapsed % interval) / interval));
+        if (hbDisplayProg === null) hbDisplayProg = targetProg;
+        else hbDisplayProg += (targetProg - hbDisplayProg) * (targetProg < hbDisplayProg - 0.5 ? 0.12 : 0.18);
+
         const isWorking = activeProcesses.length > 0 || Array.from(goalStore.values()).some((g) => g.running);
         const targetSpeed = isWorking ? 28.0 : 5.5;
-        const targetAmp = isWorking ? 1.0 : 0.62;
+        const targetAmp = isWorking ? 1.0 : 0.65;
         hbTwirlSpeed += (targetSpeed - hbTwirlSpeed) * 0.1;
         hbTwirlAmp += (targetAmp - hbTwirlAmp) * 0.1;
         if (!reduced) hbTwirlPhase += dt * hbTwirlSpeed;
@@ -981,42 +967,47 @@
         const pad = 10;
         const span = W - pad * 2;
         const mid = H / 2;
-        const s = span / 100;
-        const N = 320;
-        const pts = new Array(N + 1);
+        const leadX = pad + span * hbDisplayProg;
+        const maxTwirlW = Math.min(126, span * 0.36);
+        const twirlStart = Math.max(pad, leadX - maxTwirlW);
+        const twirlW = Math.max(18, leadX - twirlStart);
+        const s = twirlW / 100;
+        const N = 220;
+        const pts = [];
+        if (twirlStart > pad + 0.5) {
+          pts.push([pad, mid]);
+        }
         for (let i = 0; i <= N; i++) {
           const u = i / N;
           const env = Math.pow(Math.sin(Math.PI * u), 1.35);
-          const edge = Math.min(1, u * 15, (1 - u) * 15);
+          const edge = Math.min(1, u * 12, (1 - u) * 12);
           const tap = edge * edge * (3 - 2 * edge);
-          const rx = (3.8 + 2.8 * env) * tap * hbTwirlAmp * s;
-          const ry = (1.6 + 5.2 * env) * tap * hbTwirlAmp * s;
-          const a = u * 20 * Math.PI + hbTwirlPhase;
-          // Reverse-twirl loops centered across the baseline (above and below y = mid)
-          // Tapered smoothly to y = mid at both u = 0 and u = 1
-          pts[i] = [pad + span * u + rx * Math.sin(a), mid - ry * Math.cos(a) * Math.sin(Math.PI * u)];
+          const rx = (5.0 + 4.0 * env) * tap * hbTwirlAmp * s;
+          const ry = (5.0 + 13.0 * env) * tap * hbTwirlAmp;
+          const a = u * 14 * Math.PI + hbTwirlPhase;
+          pts.push([twirlStart + twirlW * u + rx * Math.sin(a), mid - ry * Math.cos(a) * Math.sin(Math.PI * u)]);
         }
 
-        // Subtle emerald glow
+        // Subtle emerald glow along straight line + advancing leading twirl
         ctx.beginPath();
         ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i <= N; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
         ctx.strokeStyle = "rgba(0, 245, 144, 0.14)";
         ctx.lineWidth = 4.5;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.stroke();
 
-        // Crisp Emerald strand
+        // Crisp continuous Emerald strand
         ctx.beginPath();
         ctx.moveTo(pts[0][0], pts[0][1]);
-        for (let i = 1; i <= N; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
         ctx.strokeStyle = "#00F590";
         ctx.lineWidth = 1.65;
         ctx.stroke();
 
-        // Glowing end dot
-        const end = pts[N];
+        // Glowing advancing endpoint dot
+        const end = pts[pts.length - 1];
         ctx.beginPath();
         ctx.arc(end[0], end[1], 2.2, 0, Math.PI * 2);
         ctx.fillStyle = "#00F590";
@@ -1031,21 +1022,11 @@
     function renderHeartbeatTimer() {
       const enabled = Boolean(hbToggle.checked);
       if (!enabled) {
-        hbTimerFill.style.transform = "scaleX(0)";
         hbTwirlWrap.classList.remove("visible");
-        hbCountdown.textContent = "";
         return;
       }
-      const nowSec = Date.now() / 1000;
-      const elapsed = hbLastTickAt ? Math.max(0, nowSec - hbLastTickAt) : 0;
-      const ratio = Math.max(0.04, Math.min(1, elapsed / Math.max(60, hbIntervalSec)));
-      const rem = Math.max(0, Math.round(hbIntervalSec - (elapsed % hbIntervalSec)));
-      const mins = Math.floor(rem / 60);
-      const secs = rem % 60;
-      hbTimerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
       hbTwirlWrap.classList.add("visible");
       startTwirlLoop();
-      hbCountdown.textContent = mins > 0 ? `${mins}m` : `${secs}s`;
     }
 
     setInterval(renderHeartbeatTimer, 1000);

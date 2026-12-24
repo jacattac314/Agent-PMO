@@ -14,5 +14,5 @@ struct HermesApp: App {
 }
 
 final class HermesURLStore: ObservableObject {
-    @Published var baseURL: URL = URL(string: "https://dio.tail653cf4.ts.net/home")!
+    @Published var baseURL: URL = URL(string: "https://jacks-mac-studio.tail653cf4.ts.net/home")!
 }

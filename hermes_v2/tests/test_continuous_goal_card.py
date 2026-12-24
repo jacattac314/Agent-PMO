@@ -391,3 +391,20 @@ def test_sqlite_wal_goal_runs_and_interrupted_recovery(tmp_path: Path):
             os.environ.pop("HERMES_HISTORY_FILE", None)
         else:
             os.environ["HERMES_HISTORY_FILE"] = old_hist
+
+
+def test_plan_project_parses_explicit_and_same_file_dependencies(tmp_path: Path):
+    import heartbeat
+
+    plan_text = (
+        "- Update app_main.py health route\n"
+        "- Update static/home.html header\n"
+        "- Add tests in app_main.py [after: 1]\n"
+        "- Verify static/home.html layout\n"
+    )
+    steps = heartbeat._parse_plan_steps_and_dependencies(plan_text, "fallback")
+    assert len(steps) == 4
+    assert steps[0][1] == []
+    assert steps[1][1] == []
+    assert steps[2][1] == [0]  # explicit [after: 1] + same app_main.py
+    assert steps[3][1] == [1]  # same static/home.html file serialized automatically!

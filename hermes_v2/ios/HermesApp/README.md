@@ -1,6 +1,6 @@
 # Hermes iOS Shell (SwiftUI + WKWebView)
 
-Thin native iOS wrapper around `https://dio.tail653cf4.ts.net/home` with:
+Thin native iOS wrapper around `https://jacks-mac-studio.tail653cf4.ts.net/home` with:
 - `WKWebView` + safe-area handling (`HermesWebView.swift`)
 - `ActivityKit` Live Activities bridge for Lock Screen / Dynamic Island status (`HermesLiveActivity.swift`)
 - `AppIntents` Action Button shortcut (`HermesAppIntents.swift`)

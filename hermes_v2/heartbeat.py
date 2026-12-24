@@ -1173,6 +1173,49 @@ def startup_heartbeat() -> int:
     return recovered
 
 
+def _parse_plan_steps_and_dependencies(
+    plan_text: str,
+    fallback_spec: str,
+    max_items: int = 6,
+) -> list[tuple[str, list[int]]]:
+    """Extract ordered (title, dep_indices) from planner text, serializing explicit deps and shared files."""
+    raw_steps: list[tuple[str, list[int]]] = []
+    for line in str(plan_text).splitlines():
+        m = re.match(r"^\s*(?:[-*]|\d+[.)])\s+(.+)$", line)
+        if not m:
+            continue
+        candidate = m.group(1).strip()
+        if not candidate or candidate.lower().startswith(("winner:", "winning approach:", "rationale:", "unresolved", "next executable")):
+            continue
+        dep_indices: list[int] = []
+        dep_match = re.search(r"\[(?:after|depends(?:\s+on)?)\s*:\s*([^\]]+)\]", candidate, re.IGNORECASE)
+        if dep_match:
+            for num in re.findall(r"\d+", dep_match.group(1)):
+                idx = int(num) - 1
+                if 0 <= idx < len(raw_steps) and idx not in dep_indices:
+                    dep_indices.append(idx)
+            candidate = (candidate[:dep_match.start()] + candidate[dep_match.end():]).strip()
+        if candidate:
+            raw_steps.append((candidate[:160], dep_indices))
+        if len(raw_steps) >= max_items:
+            break
+    if not raw_steps:
+        return [(fallback_spec[:160], [])]
+
+    # Prevent parallel edit collisions when two steps name the same file
+    file_owner: dict[str, int] = {}
+    resolved: list[tuple[str, list[int]]] = []
+    for idx, (title, deps) in enumerate(raw_steps):
+        merged_deps = list(deps)
+        for fname in re.findall(r"\b[\w./-]+\.(?:py|js|ts|tsx|html|css|json|md|swift)\b", title.lower()):
+            prev_idx = file_owner.get(fname)
+            if prev_idx is not None and prev_idx < idx and prev_idx not in merged_deps:
+                merged_deps.append(prev_idx)
+            file_owner[fname] = idx
+        resolved.append((title, merged_deps))
+    return resolved
+
+
 def plan_project_from_spec(
     project_name: str,
     spec: str,
@@ -1248,21 +1291,25 @@ def plan_project_from_spec(
         )
         plan_text = plan_res.get("consolidated", {}).get("text", "")
 
-    titles: list[str] = []
-    for line in str(plan_text).splitlines():
-        m = re.match(r"^\s*(?:[-*]|\d+[.)])\s+(.+)$", line)
-        if m:
-            candidate = m.group(1).strip()
-            if candidate and not candidate.lower().startswith(("winner:", "winning approach:", "rationale:", "unresolved", "next executable")):
-                titles.append(candidate[:160])
-    if not titles:
-        titles = [clean_spec[:160]]
+    parsed_steps = _parse_plan_steps_and_dependencies(str(plan_text), clean_spec, max_items=6)
+    titles = [t for t, _ in parsed_steps]
     if on_event:
         for a in (plan_agents or ["local"]):
             on_event({"event": "agent.delta", "data": {"agent": a, "chars": len(str(plan_text))}})
             on_event({"event": "agent.finished", "data": {"agent": a, "stage": "draft"}})
 
-    added = checklist.add_checklist_items(project_name, titles[:6], agent="auto", goal_id=goal_id)
+    created_items: list[dict[str, Any]] = []
+    for title, dep_indices in parsed_steps:
+        dep_ids = [created_items[di]["id"] for di in dep_indices if 0 <= di < len(created_items)]
+        one = checklist.add_checklist_items(
+            project_name,
+            [title],
+            agent="auto",
+            dependencies=dep_ids,
+            goal_id=goal_id,
+        )
+        created_items.extend(one.get("created") or [])
+    added = {"created": created_items}
     wt_handle = None
     try:
         import worktree_sandbox

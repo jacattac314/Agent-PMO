@@ -546,12 +546,8 @@
 
     <!-- Active Goals (each with own ID, state, agent, check count, and EmeraldConvergence view) -->
     <div class="goal-cards" id="goalCards"></div>
-    <div class="proceed-row" id="proceedRow" style="display:none">
-      <div class="hb-loop-host" id="hbLoopHost"></div>
-      <button class="proceed-action" id="proceedRecBtn" type="button">Proceed with recommended actions</button>
-    </div>
 
-    <!-- Separate Running Work + Hourly Schedule Strip -->
+    <!-- Unified Pulse, Timer, Schedule & Recommended Action Strip -->
     <section class="status-strip" id="statusStrip" aria-label="Status">
       <div class="hb-timer-track" aria-label="Heartbeat timer"><div class="hb-timer-fill" id="hbTimerFill"></div></div>
       <div class="status-row">
@@ -561,6 +557,10 @@
           <span>Hourly schedule</span>
           <input class="hb-switch" type="checkbox" id="hbToggle" aria-label="Hourly schedule" />
         </label>
+      </div>
+      <div class="proceed-row" id="proceedRow" style="display:none;margin-top:2px;padding:2px 0 0">
+        <div class="hb-loop-host" id="hbLoopHost"></div>
+        <button class="proceed-action" id="proceedRecBtn" type="button">Proceed with recommended actions</button>
       </div>
       <div class="schedule-err" id="scheduleErr"></div>
     </section>

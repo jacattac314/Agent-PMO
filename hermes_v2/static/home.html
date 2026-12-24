@@ -223,7 +223,7 @@
       margin-top: 8px;
       padding: 4px 2px;
     }
-    .proceed-action { margin-left: auto; }
+    .proceed-action { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
     .goal-change-btn {
       border: none;
       background: transparent;
@@ -282,7 +282,10 @@
     }
     .hb-loop-host {
       width: 72px;
+      min-width: 72px;
+      max-width: 72px;
       height: 20px;
+      overflow: hidden;
       flex-shrink: 0;
       display: none;
     }
@@ -527,7 +530,7 @@
     <header class="top">
       <div class="brand">
         <span>Hermes</span>
-        <span class="conn-pill" id="connPill"><span class="quiet-dot"></span><span id="connLabel">Connected</span></span>
+        <span class="conn-pill" id="connPill"><span class="quiet-dot"></span><span id="connLabel" style="display:none">Connected</span></span>
       </div>
       <a class="chat-icon-btn" href="/chat" aria-label="Open Chat" title="Open Chat">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -536,7 +539,7 @@
 
     <!-- Ask bar at the top -->
     <form class="composer" id="composerForm">
-      <input id="promptInput" type="text" placeholder="Ask or delegate…" aria-label="Ask or delegate" autocomplete="off" />
+      <input id="promptInput" type="text" placeholder="" aria-label="Ask Hermes" autocomplete="off" />
       <button class="send-btn" id="voiceBtn" type="button" aria-label="Voice input" title="Voice input" style="background:transparent;color:var(--muted)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
       </button>
@@ -554,13 +557,12 @@
         <span class="work-pill" id="workPill"><span class="work-dot"></span><span id="workLabel">Idle</span></span>
         <label class="hb-switch-wrap" for="hbToggle">
           <span class="hb-countdown" id="hbCountdown"></span>
-          <span>Hourly schedule</span>
+          <span>Hourly</span>
           <input class="hb-switch" type="checkbox" id="hbToggle" aria-label="Hourly schedule" />
         </label>
       </div>
       <div class="proceed-row" id="proceedRow" style="display:none;margin-top:2px;padding:2px 0 0">
-        <div class="hb-loop-host" id="hbLoopHost"></div>
-        <button class="proceed-action" id="proceedRecBtn" type="button">Proceed with recommended actions</button>
+        <button class="proceed-action" id="proceedRecBtn" type="button">Proceed</button>
       </div>
       <div class="schedule-err" id="scheduleErr"></div>
     </section>
@@ -663,6 +665,7 @@
       connected = Boolean(ok);
       connPill.classList.toggle("offline", !connected);
       connLabel.textContent = connected ? "Connected" : "Disconnected";
+      connLabel.style.display = connected ? "none" : "inline";
       if (!connected) {
         workPill.classList.remove("running");
         workLabel.textContent = "Disconnected";
@@ -934,7 +937,6 @@
       if (!enabled) {
         hbTimerFill.style.transform = "scaleX(0)";
         hbCountdown.textContent = "";
-        hbLoopHost.classList.remove("visible");
         return;
       }
       const nowSec = Date.now() / 1000;
@@ -945,16 +947,6 @@
       const secs = rem % 60;
       hbTimerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
       hbCountdown.textContent = mins > 0 ? `${mins}m` : `${secs}s`;
-
-      if (window.EmeraldConvergence) {
-        hbLoopHost.classList.add("visible");
-        if (!hbLoopView) {
-          hbLoopView = new window.EmeraldConvergence.View(hbLoopHost);
-          hbLoopView.push({ id: 1, t: 0, event: "run.started", data: { agents: [{ id: "local", label: "Heartbeat", family: "emerald" }] } });
-          hbLoopView.push({ id: 2, t: 0.1, event: "agent.started", data: { agent: "local", stage: "revise" } });
-          hbLoopView.push({ id: 3, t: 0.2, event: "agent.delta", data: { agent: "local", chars: 360 } });
-        }
-      }
     }
 
     setInterval(renderHeartbeatTimer, 1000);

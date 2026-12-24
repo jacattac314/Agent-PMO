@@ -268,16 +268,16 @@
     .hb-timer-track {
       position: relative;
       width: 100%;
-      height: 3px;
+      height: 2px;
       background: rgba(0, 245, 144, 0.16);
-      border-radius: 3px;
+      border-radius: 2px;
       overflow: visible;
     }
     .hb-timer-fill {
       width: 100%;
       height: 100%;
       background: var(--emerald);
-      border-radius: 3px;
+      border-radius: 2px;
       transform-origin: left;
       transform: scaleX(0);
       transition: transform 400ms linear;
@@ -286,9 +286,9 @@
       position: absolute;
       top: 50%;
       left: 0;
-      width: 28px;
-      height: 16px;
-      transform: translate(-4px, -50%);
+      width: 48px;
+      height: 26px;
+      transform: translate(0, -50%);
       pointer-events: none;
       display: none;
     }
@@ -949,10 +949,11 @@
     }
 
     let hbTipRaf = null;
+    let hbTipAmp = 0.45;
     function startTipLoop() {
       if (hbTipRaf || !hbTipCanvas) return;
       const dpr = Math.min(3, window.devicePixelRatio || 1);
-      const W = 28, H = 16;
+      const W = 48, H = 26;
       hbTipCanvas.width = Math.round(W * dpr);
       hbTipCanvas.height = Math.round(H * dpr);
       const ctx = hbTipCanvas.getContext("2d");
@@ -962,36 +963,46 @@
           hbTipRaf = null;
           return;
         }
+        const isWorking = activeProcesses.length > 0 || Array.from(goalStore.values()).some((g) => g.running);
+        const targetAmp = isWorking ? 1.0 : 0.45;
+        hbTipAmp += (targetAmp - hbTipAmp) * 0.12;
+
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, W, H);
-        const phase = reduced ? 0 : (ts / 1000) * 5.2;
-        const pts = 44;
+        const phase = reduced ? 0 : -(ts / 1000) * (isWorking ? 6.0 : 3.2);
+        const span = W - 6;
+        const pts = 72;
+        let p0 = [0, 0];
+        if (window.EmeraldConvergence && window.EmeraldConvergence.v10) {
+          p0 = window.EmeraldConvergence.v10(0, span, hbTipAmp, phase);
+        }
         ctx.beginPath();
+        let lastX = 0, lastY = H / 2;
         for (let i = 0; i <= pts; i++) {
           const u = i / pts;
           let x, y;
           if (window.EmeraldConvergence && window.EmeraldConvergence.v10) {
-            const p = window.EmeraldConvergence.v10(u, W - 5, 0.42, phase);
-            x = 2 + p[0];
-            y = H / 2 + p[1] * 0.55 + 2.2;
+            const p = window.EmeraldConvergence.v10(u, span, hbTipAmp, phase);
+            x = Math.max(0, p[0] - p0[0]);
+            y = H / 2 + (p[1] - p0[1]) * 1.15;
           } else {
             const env = Math.sin(Math.PI * u);
-            x = 2 + u * (W - 6);
-            y = H / 2 + Math.sin(u * Math.PI * 6 - phase) * 4.2 * env;
+            x = u * span;
+            y = H / 2 + Math.sin(u * Math.PI * 6 + phase) * (isWorking ? 8.5 : 4.2) * env;
           }
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
+          lastX = x;
+          lastY = y;
         }
         ctx.strokeStyle = "#00F590";
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 2.0;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.stroke();
 
-        const endX = W - 3;
-        const endY = H / 2 + (window.EmeraldConvergence && window.EmeraldConvergence.v10 ? 2.2 : 0);
         ctx.beginPath();
-        ctx.arc(endX, endY, 2.0, 0, Math.PI * 2);
+        ctx.arc(lastX, lastY, isWorking ? 2.4 : 1.9, 0, Math.PI * 2);
         ctx.fillStyle = "#00F590";
         ctx.fill();
 
@@ -1016,7 +1027,7 @@
       const mins = Math.floor(rem / 60);
       const secs = rem % 60;
       hbTimerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
-      hbTipCanvas.style.left = `calc(${(ratio * 100).toFixed(2)}% - 2px)`;
+      hbTipCanvas.style.left = `${(ratio * 100).toFixed(2)}%`;
       hbTipCanvas.classList.add("visible");
       startTipLoop();
       hbCountdown.textContent = mins > 0 ? `${mins}m` : `${secs}s`;

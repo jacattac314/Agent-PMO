@@ -217,10 +217,13 @@
     .goal-loop-host.visible { display: block; }
     .proceed-row {
       display: flex;
-      justify-content: flex-end;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
       margin-top: 8px;
       padding: 4px 2px;
     }
+    .proceed-action { margin-left: auto; }
     .goal-change-btn {
       border: none;
       background: transparent;
@@ -544,6 +547,7 @@
     <!-- Active Goals (each with own ID, state, agent, check count, and EmeraldConvergence view) -->
     <div class="goal-cards" id="goalCards"></div>
     <div class="proceed-row" id="proceedRow" style="display:none">
+      <div class="hb-loop-host" id="hbLoopHost"></div>
       <button class="proceed-action" id="proceedRecBtn" type="button">Proceed with recommended actions</button>
     </div>
 
@@ -552,7 +556,6 @@
       <div class="hb-timer-track" aria-label="Heartbeat timer"><div class="hb-timer-fill" id="hbTimerFill"></div></div>
       <div class="status-row">
         <span class="work-pill" id="workPill"><span class="work-dot"></span><span id="workLabel">Idle</span></span>
-        <div class="hb-loop-host" id="hbLoopHost"></div>
         <label class="hb-switch-wrap" for="hbToggle">
           <span class="hb-countdown" id="hbCountdown"></span>
           <span>Hourly schedule</span>

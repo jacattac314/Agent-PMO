@@ -1211,6 +1211,18 @@ def plan_project_from_spec(
             on_event({"event": "debate.started", "data": {}})
         for a in (plan_agents or ["local"]):
             on_event({"event": "agent.started", "data": {"agent": a, "stage": "draft"}})
+    chunk_seen: dict[str, int] = {}
+
+    def _emit_chunk(agent: str, cumulative_text: str) -> None:
+        if not on_event:
+            return
+        cur_len = len(cumulative_text or "")
+        prev_len = chunk_seen.get(agent, 0)
+        delta = cur_len - prev_len
+        if delta > 0:
+            chunk_seen[agent] = cur_len
+            on_event({"event": "agent.delta", "data": {"agent": agent, "chars": delta}})
+
     prompt = (
         f"Break this project specification into 1 to 4 concrete, ordered implementation tasks (one bullet per line starting with '- '):\n\n{clean_spec}"
     )
@@ -1222,6 +1234,7 @@ def plan_project_from_spec(
             timeout=timeout,
             agent_caller=agent_caller,
             avail_override=pool,
+            on_chunk=_emit_chunk if on_event else None,
         )
         plan_text = (plan_res.get("verdict") or {}).get("summary") or plan_res.get("consolidated", {}).get("text", "")
     else:
@@ -1231,6 +1244,7 @@ def plan_project_from_spec(
             timeout=timeout,
             agent_caller=agent_caller,
             avail_override=pool,
+            on_chunk=_emit_chunk if on_event else None,
         )
         plan_text = plan_res.get("consolidated", {}).get("text", "")
 
@@ -1272,6 +1286,7 @@ def plan_project_from_spec(
         test_runner=test_runner,
         reviewer=reviewer,
         local_first=local_first,
+        on_chunk=_emit_chunk if on_event else None,
     )
     staged_prop = None
     if wt_handle is not None:

@@ -152,7 +152,12 @@ def _normalize_item(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 def _read_store() -> dict[str, list[dict[str, Any]]]:
+    import storage
+
     with _STORE_LOCK:
+        db_data = storage.read_checklist_store_db()
+        if db_data:
+            return {k: [_normalize_item(i) for i in v] for k, v in db_data.items()}
         cf = get_checklist_file()
         if not cf.exists():
             return {}
@@ -160,18 +165,19 @@ def _read_store() -> dict[str, list[dict[str, Any]]]:
             data = json.loads(cf.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 return {}
-            return {k: [_normalize_item(i) for i in v] for k, v in data.items() if isinstance(v, list)}
+            normalized = {k: [_normalize_item(i) for i in v] for k, v in data.items() if isinstance(v, list)}
+            if normalized:
+                storage.write_checklist_store_db(normalized)
+            return normalized
         except Exception:  # noqa: BLE001
             return {}
 
 
 def _write_store(data: dict[str, list[dict[str, Any]]]) -> None:
+    import storage
+
     with _STORE_LOCK:
-        cf = get_checklist_file()
-        cf.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cf.with_suffix(cf.suffix + ".tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, cf)
+        storage.write_checklist_store_db(data)
 
 
 def summarize_items(items: list[dict[str, Any]]) -> dict[str, int]:
@@ -467,6 +473,7 @@ def run_checklist_item(
     max_iterations: int = 3,
     update_card: bool = True,
     local_first: bool | None = None,
+    on_chunk: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run full AEIL iteration loop on a single checklist item with independent review & correction."""
     caller = agent_caller or call_agent
@@ -513,6 +520,7 @@ def run_checklist_item(
             timeout=timeout,
             agent_caller=caller,
             avail_override=avail_override,
+            on_chunk=on_chunk,
         )
 
         # Testing phase
@@ -648,6 +656,7 @@ def run_parallel_checklist_items(
     reviewer: Callable[[dict[str, Any], dict[str, Any], dict[str, Any] | None], dict[str, Any]] | None = None,
     max_iterations: int = 3,
     local_first: bool | None = None,
+    on_chunk: Callable[[str, str], None] | None = None,
 ) -> dict[str, Any]:
     """Run up to `max_parallel` dependency-ready pending items concurrently in isolated worktrees."""
     cap = max_parallel if max_parallel is not None else int(os.environ.get("HERMES_MAX_PARALLEL_CHECKLISTS", "2") or "2")
@@ -683,6 +692,7 @@ def run_parallel_checklist_items(
             max_iterations=max_iterations,
             update_card=False,
             local_first=local_first,
+            on_chunk=on_chunk,
         )
         return {
             "item_id": item["id"],

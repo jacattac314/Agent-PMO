@@ -70,12 +70,15 @@ from security import (
 )
 from storage import (
     DEFAULT_CONVERSATION_ID,
+    append_goal_run_event,
     create_approval_record,
     create_conversation,
+    create_goal_run_record,
     create_run_record,
     create_steering_comment,
     delete_conversation,
     get_approval_record,
+    get_goal_run_record,
     get_proposal_record,
     get_run_record,
     list_approval_records,
@@ -88,6 +91,7 @@ from storage import (
     rename_conversation,
     resolve_steering_comment,
     search_records,
+    update_goal_run_record,
     update_run_record,
 )
 from uploads import resolve_upload_path, save_upload_base64, save_upload_bytes
@@ -1520,10 +1524,16 @@ def _emit_goal_run_event(run_id: str, ev: dict[str, object]) -> None:
         events = run["events"]  # type: ignore[assignment]
         ev_id = len(events) + 1
         t_sec = round(time.monotonic() - float(run["started_mono"]), 3)
-        payload = {"id": ev_id, "t": t_sec, "event": ev.get("event"), "data": ev.get("data") or {}}
+        ev_name = str(ev.get("event") or "")
+        ev_data = ev.get("data") or {}
+        payload = {"id": ev_id, "t": t_sec, "event": ev_name, "data": ev_data}
         events.append(payload)  # type: ignore[union-attr]
         for q in list(run["subscribers"]):  # type: ignore[arg-type]
             q.put(payload)
+    try:
+        append_goal_run_event(run_id=run_id, ev_id=ev_id, t=t_sec, event=ev_name, data=dict(ev_data))  # type: ignore[arg-type]
+    except Exception:
+        pass
 
 
 def _git_head_short(path_str: str) -> str:
@@ -1646,6 +1656,7 @@ def goals_runs_start(payload: GoalLaunchRequest) -> dict[str, object]:
             "result": None,
             "error": None,
         }
+    create_goal_run_record(run_id=run_id, goal_id=goal_id, project=target_project, goal=payload.goal, status="running")
     EVENT_BUS.publish("goal_run_started", {"run_id": run_id, "goal_id": goal_id, "project": target_project})
 
     def _worker() -> None:
@@ -1705,12 +1716,14 @@ def goals_runs_start(payload: GoalLaunchRequest) -> dict[str, object]:
                 run = _ACTIVE_GOAL_RUNS[run_id]
                 run["status"] = "finished"
                 run["result"] = res
+            update_goal_run_record(run_id=run_id, status="finished", result=res, error=None)
             _emit_goal_run_event(run_id, {"event": "run.finished", "data": {"goal_id": goal_id}})
         except Exception as exc:  # noqa: BLE001
             with _GOAL_RUNS_LOCK:
                 run = _ACTIVE_GOAL_RUNS[run_id]
                 run["status"] = "failed"
                 run["error"] = str(exc)
+            update_goal_run_record(run_id=run_id, status="failed", result=None, error=str(exc))
             _emit_goal_run_event(run_id, {"event": "run.failed", "data": {"reason": str(exc)}})
         finally:
             EVENT_BUS.publish("goal_run_finished", {"run_id": run_id, "goal_id": goal_id, "project": target_project})
@@ -1723,17 +1736,20 @@ def goals_runs_start(payload: GoalLaunchRequest) -> dict[str, object]:
 def goals_runs_get(run_id: str) -> dict[str, object]:
     with _GOAL_RUNS_LOCK:
         run = _ACTIVE_GOAL_RUNS.get(run_id)
-        if not run:
-            raise HTTPException(status_code=404, detail="Run not found.")
-        return {
-            "run_id": run["run_id"],
-            "goal_id": run["goal_id"],
-            "project": run["project"],
-            "status": run["status"],
-            "events": list(run["events"]),  # type: ignore[arg-type]
-            "result": run["result"],
-            "error": run["error"],
-        }
+        if run:
+            return {
+                "run_id": run["run_id"],
+                "goal_id": run["goal_id"],
+                "project": run["project"],
+                "status": run["status"],
+                "events": list(run["events"]),  # type: ignore[arg-type]
+                "result": run["result"],
+                "error": run["error"],
+            }
+    persisted = get_goal_run_record(run_id)
+    if not persisted:
+        raise HTTPException(status_code=404, detail="Run not found.")
+    return persisted
 
 
 @app.get("/goals/runs/{run_id}/stream")

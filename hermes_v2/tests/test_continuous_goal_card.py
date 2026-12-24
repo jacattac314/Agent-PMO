@@ -357,3 +357,37 @@ def test_approval_inbox_collapses_queue_when_approval_exists(tmp_path: Path):
         for k, v in old.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         _stop_server(proc)
+
+
+def test_sqlite_wal_goal_runs_and_interrupted_recovery(tmp_path: Path):
+    old_hist = os.environ.get("HERMES_HISTORY_FILE")
+    os.environ["HERMES_HISTORY_FILE"] = str(tmp_path / "history.jsonl")
+    try:
+        storage.create_goal_run_record(
+            run_id="run_persist_1",
+            goal_id="goal_p1",
+            project="pomodoro-app",
+            goal="Test SQLite persistence",
+            status="running",
+        )
+        storage.append_goal_run_event(
+            run_id="run_persist_1",
+            ev_id=1,
+            t=0.1,
+            event="agent.delta",
+            data={"agent": "local", "chars": 42},
+        )
+        rec = storage.get_goal_run_record("run_persist_1")
+        assert rec is not None
+        assert rec["status"] == "running"
+        assert rec["events"][0]["event"] == "agent.delta"
+
+        storage.recover_interrupted_runs()
+        rec_after = storage.get_goal_run_record("run_persist_1")
+        assert rec_after is not None
+        assert rec_after["status"] == "interrupted"
+    finally:
+        if old_hist is None:
+            os.environ.pop("HERMES_HISTORY_FILE", None)
+        else:
+            os.environ["HERMES_HISTORY_FILE"] = old_hist

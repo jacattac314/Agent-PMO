@@ -1869,11 +1869,16 @@ def heartbeat_queue_list(auto_seed: bool = True) -> dict[str, object]:
         ]
     pilot = get_pilot_project_name()
     pilot_hb_enabled = False
+    pilot_hb_last_tick = None
+    pilot_hb_interval = 3600
     target_hb_proj = pilot or (tasks[0]["project"] if tasks else "")
     if target_hb_proj:
         try:
             hb_state = get_project_heartbeat_state(target_hb_proj)
-            pilot_hb_enabled = bool((hb_state.get("config") or {}).get("enabled"))
+            cfg = hb_state.get("config") or {}
+            pilot_hb_enabled = bool(cfg.get("enabled"))
+            pilot_hb_last_tick = cfg.get("last_tick_at")
+            pilot_hb_interval = int(cfg.get("interval_seconds") or 3600)
         except Exception:
             pilot_hb_enabled = False
     return {
@@ -1884,6 +1889,8 @@ def heartbeat_queue_list(auto_seed: bool = True) -> dict[str, object]:
         "scheduler_enabled": is_scheduler_enabled(),
         "pilot_project": pilot,
         "pilot_heartbeat_enabled": pilot_hb_enabled,
+        "pilot_heartbeat_last_tick_at": pilot_hb_last_tick,
+        "pilot_heartbeat_interval": pilot_hb_interval,
     }
 
 

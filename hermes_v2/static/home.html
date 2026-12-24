@@ -254,14 +254,41 @@
     }
     .clarify-opt.selected { border-color: var(--emerald); background: var(--emerald-soft); }
 
-    /* Status & Schedule Bar (3 separate states) */
+    /* Status & Schedule Bar (green line = Heartbeat timer + green looping animation) */
     .status-strip {
-      border-top: 0.5px solid var(--emerald);
       border-bottom: 0.5px solid var(--border);
-      padding: 10px 2px;
+      padding: 0 2px 10px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
+    }
+    .hb-timer-track {
+      width: 100%;
+      height: 2px;
+      background: rgba(0, 245, 144, 0.16);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .hb-timer-fill {
+      width: 100%;
+      height: 100%;
+      background: var(--emerald);
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform 400ms linear;
+    }
+    .hb-loop-host {
+      width: 72px;
+      height: 20px;
+      flex-shrink: 0;
+      display: none;
+    }
+    .hb-loop-host.visible { display: block; }
+    .hb-countdown {
+      font-size: 11.5px;
+      color: var(--emerald);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
     .status-row {
       display: flex;
@@ -522,9 +549,12 @@
 
     <!-- Separate Running Work + Hourly Schedule Strip -->
     <section class="status-strip" id="statusStrip" aria-label="Status">
+      <div class="hb-timer-track" aria-label="Heartbeat timer"><div class="hb-timer-fill" id="hbTimerFill"></div></div>
       <div class="status-row">
         <span class="work-pill" id="workPill"><span class="work-dot"></span><span id="workLabel">Idle</span></span>
+        <div class="hb-loop-host" id="hbLoopHost"></div>
         <label class="hb-switch-wrap" for="hbToggle">
+          <span class="hb-countdown" id="hbCountdown"></span>
           <span>Hourly schedule</span>
           <input class="hb-switch" type="checkbox" id="hbToggle" aria-label="Hourly schedule" />
         </label>
@@ -580,6 +610,9 @@
 
     const workPill = document.getElementById("workPill");
     const workLabel = document.getElementById("workLabel");
+    const hbTimerFill = document.getElementById("hbTimerFill");
+    const hbLoopHost = document.getElementById("hbLoopHost");
+    const hbCountdown = document.getElementById("hbCountdown");
     const hbToggle = document.getElementById("hbToggle");
     const scheduleErr = document.getElementById("scheduleErr");
 
@@ -608,6 +641,9 @@
     let pendingProposals = [];
     let activeProcesses = [];
     let pilotProject = "";
+    let hbLastTickAt = null;
+    let hbIntervalSec = 3600;
+    let hbLoopView = null;
     let reorderMode = false;
     let drawerUserToggled = null;
     let connected = true;
@@ -890,10 +926,41 @@
       };
     }
 
+    function renderHeartbeatTimer() {
+      const enabled = Boolean(hbToggle.checked);
+      if (!enabled) {
+        hbTimerFill.style.transform = "scaleX(0)";
+        hbCountdown.textContent = "";
+        hbLoopHost.classList.remove("visible");
+        return;
+      }
+      const nowSec = Date.now() / 1000;
+      const elapsed = hbLastTickAt ? Math.max(0, nowSec - hbLastTickAt) : 0;
+      const ratio = Math.max(0.04, Math.min(1, elapsed / Math.max(60, hbIntervalSec)));
+      const rem = Math.max(0, Math.round(hbIntervalSec - (elapsed % hbIntervalSec)));
+      const mins = Math.floor(rem / 60);
+      const secs = rem % 60;
+      hbTimerFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      hbCountdown.textContent = mins > 0 ? `${mins}m` : `${secs}s`;
+
+      if (window.EmeraldConvergence) {
+        hbLoopHost.classList.add("visible");
+        if (!hbLoopView) {
+          hbLoopView = new window.EmeraldConvergence.View(hbLoopHost);
+          hbLoopView.push({ id: 1, t: 0, event: "run.started", data: { agents: [{ id: "local", label: "Heartbeat", family: "emerald" }] } });
+          hbLoopView.push({ id: 2, t: 0.1, event: "agent.started", data: { agent: "local", stage: "revise" } });
+          hbLoopView.push({ id: 3, t: 0.2, event: "agent.delta", data: { agent: "local", chars: 360 } });
+        }
+      }
+    }
+
+    setInterval(renderHeartbeatTimer, 1000);
+
     function renderStatusStrip() {
       const hasProc = activeProcesses.length > 0;
       workPill.classList.toggle("running", hasProc);
       workLabel.textContent = hasProc ? `Working · ${activeProcesses[0].goal || activeProcesses[0].project}` : "Idle";
+      renderHeartbeatTimer();
     }
 
     function syncApprovals() {
@@ -1130,6 +1197,8 @@
         if (typeof data.pilot_heartbeat_enabled === "boolean") {
           hbToggle.checked = data.pilot_heartbeat_enabled;
         }
+        hbLastTickAt = data.pilot_heartbeat_last_tick_at || null;
+        hbIntervalSec = data.pilot_heartbeat_interval || 3600;
         renderAll();
       } catch {
         setConnected(false);

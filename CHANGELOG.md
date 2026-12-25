@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

@@ -50,6 +50,19 @@ jobs:
           args: --verbose --no-progress '**/*.md'
           fail: true
 
+  hermes-exec-tests:
+    name: Hermes Exec Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python3 -m pip install --no-cache-dir -r hermes_exec/requirements.txt pytest httpx
+      - name: Run approval and execution tests
+        run: python3 -m pytest hermes_exec/tests -q
+
   schema-validation:
     name: OpenAPI & JSON Schema Validation
     runs-on: ubuntu-latest

@@ -79,6 +79,12 @@ class ObserveTests(unittest.TestCase):
         outcome, evidence = self.first()
         self.assertEqual(outcome, "verified")
         self.assertIn(f"https://github.com/o/r/commit/{SHA}", evidence)
+        for path in ("hermes/static/ops.html", "web/site.css", "db/schema.sql", "ios/App.swift", "src/contest.py"):
+            with self.subTest(path=path):
+                self.hub = FakeGitHub()
+                self.hub.commit(files=(path,))
+                self.hub.review()
+                self.assertEqual(self.first()[0], "verified")
 
     def test_each_missing_proof_is_unverified(self):
         def approved(**kw):
@@ -87,7 +93,9 @@ class ObserveTests(unittest.TestCase):
         cases = {
             "no commit by Bot": lambda: approved(author="Jack"),
             "no commit by": lambda: approved(parents=2),
-            "only documents changed": lambda: approved(files=("README.md", "docs/a.py")),
+            "no product code changed": lambda: approved(files=(
+                "README.md", "docs/a.py", "tests/a.py", "src/test_a.py", "src/a.test.ts", "conftest.py", "setup.py",
+                ".github/a.sh", "config/a.json", "Dockerfile", "a.yml")),
             "no independent approval": lambda: self.hub.commit(),
             "no independent approval of": lambda: (self.hub.commit(), self.hub.review(login="bot")),
             "no independent approval of this": lambda: (self.hub.commit(), self.hub.review(sha="b" * 40)),

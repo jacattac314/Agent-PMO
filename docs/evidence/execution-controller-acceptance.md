@@ -25,9 +25,9 @@
 
 ## Independent Audit Corrections Caught & Fixed During AEIL
 
-1. **SQLite schema transaction handling (`hermes_controller/db.py`)**: `executescript()` implicitly manages its own transaction; wrapping it in `BEGIN IMMEDIATE ... COMMIT` raised `OperationalError`. Fixed to use `read_conn()`.
-2. **Tuple parameter bug in `list_tasks()` (`hermes_controller/db.py`)**: Fixed missing trailing comma in single-parameter SQLite tuple.
-3. **Test-runner bytecode noise in worktree diffs (`hermes_controller/worktrees.py`, `hermes_controller/policy.py`)**: Unignored `__pycache__/*.pyc` files written by `python3 -m unittest` caused report-only agents to appear as having modified files. Added `PYTHONDONTWRITEBYTECODE=1` and noise filtering across `inspect_worktree_diff`, `commit_worktree_changes`, and `verify_commit_exists`.
-4. **Explicit self-review bypass (`hermes_controller/evidence.py`)**: Passing `reviewer_agent == worker_agent` previously fell back to a generated auditor name. Fixed so only blank/`auto`/`independent` resolves automatically, while explicit self-review is rejected.
-5. **CLI `--db` flag ordering (`hermes_controller/cli.py`)**: Added shared parent parser so `./bin/hermes-status --db <path> --json` and `python3 -m hermes_controller --db <path> status --json` both work identically.
-6. **Subprocess pipe closure (`hermes_controller/agents.py`)**: Added explicit `finally` pipe closure on `proc.stdout` / `proc.stderr` after catching `ResourceWarning` during live `stream-json` subprocess tests.
+1. **SQLite schema transaction handling (`hermes/execution/db.py`)**: `executescript()` implicitly manages its own transaction; wrapping it in `BEGIN IMMEDIATE ... COMMIT` raised `OperationalError`. Fixed to use `read_conn()`.
+2. **Tuple parameter bug in `list_tasks()` (`hermes/execution/db.py`)**: Fixed missing trailing comma in single-parameter SQLite tuple.
+3. **Test-runner bytecode noise in worktree diffs (`hermes/execution/worktrees.py`, `hermes/execution/policy.py`)**: Unignored `__pycache__/*.pyc` files written by `python3 -m unittest` caused report-only agents to appear as having modified files. Added `PYTHONDONTWRITEBYTECODE=1` and noise filtering across `inspect_worktree_diff`, `commit_worktree_changes`, and `verify_commit_exists`.
+4. **Explicit self-review bypass (`hermes/execution/evidence.py`)**: Passing `reviewer_agent == worker_agent` previously fell back to a generated auditor name. Fixed so only blank/`auto`/`independent` resolves automatically, while explicit self-review is rejected.
+5. **CLI `--db` flag ordering (`hermes/execution/cli.py`)**: Added shared parent parser so `./bin/hermes-status --db <path> --json` and `python3 -m hermes.execution --db <path> status --json` both work identically.
+6. **Subprocess pipe closure (`hermes/execution/agents.py`)**: Added explicit `finally` pipe closure on `proc.stdout` / `proc.stderr` after catching `ResourceWarning` during live `stream-json` subprocess tests.

@@ -11,21 +11,21 @@ import time
 import unittest
 from pathlib import Path
 
-from hermes_controller.agents import (
+from hermes.execution.agents import (
     AUDIT_VERDICT_JSON_SCHEMA,
     AgentRunResult,
     build_scoped_command,
     invoke_cli_agent,
     run_agy_independent_audit,
 )
-from hermes_controller.cli import format_status_text, main as cli_main
-from hermes_controller.controller import HermesExecutionController
-from hermes_controller.dashboard import build_health_snapshot, create_dashboard_server, render_dashboard_html
-from hermes_controller.db import ControllerDB
-from hermes_controller.evidence import evaluate_evidence_gate, run_regression_tests
-from hermes_controller.intakes import ingest_radar_finding, sync_project_exodus_tasks
-from hermes_controller.policy import FORBIDDEN_CLI_FLAGS
-from hermes_controller.worktrees import create_task_worktree, remove_task_worktree
+from hermes.execution.cli import format_status_text, main as cli_main
+from hermes.execution.controller import HermesExecutionController
+from hermes.execution.dashboard import build_health_snapshot, create_dashboard_server, render_dashboard_html
+from hermes.execution.db import ControllerDB
+from hermes.execution.evidence import evaluate_evidence_gate, run_regression_tests
+from hermes.execution.intakes import ingest_radar_finding, sync_project_exodus_tasks
+from hermes.execution.policy import FORBIDDEN_CLI_FLAGS
+from hermes.execution.worktrees import create_task_worktree, remove_task_worktree
 
 
 def _init_sample_repo(repo_dir: Path) -> None:

@@ -29,14 +29,16 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Done
 
-**Control plane**
+### Control plane
+
 - [x] FastAPI control plane (`:8765`, private Tailscale Serve on `:8443`) with an installable chat PWA
 - [x] Project-root sandboxing (`ALLOWED_PROJECT_ROOTS`) and path-traversal rejection
 - [x] HttpOnly session, Bearer and Tailscale auth; `Origin` CSRF checks; sandboxed `/preview/` with CSP
 - [x] SQLite WAL persistence with restart recovery and online backups; Server-Sent Events for live updates
 - [x] Isolated git worktree per change with **Approve & Merge** / **Discard**
 
-**Agents and checklists**
+### Agents and checklists
+
 - [x] Multi-agent routing (`@mentions`, `@all`, `@auto`, keywords) with staged `coordinate` and `parallel` modes and limit-based failover
 - [x] Per-project checklists with evidence-backed verification and operator-configured check commands
 - [x] Heartbeat pilot (opt-in): planning, approval holds, checkpoints, stall recovery, two-fix stop, single notification
@@ -50,10 +52,12 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] Qwen3 30B (`qwen3:30b` on `:11434`) local-first Attempt 1 with hosted escalation on Attempt 2+
 - [x] 5-stage Debate decision engine (blind proposals, cross-exam, 5-criteria ranking, 2-round cap, single expandable verdict)
 
-**Quality**
+### Quality
+
 - [x] pytest suite (102/102) and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
-**PMO**
+### PMO
+
 - [x] Repository structure, architecture case study and example run
 - [x] ADRs 0001–0004 and runbooks 0001–0004 (hub ops & recovery drills verified 2026-12-22)
 - [x] GitHub branch protection on `main` + `v0.3.0` release tag

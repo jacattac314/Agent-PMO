@@ -1,0 +1,55 @@
+{
+  "evidence_id": "EV-20261225-GEMINI-01",
+  "timestamp_utc": "2026-12-25T21:15:00Z",
+  "contributing_agent": "gemini",
+  "workstream": {
+    "repository": "https://github.com/jacattac314/Agent-PMO",
+    "pr_number": 3,
+    "branch": "architecture/antigravity-v1-2"
+  },
+  "scope": "Shared persistent memory files, SQLite WAL+FTS5 knowledge service (assurance/knowledge_store.py), and stdlib JSON-RPC 2.0 MCP server (assurance/knowledge_mcp.py)",
+  "checks_executed": [
+    {
+      "name": "assurance_unittest_suite",
+      "command": "python3 -m unittest discover -s tests -p 'test_assurance_*.py' -v",
+      "exit_code": 0,
+      "tests_run": 30,
+      "tests_passed": 30,
+      "tests_failed": 0,
+      "duration_seconds": 0.087,
+      "verified_locally": true
+    },
+    {
+      "name": "repo_hygiene_and_index",
+      "command": "python3 scripts/check_repo_hygiene.py",
+      "exit_code": 0,
+      "verified_locally": true,
+      "notes": "Verified clean across all 63 files on architecture/antigravity-v1-2."
+    },
+    {
+      "name": "github_actions_development_assurance_tests",
+      "commit_sha": "9a54740b0cc39a733d15d1fb376ad90fb86c895c",
+      "workflow": "Development assurance tests (Python 3.12, ubuntu-latest)",
+      "conclusion": "success",
+      "notes": "Both push and pull_request jobs passed. CI/OpenAPI passed. Pre-existing main-branch failures remain in Link Check (adrs/0000-template.md), Hygiene (hermes_v2 hostname fixed in PR #8), and Markdown Lint on pre-existing main files; two trailing blank lines in EAC-AEIL.md and HERMES-SYSTEM.md were fixed in the follow-up commit."
+    }
+  ],
+  "capabilities_verified_by_tests": [
+    "SQLite WAL persistence across store close/reopen restart",
+    "Idempotent deduplication and non-destructive version history preservation",
+    "Automatic contradiction detection on add and update, plus evidence-backed resolution preserving both claims",
+    "Exact-match, SQLite FTS5, and deterministic lexical/trigram semantic retrieval with SQL injection safety",
+    "EAC blind proposal isolation before reveal, pre-reveal evaluation rejection, self-review rejection, and duplicate-evaluator ballot-stuffing rejection",
+    "Deterministic evidence-first scoring (unverified majority consensus fails with insufficient_evidence; verified counter-evidence overrides support)",
+    "Atomic SQLite task ownership leases preventing duplicate active claims, owner-only release, evidence-required completion, and expired lease reclamation",
+    "Durable resumable checkpoints across restarts and structured agent handoffs",
+    "Continuous reevaluation queue (elapsed TTL, open contradictions, unverified/disputed status, superseded dependencies)",
+    "MCP JSON-RPC 2.0 protocol initialize/ping/tools-list/tools-call and live subprocess stdio CLI roundtrip"
+  ],
+  "explicitly_not_verified_yet": [
+    "GitHub Actions exact-head CI run on the new commit SHA (will trigger on push to PR #3)",
+    "Independent adversarial code review by Claude or ChatGPT (author cannot self-approve)",
+    "Live multi-client concurrent MCP connections from Claude Code, Gemini/Antigravity, and ChatGPT/Codex",
+    "Cross-PR merge convergence with PR #6 (run_ledger.py), PR #7 (hermes/mcp_hub.py), and PR #8 (Tailscale hostname fix)"
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "schema_version": "1.0.0",
+  "project": "Agent-PMO / Hermes",
+  "canonical_repository": "https://github.com/jacattac314/Agent-PMO",
+  "active_workstream": {
+    "pr_number": 3,
+    "pr_url": "https://github.com/jacattac314/Agent-PMO/pull/3",
+    "branch": "architecture/antigravity-v1-2",
+    "base_branch": "main"
+  },
+  "updated_at": "2026-12-25T21:15:00Z",
+  "updated_by": "gemini",
+  "access_boundary": {
+    "inspected": [
+      "github:jacattac314/Agent-PMO (main, PR #3, open PRs #1-#10 metadata and key diffs)",
+      "local_workspace:Agent-PMO (checkout of jacattac314/Agent-PMO)",
+      "local_artifact:prior Antigravity Hermes roadmap plan and walkthrough (redacted of private host/IP details)"
+    ],
+    "not_accessible": [
+      "Claude private conversation history",
+      "ChatGPT conversation history",
+      "Live Asana workspace state",
+      "Remote devices (MacBook, Surface, iPhone)"
+    ]
+  },
+  "implementation_status": {
+    "implemented_and_locally_tested": [
+      {
+        "component": "assurance/gate.py",
+        "purpose": "Fail-closed hourly evidence gate requiring exact SHA, CI success, functional diff, architecture update, open PR, and independent review",
+        "verification": "tests/test_assurance_gate.py"
+      },
+      {
+        "component": "assurance/collector.py",
+        "purpose": "Builds gate evidence from independently fetched GitHub API payloads and evaluates escalation",
+        "verification": "tests/test_assurance_collector.py"
+      },
+      {
+        "component": "assurance/history.py",
+        "purpose": "Durable, idempotent hourly assurance pass/fail history and consecutive-incomplete escalation counter",
+        "verification": "tests/test_assurance_history.py"
+      },
+      {
+        "component": "assurance/research_intake.py",
+        "purpose": "Untrusted HTTPS research intake with URL normalization, deduplication, timezone checks, and deterministic priority scoring",
+        "verification": "tests/test_assurance_research_intake.py"
+      },
+      {
+        "component": "assurance/knowledge_store.py",
+        "purpose": "Vendor-neutral SQLite WAL + FTS5 shared knowledge service with deduplication, version history, contradiction detection, EAC blind proposals, independent adversarial review, deterministic evidence scoring, atomic task leases, checkpoints, handoffs, and reevaluation queue",
+        "verification": "tests/test_assurance_knowledge_store.py"
+      },
+      {
+        "component": "assurance/knowledge_mcp.py",
+        "purpose": "Stdlib JSON-RPC 2.0 MCP-compatible server (in-process + stdio) over KnowledgeStore",
+        "verification": "tests/test_assurance_knowledge_mcp.py"
+      }
+    ],
+    "implemented_in_sibling_prs_not_merged_to_main": [
+      {
+        "pr": 6,
+        "branch": "claude/gracious-dijkstra-54p9qg",
+        "components": [
+          "assurance/run_ledger.py (owner-selected canonical run ledger)",
+          "hermes/ Asana-backed delivery controller and EAC module"
+        ]
+      },
+      {
+        "pr": 7,
+        "branch": "feat/oss-plugin-upgrades",
+        "components": [
+          "hermes/mcp_hub.py",
+          "hermes/opa_policy.py",
+          "hermes/dag_planner.py",
+          "hermes/durable.py",
+          "hermes/sandbox.py"
+        ]
+      },
+      {
+        "pr": 8,
+        "branch": "fix/remove-tailnet-hostname",
+        "components": [
+          "Removes real Tailscale hostname from hermes_v2/ files on main"
+        ]
+      },
+      {
+        "pr": 9,
+        "branch": "claude/exciting-volta-g7dpg8",
+        "components": [
+          "hermes_exec Face ID-approved single-command executor"
+        ]
+      },
+      {
+        "pr": 10,
+        "branch": "claude/remote-control-mvp",
+        "components": [
+          "Remote Control MVP for phone and laptop device control"
+        ]
+      }
+    ],
+    "proposed_not_implemented": [
+      "Live GitHub API fetcher feeding assurance/collector.py autonomously",
+      "Cross-client MCP wiring connecting Claude Code, Gemini/Antigravity, and ChatGPT/Codex to one shared SQLite DB instance",
+      "Unified MCP composition between assurance/knowledge_mcp.py and PR #7 hermes/mcp_hub.py",
+      "Automated multi-agent reconciliation loop bridging Git STATE.json and live SQLite KnowledgeStore"
+    ],
+    "blocked_or_pending": [
+      {
+        "id": "BLK-001",
+        "item": "Independent review on PR #3",
+        "reason": "Requires an independent agent (Claude or ChatGPT) or human reviewer to audit the exact commit SHA; author cannot self-approve"
+      },
+      {
+        "id": "BLK-002",
+        "item": "Merging main into PR #3",
+        "reason": "Blocked until PR #8 (fix/remove-tailnet-hostname) merges to main, otherwise Hygiene & Index Integrity CI will fail on leaked hostname in hermes_v2/"
+      },
+      {
+        "id": "BLK-003",
+        "item": "Clean CI on Link Check and Markdown Lint",
+        "reason": "Pre-existing baseline failures on main (adrs/0000-template.md broken template link adrs/NNNN-title.md and 11 markdownlint errors in pre-existing files)"
+      },
+      {
+        "id": "BLK-004",
+        "item": "Claude and ChatGPT historical conversation import",
+        "reason": "Each model must consolidate its own accessible conversation history independently and submit provenance-tagged records"
+      }
+    ]
+  },
+  "open_contradictions": [
+    "C-0001: Public-only docs claim in README.md/SECURITY.md vs. partial hermes_v2/ on main and full packages in PRs #5-#10",
+    "C-0002: Divergent unverified local pytest counts across README.md (91/91), ROADMAP.md (102/102), and private notes (99-100)",
+    "C-0003: Parallel package roots across open PRs (hermes_v2, hermes, hermes_controller, hermes_exec, assurance)",
+    "C-0004: Dual MCP surfaces (PR #3 assurance/knowledge_mcp.py vs. PR #7 hermes/mcp_hub.py)",
+    "C-0005: Pre-existing CI baseline failures on main (Link Check, Markdown Lint, and PR #8 Tailscale hostname leak)"
+  ],
+  "consolidation_phases": [
+    {
+      "phase": 1,
+      "name": "Shared knowledge repository",
+      "status": "implemented_pending_independent_review",
+      "evidence": "AGENTS.md, MEMORY.md, STATE.json, DECISIONS.md, RESEARCH.md, HANDOFF.md, FAILURES.md, evidence/"
+    },
+    {
+      "phase": 2,
+      "name": "Conversation consolidation",
+      "status": "in_progress_gemini_complete_claude_chatgpt_pending",
+      "evidence": "MEMORY.md (Gemini accessible sources consolidated; awaiting Claude and ChatGPT independent imports)"
+    },
+    {
+      "phase": 3,
+      "name": "Knowledge synchronization",
+      "status": "implemented_locally_tested",
+      "evidence": "assurance/knowledge_store.py export_state_snapshot() + AGENTS.md mandatory sync protocol"
+    },
+    {
+      "phase": 4,
+      "name": "Conflict resolution",
+      "status": "implemented_locally_tested",
+      "evidence": "assurance/knowledge_store.py automatic contradiction detection + evidence-backed resolution + MEMORY.md C-0001..C-0005"
+    },
+    {
+      "phase": 5,
+      "name": "Task coordination",
+      "status": "implemented_locally_tested",
+      "evidence": "assurance/knowledge_store.py atomic SQLite task leases, checkpoints, and handoffs"
+    },
+    {
+      "phase": 6,
+      "name": "Shared MCP memory",
+      "status": "implemented_locally_tested_client_wiring_pending",
+      "evidence": "assurance/knowledge_mcp.py stdlib JSON-RPC 2.0 server verified via unit + stdio CLI roundtrip tests"
+    },
+    {
+      "phase": 7,
+      "name": "Autonomous improvement",
+      "status": "proposed",
+      "evidence": "Requires live collector integration, independent review loop, and multi-PR convergence"
+    }
+  ],
+  "verification_summary": {
+    "last_local_run_utc": "2026-12-25T21:15:00Z",
+    "unittest_command": "python3 -m unittest discover -s tests -p 'test_assurance_*.py' -v",
+    "unittest_passed": 30,
+    "unittest_failed": 0,
+    "hygiene_command": "python3 scripts/check_repo_hygiene.py",
+    "hygiene_status": "pass",
+    "independent_review_status": "pending",
+    "evidence_file": "evidence/2026-12-25-gemini-shared-knowledge-verification.json"
+  },
+  "active_tasks": [
+    {
+      "task_id": "HERMES-KNOW-01",
+      "owner": "gemini",
+      "status": "completed_pending_independent_review",
+      "summary": "Consolidate accessible knowledge, establish canonical shared memory files, and implement SQLite + MCP shared knowledge service on PR #3"
+    },
+    {
+      "task_id": "HERMES-KNOW-02",
+      "owner": "unclaimed_recommended_claude",
+      "status": "available",
+      "summary": "Independent adversarial review of PR #3 knowledge store & MCP server, plus Claude historical knowledge consolidation and PR #8 hygiene merge sequencing"
+    },
+    {
+      "task_id": "HERMES-KNOW-03",
+      "owner": "unclaimed_recommended_chatgpt",
+      "status": "available",
+      "summary": "ChatGPT historical knowledge consolidation, cross-PR roadmap reconciliation (#1-#10), and end-to-end verification of shared MCP retrieval across models"
+    }
+  ]
+}

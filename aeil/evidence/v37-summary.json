@@ -1,0 +1,27 @@
+{
+  "job": "v36-wing-clearance-r1",
+  "baseline_files_verified": 12,
+  "old_bound": {
+    "foam": 11.800000000000011,
+    "wall": 6.95012437887911,
+    "roof": 29.95012437887911,
+    "half_seam": 6.889148878016897
+  },
+  "new_bound": {
+    "foam": 21.80000000000001,
+    "wall": 6.95012437887911,
+    "roof": 29.95012437887911,
+    "half_seam": 6.889148878016897
+  },
+  "poses_audited": 21,
+  "gate_progress": "3/12 historical; unchanged",
+  "scope": "partial wing trajectory only; vehicle envelope hypothetical",
+  "unimplemented": [
+    "seat movement",
+    "upper articulation",
+    "TV",
+    "storage lift",
+    "actual guides"
+  ],
+  "start_mm": 340
+}

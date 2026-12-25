@@ -1,0 +1,14 @@
+test_bad_clearance (test_runner.Tests.test_bad_clearance) ... ok
+test_clearance_improves (test_runner.Tests.test_clearance_improves) ... ok
+test_event_dedup (test_runner.Tests.test_event_dedup) ... {"message": "one"}
+ok
+test_hourly_plist (test_runner.Tests.test_hourly_plist) ... ok
+test_manifest_tamper (test_runner.Tests.test_manifest_tamper) ... ok
+test_mesh_reject_open (test_runner.Tests.test_mesh_reject_open) ... ok
+test_publish_retry_local (test_runner.Tests.test_publish_retry_local) ... ok
+test_retry_budget_persists (test_runner.Tests.test_retry_budget_persists) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.511s
+
+OK

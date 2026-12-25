@@ -565,7 +565,8 @@ def run_agy_independent_audit(
             "command": [],
         }
 
-    exe = exe_override or find_cli("antigravity")
+    # An injected runner (tests, a remote worker) runs the command itself, so the local binary is optional.
+    exe = exe_override or find_cli("antigravity") or ("agy" if runner is not None else None)
     if not exe:
         return {
             "reviewer": reviewer_agent,

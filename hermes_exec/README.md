@@ -41,7 +41,7 @@ Face ID signs a hash of the program and its SHA-256, every argument, the folder,
 
 - anything in the command changed, or the program file or folder was swapped
 - it is more than two minutes old, denied or already used
-- it came from another phone or site, or without Face ID
+- it came from a different passkey or site, or without Face ID or the device passcode
 
 An approval is used up before the command starts, so a retry or a crash can't run it twice. If the service stops mid-command, the outcome is reported as unknown and the command is not run again.
 
@@ -49,6 +49,7 @@ An approval is used up before the command starts, so a retry or a crash can't ru
 
 ## What it does not protect against
 
+- **Your other signed-in devices.** Apple and Google sync passkeys, so any device on the same account can approve after its own Face ID, fingerprint or passcode check.
 - **Programs already running as you on the Mac.** They can edit these files or run commands directly. This service does not contain coding agents.
 - **What a command loads.** Approving "tests" approves the command, not the test code it reads.
 - **Rewriting the whole log.** Someone with access to your account could rebuild it from the start.

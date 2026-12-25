@@ -31,8 +31,19 @@ def _time(text: str) -> dt.datetime:
     return value.astimezone(dt.timezone.utc)
 
 
+CODE = set("c cc cjs cpp cs css go h hpp html java js jsx kt lua m mjs mm php ps1 py rb rego rs scss sh sql svelte swift ts tsx vue".split())
+
+
 def _is_code(path: str) -> bool:
-    return not path.startswith("docs/") and not path.lower().endswith((".md", ".txt", ".rst"))
+    """Product source only. Tests, settings and documents alone are not progress."""
+    parts = path.lower().split('/')
+    if any(not p or p.startswith('.') or p in {'docs', 'doc', 'tests', 'test', '__tests__', 'fixtures'} for p in parts) or '\\' in path:
+        return False
+    name = parts[-1]
+    stem, sep, ext = name.rpartition('.')
+    if not sep or stem.startswith('test_') or stem.endswith(('_test', '.test', '.spec')) or stem in {'conftest', 'setup'}:
+        return False
+    return ext in CODE
 
 
 def _checked(watch: dict[str, Any]) -> dict[str, Any]:
@@ -141,7 +152,7 @@ class RunLog:
         if not named:
             gaps.append("no check is set up")
         if not any(_is_code(f) for c in commits for f in self._files(repo, c["sha"])):
-            gaps.append("only documents changed")
+            gaps.append("no product code changed")
         if not self._approved(w, head):
             gaps.append("no independent approval of this commit")
         if gaps:

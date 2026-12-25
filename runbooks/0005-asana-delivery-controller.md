@@ -74,7 +74,7 @@ To count an outside hourly automation as well, add a `run_watches` entry to the 
 
 | Outcome | What GitHub showed |
 | :--- | :--- |
-| `verified` | A new commit by that author that changes code, every named check passed on it, and another account approved that exact commit |
+| `verified` | A new commit by that author that changes product code (not only tests, settings or documents), every named check passed on it, and another account approved that exact commit |
 | `failed` | A named check did not pass on the hour's last commit |
 | `unverified` | Anything else, including no commit. GitHub cannot show whether the automation ran |
 

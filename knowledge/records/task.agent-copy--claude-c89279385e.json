@@ -1,0 +1,16 @@
+{
+  "topic": "task.agent-copy",
+  "kind": "task",
+  "value": "open",
+  "claim": "Run agents in hermes/execution through hermes/sandbox.py, with a test that a script cannot write outside its copy.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/claude/one-hermes",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "agent-copy.enforced",
+    "task.one-hermes"
+  ],
+  "supersedes": []
+}

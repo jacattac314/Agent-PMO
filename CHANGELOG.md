@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
+- **Shared project memory (`AGENTS.md`, `knowledge/`):** Claude, Gemini and ChatGPT add one file per finding, with its source and evidence. A script generates `STATE.json` and `MEMORY.md`, shows disagreements, and refuses duplicate findings, tasks another agent holds, and private information.
 
 ## [0.3.0] - 2026-12-22
 

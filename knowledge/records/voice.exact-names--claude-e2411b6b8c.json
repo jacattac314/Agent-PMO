@@ -1,0 +1,19 @@
+{
+  "topic": "voice.exact-names",
+  "kind": "failure",
+  "value": "too strict",
+  "claim": "Requiring the exact project name refused real dictation, which heard 'asian pmol'. A misheard name now falls back to the only project set up, and the approval card says so.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m pytest hermes_exec/tests",
+      "result": "38 passed",
+      "ref": "2a806f0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

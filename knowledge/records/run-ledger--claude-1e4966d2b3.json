@@ -1,0 +1,13 @@
+{
+  "topic": "run-ledger",
+  "kind": "decision",
+  "value": "assurance/run_ledger.py",
+  "claim": "The owner chose this as the only run ledger on 2026-12-23. Do not recreate run_history.py.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/6",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

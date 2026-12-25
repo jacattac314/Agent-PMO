@@ -89,6 +89,7 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 
 | Path | What's there |
 | --- | --- |
+| [`AGENTS.md`](AGENTS.md), [`MEMORY.md`](MEMORY.md) | Shared instructions and project memory for Claude, Gemini and ChatGPT; records are in `knowledge/` |
 | [`hermes_exec/`](hermes_exec/README.md) | Runnable: dictate a command, approve it with Face ID, hear the result |
 | [`docs/`](docs/README.md) | Architecture, the Hermes v2 interface spec, an example run, the voice design and the tooling shortlist |
 | [`schemas/`](schemas/openapi.yaml) | Machine-readable OpenAPI 3.1 contract and JSON Schemas for checklists and nodes |

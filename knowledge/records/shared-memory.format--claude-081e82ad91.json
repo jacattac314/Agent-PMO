@@ -1,0 +1,13 @@
+{
+  "topic": "shared-memory.format",
+  "kind": "decision",
+  "value": "one file per finding",
+  "claim": "Agents add files instead of editing shared documents, so they do not overwrite each other. STATE.json and MEMORY.md are generated.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

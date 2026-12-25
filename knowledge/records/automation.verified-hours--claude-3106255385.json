@@ -1,0 +1,13 @@
+{
+  "topic": "automation.verified-hours",
+  "kind": "fact",
+  "value": "0 of 23",
+  "claim": "No hour of the automation counted as verified from 08:00 on 2026-12-22 to 07:00 on 2026-12-23 Central. Only 3 of those hours had commits, and an hour counts only when another account has approved its commit.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/6",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

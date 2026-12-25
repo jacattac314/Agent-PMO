@@ -15,7 +15,7 @@ from webauthn import generate_registration_options, options_to_json, verify_auth
 from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
 from webauthn.helpers.structs import AuthenticatorSelectionCriteria, ResidentKeyRequirement, UserVerificationRequirement
 
-from . import runner
+from . import preview, runner
 from .commands import Config, Refused, build_envelope, canonical, digest, say
 from .store import Store
 
@@ -50,15 +50,16 @@ def new_enroll_code(store: Store) -> str:
     return f"{raw[:5]}-{raw[5:]}"
 
 
-def create_app(cfg: Config, store: Store) -> FastAPI:
+def create_app(cfg: Config, store: Store, grab: preview.Grab = preview.capture) -> FastAPI:
     store.recover()
+    live = preview.Live(grab)
     app = FastAPI(title="Hermes Exec", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[cfg.rp_id, "127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def headers(request: Request, call_next: Any) -> Response:
         res = await call_next(request)
-        res.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        res.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Referrer-Policy"] = "no-referrer"
         res.headers["Cache-Control"] = "no-store"
@@ -240,6 +241,8 @@ def create_app(cfg: Config, store: Store) -> FastAPI:
         except Refused as exc:
             store.audit("refused", rid, reason=str(exc))
             raise
+        if envelope["show"]:
+            live.start(rid)
         store.audit("started", rid, argv=envelope["argv"], cwd=envelope["cwd"], digest=digest(row["envelope"]).hex(),
                     passkey=body.credential["id"])
         try:
@@ -247,9 +250,22 @@ def create_app(cfg: Config, store: Store) -> FastAPI:
         except OSError as exc:
             code, output, ms = 126, f"{type(exc).__name__}: {exc.strerror}", 0.0
         state = "done" if code == 0 else "failed"
+        if state == "failed":
+            live.stop(rid)
         store.finish(rid, state, code, output, say(envelope, code, output), ms)
         store.audit("finished", rid, state=state, exit_code=code, run_ms=round(ms, 1))
         return view(store.get_request(rid))
+
+    @app.get("/v1/requests/{rid}/preview", dependencies=[Depends(session)])
+    def live_view(rid: str) -> Response:
+        """200 with a frame, 204 while the window is still opening, 410 once the view has ended."""
+        if not live.is_open(rid):
+            return Response(status_code=410)
+        app_path = json.loads(load(rid)["envelope"])["show"]
+        image, first = live.frame(rid, app_path)
+        if first:
+            store.audit("previewed", rid, app=app_path)
+        return Response(image, media_type="image/jpeg") if image else Response(status_code=204)
 
     @app.get("/v1/audit", dependencies=[Depends(session)])
     def audit() -> dict[str, Any]:

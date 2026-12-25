@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
-- **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires.
+- **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
 
 ## [0.3.0] - 2026-12-22
 

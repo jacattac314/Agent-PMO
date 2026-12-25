@@ -25,7 +25,7 @@ tailscale serve --bg --https=8444 http://127.0.0.1:8770
 
 ## Commands
 
-Built in: "git status" and "last commit". Only these run. A phrase must match completely, so "git status and push" is refused. No AI model is involved.
+Built in: "git status", "last commit" and "open" followed by an app's name. Only these run. A phrase must match completely, so "git status and push" is refused. No AI model is involved.
 
 Dictation often gets project names wrong. If you have one project, you can leave its name out. If Hermes mishears the name, it uses that project and says so on the approval card. With several projects, it refuses and lists them.
 
@@ -36,6 +36,18 @@ To add one, put it in `~/.hermes-exec/config.json` and restart `serve`:
   "tests": { "phrases": ["run the tests"], "argv": ["python3", "-m", "pytest", "-q"], "timeout_s": 300 }
 }
 ```
+
+## Opening a program with a live view
+
+Say "open Safari" (or "pull up", "launch", "bring up"). After you approve, a small live view of that app's window appears on the phone. It fades about three seconds after the window shows up. If no window appears within 20 seconds, the view closes.
+
+- Only that app's own front window is captured, never the rest of the screen. If the app was already open, you see what it already had open.
+- You can watch but not control it. Frames go only to a signed-in phone, and each one is deleted from the Mac right after it is made.
+- Password managers open but are never shown.
+
+The first time, macOS asks to allow Screen Recording for the program that started Hermes Exec, such as Terminal. Allow it, then restart `serve`. macOS may ask again from time to time.
+
+This part has been tested with a stand-in for the Mac's window list and capture tools, not yet on a real Mac.
 
 ## What an approval covers
 
@@ -53,7 +65,7 @@ An approval is used up before the command starts, so a retry or a crash can't ru
 
 - **Your other signed-in devices.** Apple and Google sync passkeys, so any device on the same account can approve after its own Face ID, fingerprint or passcode check.
 - **Programs already running as you on the Mac.** They can edit these files or run commands directly. This service does not contain coding agents.
-- **What a command loads.** Approving "tests" approves the command, not the test code it reads.
+- **What a command loads.** Approving "tests" approves the command, not the test code it reads. Approving "open Safari" approves the app at that path, not a check of the app itself.
 - **Rewriting the whole log.** Someone with access to your account could rebuild it from the start.
 
 ## From an Apple Watch or a Shortcut

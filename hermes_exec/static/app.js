@@ -75,6 +75,50 @@ function showResult(req) {
   speak(req.say);
 }
 
+// A small live view of the window being opened. The server decides when it ends; the page then fades it out.
+let watching = 0;
+async function watch(id, name) {
+  const mine = ++watching;
+  const box = $("preview"), img = $("frame");
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  let seen = false, ended = false, url = "";
+  img.removeAttribute("src");
+  img.alt = `Live view of ${name}`;
+  $("live").textContent = `Opening ${name}…`;
+  box.classList.remove("gone");
+  box.hidden = false;
+  // The view may open a moment after this starts, so an early "ended" only counts once that moment has passed.
+  for (const start = Date.now(); mine === watching && !ended;) {
+    try {
+      const res = await fetch(`/v1/requests/${id}/preview`);
+      if (mine !== watching) break;
+      if (res.status === 200) {
+        const next = URL.createObjectURL(await res.blob());
+        img.src = next;
+        await img.decode().catch(() => {});
+        if (url) URL.revokeObjectURL(url);
+        url = next;
+        seen = true;
+        $("live").textContent = `Live: ${name}`;
+      } else if (res.status === 422) {
+        $("live").textContent = (await res.json()).say;
+        await pause(6000);
+        ended = true;
+      } else if (res.status !== 204) {
+        ended = seen || Date.now() - start > 3000;
+        if (ended && !seen) $("live").textContent = `${name} didn't show a window.`;
+      }
+    } catch { ended = true; }
+    if (!ended) await pause(250);
+  }
+  if (mine === watching) {
+    box.classList.add("gone");
+    await pause(1000);
+    if (mine === watching) { box.hidden = true; img.removeAttribute("src"); }
+  }
+  if (url) URL.revokeObjectURL(url);
+}
+
 async function sign(challenge, rpId, passkeys) {
   const cred = await navigator.credentials.get({ publicKey: {
     challenge, rpId, userVerification: "required", timeout: 60000,
@@ -132,7 +176,16 @@ on("approve", "click", async () => {
   // Sign the hash of the exact text shown on the card, computed here rather than taken from the server.
   const text = new TextEncoder().encode("hermes-exec-v1\n" + current.envelope);
   const credential = await sign(await crypto.subtle.digest("SHA-256", text), current.rp_id, current.passkeys);
-  showResult(await api(`/v1/requests/${current.id}/approve`, { credential }));
+  const { id, envelope } = current;
+  const { show: shown, app } = JSON.parse(envelope);
+  const running = api(`/v1/requests/${id}/approve`, { credential });
+  if (shown) { show("ask"); watch(id, app); }
+  try { showResult(await running); } catch (err) {
+    watching++;
+    $("preview").hidden = true;
+    if ($("locked").hidden) show("card");
+    throw err;
+  }
 });
 
 on("deny", "click", async () => {

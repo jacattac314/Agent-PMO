@@ -5,6 +5,7 @@ misheard, and only when there is a single project to choose. The approval then s
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import os
@@ -28,6 +29,11 @@ DEFAULT_COMMANDS: dict[str, dict[str, Any]] = {
     },
 }
 
+APP_DIRS = ["/Applications", "/System/Applications", "/System/Cryptexes/App/System/Applications"]
+APP_NICKNAMES = {"vs code": "visual studio code", "vscode": "visual studio code", "system preferences": "system settings"}
+# Their windows hold passwords, so they can be opened but are never shown.
+PRIVATE_APPS = {"1password", "1password 7", "bitwarden", "dashlane", "keepassxc", "keychain access", "lastpass", "passwords", "proton pass"}
+
 
 class Refused(Exception):
     """The request was not understood or is not allowed. The message is safe to speak."""
@@ -44,6 +50,7 @@ class Config:
     ttl_s: int = 120
     timeout_s: int = 60
     path: str = DEFAULT_PATH
+    app_dirs: list[str] = field(default_factory=lambda: APP_DIRS)
 
     @classmethod
     def load(cls, file: Path) -> "Config":
@@ -99,6 +106,45 @@ def match(cfg: Config, text: str) -> tuple[str, str, str]:
     return name, project, f'Heard "{heard}". Using {project}, the only project set up.'
 
 
+def installed_apps(cfg: Config) -> dict[str, tuple[str, str]]:
+    """Spoken name -> (name, path), looking one folder deep for suites that have their own folder."""
+    apps: dict[str, tuple[str, str]] = {}
+
+    def look(folder: str, deeper: bool) -> None:
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            return
+        for entry in entries:
+            if entry.name.endswith(".app"):
+                apps.setdefault(normalize(entry.name[:-4]), (entry.name[:-4], entry.path))
+            elif deeper and entry.is_dir():
+                look(entry.path, False)
+
+    for folder in cfg.app_dirs:
+        look(folder, True)
+    return apps
+
+
+def find_app(cfg: Config, text: str) -> tuple[str, str] | None:
+    """(name, path) of the one installed app that was asked for, or None if this isn't a request to open something."""
+    asked = re.fullmatch(r"(?:open up|open|launch|pull up|bring up)(?: (.+))?", core(text))
+    if not asked:
+        return None
+    wanted = re.sub(rf" on (?:my |the )?(?:mac|computer|{re.escape(normalize(cfg.device))})$", "", asked[1] or "")
+    wanted = re.sub(r"^(?:the|my) | app$", "", wanted)
+    wanted = APP_NICKNAMES.get(wanted, wanted)
+    apps = installed_apps(cfg)
+    if wanted in apps:
+        return apps[wanted]
+    names = [n for n in apps if wanted and f" {wanted} " in f" {n} "] or difflib.get_close_matches(wanted, apps, 3, 0.8)
+    if len(names) == 1:
+        return apps[names[0]]
+    if names:
+        raise Refused(f"Which one: {', '.join(apps[n][0] for n in names[:5])}? Nothing ran.")
+    raise Refused(f"I can't find an app called \"{wanted[:60]}\" on {cfg.device}. Nothing ran.")
+
+
 def file_sha256(path: str) -> str:
     with open(path, "rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -106,12 +152,19 @@ def file_sha256(path: str) -> str:
 
 def build_envelope(cfg: Config, text: str, now: float) -> dict[str, Any]:
     """Everything the approval covers. Changing any field changes the digest that Face ID signs."""
-    name, project, note = match(cfg, text)
-    argv = list(cfg.commands[name]["argv"])
+    app = find_app(cfg, text) if core(text) not in cfg.phrase_table() else None
+    if app:
+        private = normalize(app[0]) in PRIVATE_APPS
+        name, project, folder, argv = f"open {app[0]}", cfg.device, "~", ["open", "-a", app[1]]
+        note = (f"Opens {app[0]}. Its window will not be shown here, because it can hold passwords." if private
+                else f"Opens {app[0]} and shows its window here for a few seconds.")
+    else:
+        name, project, note = match(cfg, text)
+        folder, argv, private = cfg.projects[project], list(cfg.commands[name]["argv"]), False
     exe = shutil.which(argv[0], path=cfg.path)
     if not exe:
         raise Refused(f"{argv[0]} is not installed on {cfg.device}. Nothing ran.")
-    cwd = os.path.realpath(os.path.expanduser(cfg.projects[project]))
+    cwd = os.path.realpath(os.path.expanduser(folder))
     if not os.path.isdir(cwd):
         raise Refused(f"The {project} folder is missing on {cfg.device}. Nothing ran.")
     return {
@@ -123,11 +176,13 @@ def build_envelope(cfg: Config, text: str, now: float) -> dict[str, Any]:
         "project": project,
         "command": name,
         "note": note,
+        "app": app[0] if app else "",
+        "show": app[1] if app and not private else "",
         "argv": [exe, *argv[1:]],
         "exe_sha256": file_sha256(exe),
         "cwd": cwd,
         "env": {"PATH": cfg.path, "HOME": os.path.expanduser("~"), "LANG": "en_US.UTF-8", "LC_ALL": "C"},
-        "timeout_s": int(cfg.commands[name].get("timeout_s", cfg.timeout_s)),
+        "timeout_s": int(cfg.commands.get(name, {}).get("timeout_s", cfg.timeout_s)),
         "created_at": int(now),
         "expires_at": int(now) + cfg.ttl_s,
     }
@@ -155,6 +210,8 @@ def say(envelope: dict[str, Any], exit_code: int | None, output: str) -> str:
         return f"{name} on {project} was stopped after {envelope['timeout_s']} seconds. It did not finish."
     if exit_code != 0:
         return f"{name} on {project} failed with exit code {exit_code}. {last}."
+    if envelope.get("app"):
+        return f"Opened {envelope['app']} on {project}."
     if name == "git status" and lines and lines[0].startswith("## "):
         head = lines[0][3:]
         branch = re.sub(r"^(No commits yet on |Initial commit on )", "", head).split("...")[0].split(" [")[0]

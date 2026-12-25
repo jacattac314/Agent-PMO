@@ -32,7 +32,14 @@ def _time(text: str) -> dt.datetime:
 
 
 def _is_code(path: str) -> bool:
-    return not path.startswith("docs/") and not path.lower().endswith((".md", ".txt", ".rst"))
+    parts = path.lower().split('/')
+    if any(not p or p.startswith('.') or p in {'docs', 'doc', 'tests', 'test', '__tests__', 'fixtures'} for p in parts) or '\\' in path:
+        return False
+    name = parts[-1]
+    stem, sep, ext = name.rpartition('.')
+    if not sep or stem.startswith('test_') or stem.endswith(('_test', '.test', '.spec')) or stem in {'conftest', 'setup'}:
+        return False
+    return ext in {'py', 'swift', 'js', 'jsx', 'ts', 'tsx', 'go', 'rs', 'java', 'kt', 'cs', 'c', 'cpp', 'h', 'hpp', 'lua', 'rb', 'sh', 'ps1'}
 
 
 def _checked(watch: dict[str, Any]) -> dict[str, Any]:

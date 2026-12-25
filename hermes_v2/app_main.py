@@ -53,6 +53,7 @@ from heartbeat import (
     add_approved_backlog_item,
     get_project_heartbeat_state,
     is_scheduler_enabled,
+    notification_link,
     resolve_heartbeat_approval,
     set_project_heartbeat_enabled,
     startup_heartbeat,
@@ -972,7 +973,7 @@ def chat_run_start(payload: SendRequest) -> dict[str, object]:
                 send_notification(
                     message=str(summary)[:240],
                     title="Hermes Completed",
-                    click_url="https://jacks-mac-studio.tail653cf4.ts.net:8443",
+                    **notification_link(),
                 )
         except Exception as exc:  # noqa: BLE001
             fin = time.time()

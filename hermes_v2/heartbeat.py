@@ -99,6 +99,12 @@ _RISKY_ACTION_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 _PROTECTED_FILES = {"heartbeat.py", "security.py", ".env", "com.jack.hermes-v2.plist"}
 
 
+def notification_link() -> dict[str, str]:
+    """Tap-through link for alerts, from HERMES_PUBLIC_URL; empty when it is not set."""
+    url = os.environ.get("HERMES_PUBLIC_URL", "").strip()
+    return {"click_url": url} if url else {}
+
+
 def is_scheduler_enabled() -> bool:
     """Scheduler stays OFF by default until explicitly enabled by the operator."""
     return os.environ.get("HERMES_HEARTBEAT_SCHEDULER_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on")
@@ -416,7 +422,7 @@ class HeartbeatEngine:
             send_notification(
                 message=message,
                 title=title,
-                click_url="https://jacks-mac-studio.tail653cf4.ts.net:8443",
+                **notification_link(),
             )
         log_event("heartbeat_notification_sent", project_key=project_key, run_id=run_id, kind=kind, dedupe_key=dedupe_key)
         return True

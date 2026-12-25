@@ -6,6 +6,7 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
+- [ ] `[hermes]` **Remote Control MVP:** phone and laptop control of every machine through Claude Code Remote Control and SSH on the tailnet ([ADR 0009](adrs/0009-remote-control-as-mvp-control-path.md), [runbook 0006](runbooks/0006-remote-control-mvp.md))
 - [ ] `[hermes]` Review 1 week of `hermes-digest` Heartbeat pilot runs (`local_first=1`, escalation rate, `ntfy` alerts)
 - [ ] `[pmo]` Walk through [runbooks 0001–0004](runbooks/README.md) end-to-end and record `Last Verified` dates
 

@@ -25,3 +25,6 @@ __pycache__/
 .venv/
 venv/
 *.bak
+
+# Remote Control MVP: real device targets stay local
+remote-control/devices.json

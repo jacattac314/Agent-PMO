@@ -1,0 +1,7 @@
+{
+  "devices": {
+    "macbook": { "ssh": "<user>@<macbook-host>", "os": "macos" },
+    "surface": { "ssh": "<user>@<surface-host>", "os": "windows" },
+    "samsung": { "ssh": "<user>@<phone-host>", "os": "linux" }
+  }
+}

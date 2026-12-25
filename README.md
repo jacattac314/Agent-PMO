@@ -57,6 +57,8 @@ Agent PMO answers them by separating *deciding* (routing, policy, approval) from
 
 ## What's built
 
+All Hermes code in this repository now lives in one package, `hermes/`. [One Hermes](docs/one-hermes.md) lists where each earlier copy went and what is left to port.
+
 Reported as implemented and locally tested in a private codebase on my own hardware (`overseer/hermes_v2/`). These private test results are historical owner-reported evidence, not independently reproducible from this repository. This public repository holds the design, decisions and operating procedures; it is not a hosted service.
 
 | Capability | Where | How it's verified |
@@ -99,6 +101,9 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 
 | Path | What's there |
 | --- | --- |
+| [`hermes/`](docs/one-hermes.md) | The one Hermes package: control plane, delivery controller, execution controller (`hermes/execution/`) and the Mission Control UI waiting to be ported |
+| [`apps/ios/`](apps/ios/HermesApp/README.md) | SwiftUI shell for the iPhone |
+| [`archive/`](archive/hermes_v2_snapshot/README.md) | Reference copy of the private `hermes_v2` app, kept only for porting |
 | [`docs/`](docs/README.md) | Architecture, the Hermes v2 interface spec, an example run, the voice design and the tooling shortlist |
 | [`schemas/`](schemas/openapi.yaml) | Machine-readable OpenAPI 3.1 contract and JSON Schemas for checklists and nodes |
 | [`adrs/`](adrs/README.md) | Architecture Decision Records: why the system is shaped this way |

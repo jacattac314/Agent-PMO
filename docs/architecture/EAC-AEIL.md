@@ -47,4 +47,3 @@ flowchart LR
 
 - **Implemented and locally tested:** cryptographic blind proposal commitments (`blind` -> `revealed` isolation), self-review rejection, duplicate-evaluator ballot-stuffing rejection, deterministic evidence-first scoring (unverified consensus returns `insufficient_evidence`; verified counter-evidence overrides majority support), automatic contradiction detection without silent overwrite, atomic task ownership leases, durable checkpoints, and continuous reevaluation triggers.
 - **Still pending:** independent adversarial review by Claude or ChatGPT on PR #3, exact-head GitHub Actions verification on this commit, and live multi-model MCP client integration.
-

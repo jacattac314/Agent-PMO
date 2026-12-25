@@ -24,7 +24,14 @@
       "command": "python3 scripts/check_repo_hygiene.py",
       "exit_code": 0,
       "verified_locally": true,
-      "notes": "Re-run after all documentation and evidence files are staged prior to commit."
+      "notes": "Verified clean across all 63 files on architecture/antigravity-v1-2."
+    },
+    {
+      "name": "github_actions_development_assurance_tests",
+      "commit_sha": "9a54740b0cc39a733d15d1fb376ad90fb86c895c",
+      "workflow": "Development assurance tests (Python 3.12, ubuntu-latest)",
+      "conclusion": "success",
+      "notes": "Both push and pull_request jobs passed. CI/OpenAPI passed. Pre-existing main-branch failures remain in Link Check (adrs/0000-template.md), Hygiene (hermes_v2 hostname fixed in PR #8), and Markdown Lint on pre-existing main files; two trailing blank lines in EAC-AEIL.md and HERMES-SYSTEM.md were fixed in the follow-up commit."
     }
   ],
   "capabilities_verified_by_tests": [

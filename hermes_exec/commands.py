@@ -1,6 +1,7 @@
 """Turn a spoken phrase into one exact command, and command output into one spoken sentence.
 
-No model is involved: a phrase either matches the configured list completely or it is refused.
+No model is involved: a phrase either matches the configured list or it is refused. Only the project name may be
+misheard, and only when there is a single project to choose. The approval then says so.
 """
 from __future__ import annotations
 
@@ -78,11 +79,24 @@ def core(text: str) -> str:
     return re.sub(r"^(please )?(run )?(a |the )?", "", normalize(text))
 
 
-def match(cfg: Config, text: str) -> tuple[str, str]:
-    found = cfg.phrase_table().get(core(text))
-    if not found:
+def match(cfg: Config, text: str) -> tuple[str, str, str]:
+    """(command, project, note). The note is empty unless the project name was misheard."""
+    said = core(text)
+    found = cfg.phrase_table().get(said)
+    if found:
+        return (*found, "")
+    phrase, _, heard = re.sub(r" (on|in|for) ", "\n", said, count=1).partition("\n")
+    name = next((n for n, spec in cfg.commands.items() if phrase in map(core, spec["phrases"])), None)
+    if not name:
         raise Refused(f"I don't have a command for \"{' '.join(text.split())[:80]}\". Nothing ran.")
-    return found
+    if len(cfg.projects) > 1:
+        raise Refused(f"I heard {name}, but not which project. Add one of these: {', '.join(cfg.projects)}. Nothing ran.")
+    [project] = cfg.projects
+    wanted, got = normalize(project).split(), heard.split()
+    # Extra words could be a second instruction, so they are refused rather than dropped.
+    if len(got) > len(wanted) + 1 or got[: len(wanted)] == wanted:
+        raise Refused(f"I heard more than a project name in \"{' '.join(text.split())[:80]}\". Nothing ran.")
+    return name, project, f'Heard "{heard}". Using {project}, the only project set up.'
 
 
 def file_sha256(path: str) -> str:
@@ -92,7 +106,7 @@ def file_sha256(path: str) -> str:
 
 def build_envelope(cfg: Config, text: str, now: float) -> dict[str, Any]:
     """Everything the approval covers. Changing any field changes the digest that Face ID signs."""
-    name, project = match(cfg, text)
+    name, project, note = match(cfg, text)
     argv = list(cfg.commands[name]["argv"])
     exe = shutil.which(argv[0], path=cfg.path)
     if not exe:
@@ -108,6 +122,7 @@ def build_envelope(cfg: Config, text: str, now: float) -> dict[str, Any]:
         "device": cfg.device,
         "project": project,
         "command": name,
+        "note": note,
         "argv": [exe, *argv[1:]],
         "exe_sha256": file_sha256(exe),
         "cwd": cwd,

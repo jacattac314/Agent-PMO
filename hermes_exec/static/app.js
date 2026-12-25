@@ -19,10 +19,22 @@ function show(...ids) {
   for (const id of ["locked", "ask", "card", "result"]) $(id).hidden = !ids.includes(id);
 }
 
+// The page says whether speech started, because a silent phone looks the same as blocked speech.
+let utterance = null;
 function speak(text) {
-  if (!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  const voice = (message) => { $("voice").textContent = message; };
+  if (!("speechSynthesis" in window)) return voice("This browser can't speak.");
+  // WebKit can lose an utterance queued right after cancel(), so cancel only a reply that hasn't finished.
+  if (utterance) speechSynthesis.cancel();
+  const u = utterance = new SpeechSynthesisUtterance(text);
+  const report = (message) => { if (u === utterance) { clearTimeout(timer); voice(message); } };
+  const timer = setTimeout(() => report("Speech didn't start. Tap Speak again."), 2500);
+  u.onstart = () => report("Speaking…");
+  const finish = (message) => { report(message); if (u === utterance) utterance = null; };
+  u.onend = () => finish("Spoken. Heard nothing? Turn off silent mode and turn up the volume.");
+  u.onerror = (ev) => finish(`Speech failed (${ev.error}). Tap Speak again.`);
+  voice("");
+  speechSynthesis.speak(u);
 }
 
 // Shell quoting, so the line shown is unambiguous about where each argument ends.
@@ -37,6 +49,7 @@ function showCard(req) {
     arg.textContent = quote(a);
     return [arg, " "];
   }));
+  $("note").textContent = e.note;
   $("device").textContent = e.device;
   $("cwd").textContent = e.cwd;
   $("raw").textContent = JSON.stringify(e, null, 2);
@@ -107,8 +120,10 @@ on("unlock", "click", async () => {
 on("ask", "submit", async () => {
   const text = $("text").value.trim();
   if (!text) return;
-  showCard(await api("/v1/requests", { text }));
+  // Clear the last result first, so a refusal shows right under the button and not below old output.
   $("text").blur();
+  show("ask");
+  showCard(await api("/v1/requests", { text }));
 });
 
 on("approve", "click", async () => {

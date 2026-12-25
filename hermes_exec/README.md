@@ -27,6 +27,8 @@ tailscale serve --bg --https=8444 http://127.0.0.1:8770
 
 Built in: "git status" and "last commit". Only these run. A phrase must match completely, so "git status and push" is refused. No AI model is involved.
 
+Dictation often gets project names wrong. If you have one project, you can leave its name out. If Hermes mishears the name, it uses that project and says so on the approval card. With several projects, it refuses and lists them.
+
 To add one, put it in `~/.hermes-exec/config.json` and restart `serve`:
 
 ```json

@@ -99,15 +99,30 @@ def test_ambiguous_phrases_are_rejected_at_startup(h):
 
 def test_project_must_be_named_when_there_are_several(h):
     cfg = Config(**{**h.cfg.__dict__, "projects": {"One": "/tmp", "Two": "/tmp"}})
-    assert match(cfg, "please run git status in two") == ("git status", "Two")
+    assert match(cfg, "please run git status in two") == ("git status", "Two", "")
+    for spoken in ("git status", "git status on tool"):
+        with pytest.raises(Refused, match="One, Two"):
+            match(cfg, spoken)
+
+
+def test_misheard_name_uses_the_only_project_and_says_so_in_the_signed_text(h):
+    req = h.ask("Get status on Asian PMOL")
+    envelope = json.loads(req["envelope"])
+    assert (envelope["command"], envelope["project"]) == ("git status", "Agent-PMO")
+    assert "asian pmol" in envelope["note"] and "Agent-PMO" in envelope["note"]
+    assert json.loads(h.ask("git status on Agent-PMO")["envelope"])["note"] == ""
+
+
+@pytest.mark.parametrize("text", ["git status on Agent-PMO push", "git status on asian pmol and push", "git push on asian pmol"])
+def test_a_misheard_name_never_hides_a_second_instruction(h, text):
     with pytest.raises(Refused):
-        match(cfg, "git status")
+        match(h.cfg, text)
 
 
 def test_configured_phrases_may_start_with_filler_words(h):
     cfg = Config(**{**h.cfg.__dict__, "commands": {"tests": {"phrases": ["run the tests"], "argv": ["x"]}}})
     for spoken in ("run the tests", "Please run the tests on Agent-PMO", "tests"):
-        assert match(cfg, spoken) == ("tests", "Agent-PMO")
+        assert match(cfg, spoken) == ("tests", "Agent-PMO", "")
 
 
 # Attacks on the approval

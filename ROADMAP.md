@@ -11,12 +11,12 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Next
 
-- [ ] `[hermes]` **Zero-friction onboarding:** auto-scaffold new projects + auto-detect `pytest`/`npm test`/`mise` checks on `/goals/launch`
-- [ ] `[hermes]` **Worktree Live Preview:** serve `/preview/{project}/?proposal_id=...` directly inside `/home` with `watchfiles` SSE auto-reload
-- [ ] `[hermes]` **Hold-to-Comment steering:** 450ms touch-and-hold / right-click on Live Preview or tasks drops a pinned `(x, y, selector, comment)` (`@medv/finder`) that dispatches a targeted worktree fix (`POST /projects/{project}/steer`)
-- [ ] `[voice]` Install `mlx-audio` (`parakeet-mlx`), benchmark latency vs `whisper.cpp` on Mac Studio & MacBook, and wire mic button in `/home`
+- [ ] `[hermes]` **Port Mission Control to `hermes/`:** `/home`, Goal Clarify and Enter-to-Launch (`/goals/clarify`, `/goals/runs`), the cross-project queue (`/heartbeat/queue`), Hold-to-Comment steering (`/projects/{project}/steer`) and proposal Approve & Merge. These run today in the private `hermes_v2` app on the Mac Studio; the UI and the snapshot are kept for porting (see [One Hermes](docs/one-hermes.md))
+- [ ] `[hermes]` **Zero-friction onboarding and Worktree Live Preview** in `hermes/`, with `watchfiles` SSE auto-reload (built in the private `hermes_v2` app)
+- [ ] `[voice]` Install `mlx-audio` (`parakeet-mlx`), benchmark latency vs `whisper.cpp` on Mac Studio & MacBook, and wire the mic button in `/home`
 - [x] `[hermes]` Parse explicit `dependencies` and file overlaps (`hermes/dag_planner.py`) so parallel worktrees never touch the same file
 - [x] `[hermes]` Worktree OS sandboxing (`srt`/Seatbelt), offline pre-merge secret scanning (`kingfisher`/`betterleaks`), `git merge-tree` preflight, and policy-gated MCP gateway (`hermes/mcp_hub.py`)
+- [x] `[hermes]` **One Hermes:** the execution controller now lives at `hermes/execution`; older copies are listed in [One Hermes](docs/one-hermes.md)
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
@@ -54,7 +54,7 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ### Quality
 
-- [x] pytest suite (91/91) and Playwright gates across phone and desktop, light and dark, XSS sanitization
+- [x] `hermes/` pytest suite in CI; the private `hermes_v2` app reports pytest 102/102 and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
 ### PMO
 

@@ -73,3 +73,25 @@ flowchart LR
 ```
 
 Superseded 2026-12-23: `assurance/run_ledger.py` (PR #6) replaces `run_history.py`. See [One run ledger](WORKFORCE-AND-EXECUTION-ROADMAP.md#2026-12-23--one-run-ledger).
+
+## v1.4 checkpoint — 2026-12-25 (Multi-Agent Shared Intelligence Layer)
+
+Added canonical shared persistent memory files (`AGENTS.md`, `MEMORY.md`, `STATE.json`, `DECISIONS.md`, `RESEARCH.md`, `HANDOFF.md`, `FAILURES.md`, `evidence/`) and a zero-dependency SQLite WAL + FTS5 knowledge service (`assurance/knowledge_store.py`) exposed through a stdlib MCP JSON-RPC 2.0 server (`assurance/knowledge_mcp.py`).
+
+```mermaid
+flowchart TD
+ C[Claude] --> M[Shared Intelligence Layer: assurance/knowledge_mcp.py]
+ G[Gemini] --> M
+ O[ChatGPT] --> M
+ M --> K[SQLite WAL + FTS5 Store: assurance/knowledge_store.py]
+ K --> P[Persistent Memory: MEMORY.md, STATE.json, DECISIONS.md, evidence/]
+ K --> E[EAC Blind Sessions & Deterministic Evidence Scoring]
+ K --> T[Atomic Task Leases, Checkpoints & Handoffs]
+ E --> Q[AEIL Gate: assurance/gate.py + collector.py]
+ Q --> R[GitHub PR Workstream & Independent Review]
+```
+
+- **Implemented and locally tested (30/30 unittest, hygiene pass):** structured memory with provenance, deduplication, append-only version history, automatic contradiction detection, exact + FTS5 + lexical/trigram semantic retrieval, EAC blind proposals and self-review/ballot-stuffing rejection, deterministic evidence-first scoring, atomic SQLite task leases, resumable checkpoints, structured handoffs, reevaluation queue, and MCP stdio CLI roundtrip.
+- **Proposed / pending:** live multi-client MCP registration across Claude, Gemini, and ChatGPT; independent adversarial review of this checkpoint; live GitHub evidence collector integration; convergence with PR #6 (`assurance/run_ledger.py`), PR #7 (`hermes/mcp_hub.py`), and PR #8 (`fix/remove-tailnet-hostname`).
+- **Blocked:** merging `main` into PR #3 is held until PR #8 removes the leaked Tailscale hostname from `main`.
+

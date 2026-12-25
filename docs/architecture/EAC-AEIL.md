@@ -30,3 +30,21 @@ flowchart LR
 ```
 
 Superseded 2026-12-23: `assurance/run_ledger.py` (PR #6) replaces `run_history.py`. See [One run ledger](WORKFORCE-AND-EXECUTION-ROADMAP.md#2026-12-23--one-run-ledger).
+
+## v0.2 checkpoint — 2026-12-25 (Shared Knowledge EAC + AEIL Engine)
+
+Implemented the executable EAC and shared-memory coordination core in `assurance/knowledge_store.py` and `assurance/knowledge_mcp.py` with 12 new unit/adversarial tests (30/30 total assurance tests passing locally; independent review and exact-head CI pending).
+
+```mermaid
+flowchart LR
+ I[Independent Blind Proposals] --> R[Reveal Session]
+ R --> A[Independent Adversarial Challenge]
+ A --> S[Deterministic Evidence-First Scoring]
+ S --> G[AEIL Assurance Gate]
+ G --> K[Persistent Memory + Checkpoints]
+ K --> RE[Continuous Reevaluation Queue]
+```
+
+- **Implemented and locally tested:** cryptographic blind proposal commitments (`blind` -> `revealed` isolation), self-review rejection, duplicate-evaluator ballot-stuffing rejection, deterministic evidence-first scoring (unverified consensus returns `insufficient_evidence`; verified counter-evidence overrides majority support), automatic contradiction detection without silent overwrite, atomic task ownership leases, durable checkpoints, and continuous reevaluation triggers.
+- **Still pending:** independent adversarial review by Claude or ChatGPT on PR #3, exact-head GitHub Actions verification on this commit, and live multi-model MCP client integration.
+

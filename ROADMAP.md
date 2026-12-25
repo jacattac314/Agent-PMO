@@ -6,8 +6,21 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
+- [ ] `[pmo]` Complete **Hermes Multi-Agent Knowledge Consolidation** across Claude, Gemini, and ChatGPT on PR #3 (`architecture/antigravity-v1-2`)
 - [ ] `[hermes]` Review 1 week of `hermes-digest` Heartbeat pilot runs (`local_first=1`, escalation rate, `ntfy` alerts)
 - [ ] `[pmo]` Walk through [runbooks 0001–0004](runbooks/README.md) end-to-end and record `Last Verified` dates
+
+## Multi-Agent Knowledge Consolidation Roadmap (PR #3)
+
+| Phase | Deliverable | Current State | Acceptance Criteria |
+| --- | --- | --- | --- |
+| 1 | Shared knowledge repository (`AGENTS.md`, `MEMORY.md`, `STATE.json`, `DECISIONS.md`, `RESEARCH.md`, `HANDOFF.md`, `FAILURES.md`, `evidence/`) | **Implemented (pending independent review)** | All three models retrieve identical project state |
+| 2 | Conversation consolidation | **In progress (Gemini complete; Claude & ChatGPT pending)** | Existing discoveries imported with provenance and no private data leaks |
+| 3 | Knowledge synchronization | **Implemented & locally tested** | New findings become retrievable via `STATE.json` and SQLite store |
+| 4 | Conflict resolution | **Implemented & locally tested** | Contradictory claims detected automatically and preserved for evidence-backed resolution |
+| 5 | Task coordination | **Implemented & locally tested** | Duplicate active work prevented via atomic SQLite task ownership leases and checkpoints |
+| 6 | Shared MCP memory (`assurance/knowledge_mcp.py`) | **Implemented & locally tested (live client wiring pending)** | All three agents query the same SQLite knowledge service over MCP |
+| 7 | Autonomous improvement | **Proposed** | Hermes coordinates the AEIL + EAC cycle independently with verified evidence |
 
 ## Next
 

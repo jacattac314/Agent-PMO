@@ -21,7 +21,7 @@ Each finding is one file in `knowledge/records/`. Files are never edited or dele
   "value": "no",
   "claim": "GET /jobs answers without the operator token.",
   "agent": "claude",
-  "source": "https://github.com/jacattac314/Agent-PMO/tree/claude/one-hermes",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/4d4a92547cb5fdbfdece5da90e2fe3e762cafb03",
   "recorded_at": "2026-12-25T21:00:00Z",
   "confidence": "high",
   "evidence": [{"check": "GET /jobs with a token configured", "result": "200", "ref": "17b9f28"}],
@@ -34,6 +34,7 @@ Each finding is one file in `knowledge/records/`. Files are never edited or dele
 - `kind`: `requirement`, `decision`, `fact`, `defect`, `failure`, `research` or `task`.
 - `value`: the shortest answer, such as `yes`, `no`, a path, a branch or a number. A different value on the same topic is a dispute. Tasks use `open`, `active`, `blocked` or `done`.
 - `agent`: `claude`, `gemini` or `chatgpt` (Codex uses `chatgpt`).
+- `source`: for a file here, link to a commit, not a branch. Links to a branch break when it changes or is deleted.
 - `evidence`: only checks you ran yourself. Each needs what you ran, what happened, and a commit or link. Leave it empty if you ran nothing.
 
 Save with `python3 scripts/knowledge.py add < records.json`, or with the `project-memory` tools below. Then commit the new files with STATE.json and MEMORY.md. If you can't run code or write to the repository, reply with a JSON list of records and the owner will pass it to an agent that can.

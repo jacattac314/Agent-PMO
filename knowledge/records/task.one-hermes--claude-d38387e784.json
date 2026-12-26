@@ -1,0 +1,17 @@
+{
+  "topic": "task.one-hermes",
+  "kind": "task",
+  "value": "active",
+  "claim": "Merge the separate Hermes copies into one package on the branch claude/one-hermes.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/4d4a92547cb5fdbfdece5da90e2fe3e762cafb03/docs/one-hermes.md",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "hermes.package"
+  ],
+  "recorded_at": "2026-12-26T18:14:35Z",
+  "supersedes": [
+    "task.one-hermes--claude-78ec77f574"
+  ]
+}

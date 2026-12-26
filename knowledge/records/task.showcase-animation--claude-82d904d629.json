@@ -1,0 +1,26 @@
+{
+  "topic": "task.showcase-animation",
+  "kind": "task",
+  "value": "done",
+  "claim": "An 89-second film of what Agent PMO does is in docs/showcase, with the video, a page that plays it and the code that draws it. Its results are samples.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/16",
+  "recorded_at": "2026-12-26T22:34:56Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Rendered the video with docs/showcase/render.mjs and read it back with ffprobe",
+      "result": "5340 frames, 1920 by 1080, 89 seconds",
+      "ref": "edba793"
+    },
+    {
+      "check": "Opened the page in Chromium at four sizes, in light, dark and reduced motion",
+      "result": "no script errors and no sideways scrolling",
+      "ref": "edba793"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.showcase-animation--claude-683229fbcc"
+  ]
+}

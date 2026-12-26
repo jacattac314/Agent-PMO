@@ -11,7 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Standing approval:** an operator can approve one kind of safe, reversible work in advance, with a daily limit and an automatic pause.
 - **Mac setup:** `python3 -m hermes.connect` asks a few questions and installs the background service. Not yet run on a Mac.
 - **Run ledger:** `assurance/run_ledger.py`, the first task delivered through the controller. It also counts runs since the last verified one and flags two in a row. It replaces `assurance/run_history.py` from PR #3.
-- **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every heartbeat for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
+- **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every hour for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
+- **No idle hours:** the hub checks Asana every five minutes (`check_seconds`) and starts the next ready task as soon as one finishes. Approvals and daily limits are unchanged.
+- **Handover:** when an agent reaches its limit, its work is kept and the next agent continues it. No agent reviews a change it worked on. See [Runbook 0005](runbooks/0005-asana-delivery-controller.md#when-an-agent-runs-out).
 
 ### Fixed
 - **Asana tasks run the original tests too:** an agent can no longer pass a task by changing or deleting the tests that fail.

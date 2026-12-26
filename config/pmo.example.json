@@ -2,7 +2,7 @@
   "tracker": "asana",
   "project_id": "<asana-project-id>",
   "owner": "mac-studio",
-  "heartbeat_seconds": 3600,
+  "check_seconds": 300,
   "workstreams": { "<asana-workstream-task-id>": "<folder-name-under-your-projects-root>" },
   "links": { "<folder-name-under-your-projects-root>": "https://github.com/<owner>/<repo>/pull/<number>" },
   "acceptance_folder": "acceptance",

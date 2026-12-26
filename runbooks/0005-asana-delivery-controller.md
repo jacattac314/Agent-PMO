@@ -68,6 +68,17 @@ Open `http://127.0.0.1:8790/ops` and enter the key shown by `.venv/bin/python -m
 
 6. When that works, turn on the scheduler as described in Runbook 0004.
 
+## How often Hermes works
+
+The hub reads the task list every five minutes. Set `check_seconds` in the config to change that; the minimum is 60. Reading the list starts no agent. When a task finishes, the next ready one starts at once. Hermes still runs one task at a time in each project, and approvals and daily limits still apply.
+
+## When an agent runs out
+
+If an agent reaches its usage limit, Hermes keeps what it wrote and gives it to the next available agent. If only the review is missing, Hermes runs the checks again and asks another reviewer, without rebuilding the work.
+
+- An agent never reviews a change it worked on. With two agents, the task therefore waits until the first one is available again, and then continues. A third agent lets it carry on at once.
+- Hermes starts the task again if the project or the task changed in the meantime.
+
 ## Recording runs
 
 Each heartbeat saves Hermes's finished attempts in `run-ledger.sqlite`, next to the hub's database. No setup is needed.

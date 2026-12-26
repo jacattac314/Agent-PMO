@@ -775,6 +775,235 @@ class ConcurrencyAndRecoveryTests(Base):
         self.assertEqual((self.state(), self.seen), ("cancelled", []))
 
 
+class HandoverTests(Base):
+    """An agent that runs out leaves its work for the next one, and nobody reviews work they had a hand in."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.did: list[tuple[str, str]] = []
+        self.acts: dict[str, list] = {}
+
+    def team(self, *names: str, **over) -> None:
+        agents = {n: FakeProvider(n) for n in names}
+        for name, agent in agents.items():
+            def execute(prompt, *, project, cwd, timeout, cancel_event, name=name):
+                self.did.append((name, "build"))
+                self.seen.append(prompt)
+                acts = self.acts.get(name) or [self.good]
+                return (acts.pop(0) if len(acts) > 1 else acts[0])(cwd, cancel_event)
+
+            def plan(prompt, *, name=name, **kw):
+                self.did.append((name, "review"))
+                return self.review_step(prompt, **kw)
+            agent.execute, agent.plan = execute, plan
+        self.c = self.build(providers=agents, **over)
+
+    def out(self, cwd, cancel) -> ProviderResult:
+        return ProviderResult("x", False, 1, "", "usage limit reached", quota_exhausted=True)
+
+    def half(self, cwd, cancel) -> ProviderResult:
+        self.write(cwd, BAD)
+        return self.out(cwd, cancel)
+
+    def only_fix(self, cwd, cancel) -> ProviderResult:
+        """Passes only if the tests the last agent wrote are still here."""
+        (Path(cwd) / "calc.py").write_text(GOOD)
+        return ProviderResult("x", True, 0, DONE)
+
+    def copies(self) -> int:
+        return git_out(self.repo, "worktree", "list").count("\n")
+
+    def test_the_next_agent_continues_the_same_work_at_once(self) -> None:
+        self.team("a", "b", "c")
+        self.acts = {"a": [self.half], "b": [self.only_fix]}
+        out = self.tick()
+        self.assertEqual((out["status"], out["agent"], out["reviewer"]), ("delivered", "b", "c"))
+        self.assertEqual(self.did, [("a", "build"), ("b", "build"), ("c", "review")])
+        self.assertIn("unfinished changes here: calc.py, tests/test_calc.py", self.seen[1])
+        self.assertNotIn("unfinished", self.seen[0])
+        self.assertIn("Implemented by b, continuing work by a.", self.asana.stories["T1"][0])
+        self.assertEqual([r["state"] for r in self.c.records.runs("T1")], ["unavailable", "verified"])
+
+    def test_someone_who_worked_on_it_never_reviews_it(self) -> None:
+        self.team("a", "b")
+        self.acts = {"a": [self.half, self.only_fix]}
+        self.assertEqual(self.tick()["status"], "standby")  # b could finish it, but only a could review that
+        self.assertEqual((self.did, self.copies()), ([("a", "build")], 1))
+        self.assertEqual(self.tick(minutes=5)["status"], "standby")
+        self.assertEqual(self.tick(hours=1)["status"], "delivered")
+        self.assertEqual(self.did, [("a", "build"), ("a", "build"), ("b", "review")])
+
+    def test_an_agent_that_changed_nothing_can_still_review(self) -> None:
+        self.team("a", "b")
+        self.acts = {"a": [self.out]}
+        self.assertEqual(self.tick()["status"], "standby")
+        self.assertEqual(self.copies(), 0)  # nothing to keep
+        self.c.records.store.mark_agent_exhausted("b", cooldown_seconds=1, now=self.now)
+        self.now += dt.timedelta(hours=2)
+        self.acts = {"a": [self.fail_if_called], "b": [self.good]}
+        self.c.providers["a"].capabilities = lambda: type("C", (), {"supports_execute": False})()
+        out = self.tick()
+        self.assertEqual((out["status"], out["agent"], out["reviewer"]), ("delivered", "b", "a"))
+
+    def fail_if_called(self, cwd, cancel):
+        self.fail("this agent must not build")
+
+    def test_finished_work_only_waits_for_a_reviewer(self) -> None:
+        self.team("a", "b", "c")
+        self.acts = {"b": [self.fail_if_called], "c": [self.fail_if_called]}
+        self.verdicts = ["Looks perfect!", "Ship it!"]  # b gives no usable review
+        out = self.tick()
+        self.assertEqual((out["status"], out["agent"], out["reviewer"]), ("delivered", "a", "c"))
+        self.assertEqual(self.did, [("a", "build"), ("b", "review"), ("b", "review"), ("c", "review")])
+
+    def test_an_earlier_author_never_reviews_finished_work(self) -> None:
+        self.team("a", "b", "c")
+        self.acts = {"a": [self.half], "b": [self.only_fix]}
+        self.verdicts = ["Looks perfect!", "Ship it!"]
+        self.assertEqual(self.tick()["status"], "standby")
+        self.store.mark_agent_exhausted("c", cooldown_seconds=9000, now=self.now)
+        self.assertEqual(self.tick(hours=2)["status"], "standby")  # a is free again, but wrote part of it
+        self.assertNotIn(("a", "review"), self.did)
+        self.assertEqual(self.tick(hours=1)["reviewer"], "c")
+
+    def test_finished_work_survives_a_restart_and_is_checked_again(self) -> None:
+        self.team("a", "b")
+        self.verdicts = ["Looks perfect!", "Ship it!"]
+        self.assertEqual(self.tick()["status"], "standby")
+        self.store.mark_agent_exhausted("a", now=self.now + dt.timedelta(minutes=40))  # its author is not needed for a review
+        self.team("a", "b")
+        self.assertEqual(self.tick(minutes=41)["status"], "delivered")
+        self.assertEqual([d for d in self.did if d[1] == "build"], [("a", "build")])
+        self.assertEqual(self.c.records.runs("T1")[-1]["result"]["tests_run"], 2)
+
+    def test_work_edited_while_it_waited_is_built_again(self) -> None:
+        self.team("a", "b")
+        self.verdicts = ["Looks perfect!", "Ship it!"]
+        self.tick()
+        [wt] = [w for w in self.store.list_worktrees(project="Demo") if w["status"] == "active"]
+        (Path(wt["path"]) / "calc.py").write_text(BAD)
+        self.assertEqual(self.tick(hours=1)["status"], "delivered")
+        self.assertEqual([d for d in self.did if d[1] == "build"], [("a", "build")] * 2)
+        self.assertEqual([r["state"] for r in self.c.records.runs("T1")], ["unavailable", "verified"])
+
+    def test_kept_work_is_dropped_when_the_project_or_the_task_changed(self) -> None:
+        for change in ("project", "task"):
+            with self.subTest(change=change):
+                self.setUp()
+                self.team("a", "b")
+                self.acts = {"a": [self.half, self.good]}
+                self.tick()
+                if change == "project":
+                    git_out(self.repo, "commit", "--allow-empty", "-m", "moved on")
+                else:
+                    self.task()["notes"] = self.task()["notes"].replace("Add add(a, b).", "Add add(a, b) again.")
+                self.assertEqual(self.tick(hours=1)["status"], "delivered")
+                self.assertNotIn("unfinished", self.seen[1])
+                self.assertEqual(self.copies(), 1)
+
+    def test_cancelling_waiting_work_removes_its_copy(self) -> None:
+        self.team("a", "b")
+        self.acts = {"a": [self.half]}
+        self.tick()
+        self.assertEqual(self.copies(), 1)
+        self.c.cancel("T1", actor="operator")
+        self.assertEqual((self.copies(), self.state()), (0, "cancelled"))
+
+    def test_cancelling_from_the_command_line_leaves_no_copy(self) -> None:
+        self.team("a", "b")
+        self.acts = {"a": [self.half]}
+        self.tick()
+        self.build().cancel("T1", actor="operator")  # a separate process that has not seen the project folder
+        self.tick(minutes=5)
+        self.assertEqual((self.copies(), self.state(), len(self.did)), (0, "cancelled", 1))
+
+    def test_kept_work_nobody_left_may_review_starts_again(self) -> None:
+        self.team("a", "b", "c")
+        self.acts = {"a": [self.half], "b": [lambda cwd, c: (self.write(cwd, BAD + "# b was here\n"), self.out(cwd, c))[1]]}
+        self.assertEqual(self.tick()["status"], "standby")
+        self.acts = {}
+        self.team("a", "b")  # c was removed
+        self.assertEqual(self.tick(hours=2)["status"], "delivered")
+        self.assertNotIn("unfinished", self.seen[-1])
+
+    def test_a_handover_does_not_reset_the_failure_limit(self) -> None:
+        self.team("a", "b", "c")
+        worse = lambda cwd, c: (self.write(cwd, "def add(a, b):\n    return 0\n"), ProviderResult("x", True, 0, DONE))[1]
+        self.acts = {"a": [self.bad, self.out], "b": [worse]}
+        self.assertEqual(self.tick()["status"], "escalated")
+        self.assertEqual([r["state"] for r in self.c.records.runs("T1")], ["failed", "unavailable", "failed"])
+
+
+class KeepWorkingTests(Base):
+    """Hermes checks often, and starts the next task when one finishes."""
+
+    def beat(self, **kw) -> tuple[HeartbeatScheduler, threading.Event]:
+        beat = HeartbeatScheduler(store=self.store, policy=self.c.policy, worker_provider=FakeProvider("a"), reviewer_provider=FakeProvider("b"),
+                                  delivery=self.c, scheduler_enabled=True)
+        beat.set_project_enabled("Demo", True)
+        return beat, beat.start(lambda: [self.repo], device="mac", **kw)
+
+    def wait(self, done) -> bool:
+        for _ in range(200):
+            if done():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_the_next_task_starts_when_one_finishes(self) -> None:
+        self.asana.add("T2", "Second", NOTES.replace("calc.py, tests/test_calc.py", "tests/test_two.py"), "W1")
+
+        def two(cwd, cancel):
+            (Path(cwd) / "tests").mkdir(exist_ok=True)
+            (Path(cwd) / "tests/test_two.py").write_text(TESTS.replace("from calc import add", "add = lambda a, b: a + b"))
+            return ProviderResult("builder", True, 0, DONE)
+        self.steps = [self.good, two]
+        beat, stop = self.beat(interval=3600, poll=3600)
+        self.addCleanup(stop.set)
+        self.assertTrue(self.wait(lambda: self.task()["completed"] and self.task("T2")["completed"]))
+        beat._running["Demo"].join(10)
+        self.assertEqual(len(self.seen), 2)
+
+    def test_it_does_not_spin_when_nothing_can_start(self) -> None:
+        self.steps = [lambda cwd, cancel: ProviderResult("builder", False, 1, "", "usage limit reached", quota_exhausted=True)]
+        ticks: list[str] = []
+        real = self.c.tick
+        self.c.tick = lambda *a, **k: ticks.append("tick") or real(*a, **k)
+        beat, stop = self.beat(interval=3600, poll=3600)
+        self.assertTrue(self.wait(lambda: ticks and not beat._running["Demo"].is_alive()))
+        time.sleep(0.2)
+        stop.set()
+        self.assertEqual(ticks, ["tick"])
+
+    def test_new_work_is_found_without_waiting_for_the_hour(self) -> None:
+        self.task()["notes"] = NOTES.replace("Approved by: operator", "Approved by: hold")
+        beat, stop = self.beat(interval=3600, poll=0.05)
+        self.addCleanup(stop.set)
+        time.sleep(0.3)
+        self.assertEqual(self.seen, [])
+        self.task()["notes"] = NOTES
+        self.assertTrue(self.wait(lambda: self.task()["completed"]))
+
+    def test_a_project_without_a_task_record_keeps_the_hourly_pace(self) -> None:
+        ticks: list[str] = []
+        self.c.handles = lambda project: False
+        beat, stop = self.beat(interval=3600, poll=0.05)
+        beat.tick = lambda project, **k: ticks.append(project) or {"status": "idle"}
+        time.sleep(0.4)
+        stop.set()
+        self.assertLessEqual(len(ticks), 1)
+
+    def test_outside_automations_are_still_read_once_an_hour(self) -> None:
+        reads: list[int] = []
+        self.c.run_log = type("Log", (), {"attempts": lambda s, *a: None, "observe": lambda s: reads.append(1) or []})()
+        self.task()["notes"] = NOTES.replace("Approved by: operator", "Approved by: hold")
+        for _ in range(12):
+            self.tick(minutes=5)
+        self.assertEqual(len(reads), 1)
+        self.tick(minutes=5)
+        self.assertEqual(len(reads), 2)
+
+
 class ConnectivityTests(Base):
     def test_no_record_no_new_work(self) -> None:
         self.asana.offline = True

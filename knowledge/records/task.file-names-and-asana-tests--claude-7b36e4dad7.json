@@ -1,0 +1,13 @@
+{
+  "topic": "task.file-names-and-asana-tests",
+  "kind": "task",
+  "value": "active",
+  "claim": "Fix accented file names in commits, and check whether an agent can pass an Asana task by deleting its tests. On claude/one-hermes.",
+  "agent": "claude",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-26T05:30:52Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

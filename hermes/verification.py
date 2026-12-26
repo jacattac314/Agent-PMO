@@ -110,6 +110,21 @@ def inspect_commit(repo: Path, base: str, sha: str, contract: Contract) -> dict[
     }
 
 
+def rerun_original_tests(repo: Path, base: str, sha: str, name: str, argv: list[str], **options: Any) -> tuple[dict[str, Any] | None, str]:
+    """If the commit touched tests, run the check with the ones the agent was given. Returns the result and what is wrong."""
+    try:
+        with fresh_checkout(repo, sha) as src, original_tests(src, base, sha, argv) as swapped:
+            if not swapped:
+                return None, ""
+            ran = run_trusted_checks(src, [argv], **options)["checks"][0]
+    except RuntimeError as exc:
+        ran = {"command": " ".join(argv), "exit_code": 1, "passed": False, "output": str(exc)}
+        return ran, f"the original tests of check '{name}' could not be put back"
+    if ran["passed"]:
+        return ran, ""
+    return ran, f"check '{name}' passes with the agent's tests and fails with the original tests. Leave existing tests as they are"
+
+
 def run_checks(repo: Path, base: str, sha: str, contract: Contract, checks: dict[str, Any], timeout: int) -> dict[str, Any]:
     """Run each check on the commit. If the agent touched tests, the ones it was given must pass on its code too."""
     results: dict[str, Any] = {}
@@ -128,16 +143,11 @@ def run_checks(repo: Path, base: str, sha: str, contract: Contract, checks: dict
     if not problems and tests < contract.minimum_tests:
         problems.append(f"only {tests} tests ran and {contract.minimum_tests} are required")
     for name in contract.checks if not problems else []:
-        argv = checks[name]["argv"]
-        try:
-            with fresh_checkout(repo, sha) as src, original_tests(src, base, sha, argv) as swapped:
-                if swapped:
-                    ran = results[f"{name} (original tests)"] = run_trusted_checks(src, [argv], timeout=timeout)["checks"][0]
-                    if not ran["passed"]:
-                        problems.append(f"check '{name}' passes with the agent's tests and fails with the original tests. Leave existing tests as they are")
-        except RuntimeError as exc:
-            results[f"{name} (original tests)"] = {"command": " ".join(argv), "exit_code": 1, "passed": False, "output": str(exc)}
-            problems.append(f"the original tests of check '{name}' could not be put back")
+        ran, problem = rerun_original_tests(repo, base, sha, name, checks[name]["argv"], timeout=timeout)
+        if ran:
+            results[f"{name} (original tests)"] = ran
+        if problem:
+            problems.append(problem)
     return {"checks": results, "tests_run": tests, "problems": problems}
 
 

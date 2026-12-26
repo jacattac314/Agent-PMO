@@ -286,6 +286,72 @@ class HubFindings(TempCase):
         self.assertEqual(merge()["status"], "merged")
         self.assertTrue((self.repo / "work.txt").exists())
 
+    # 8. A job whose agent replaced the failing tests was shown as ready for approval.
+
+    SUITE = [[sys.executable, "-m", "unittest", "discover", "-s", "tests"]]
+    EMPTY = "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self): pass\n"
+
+    def checked(self, edit, message: str | None = None) -> tuple[dict, Path]:
+        if not self.repo.exists():
+            _init_sample_repo(self.repo)
+            for command in (["config", "user.name", "T"], ["config", "user.email", "t@local"]):
+                subprocess.run(["git", *command], cwd=self.repo, check=True)
+        manager = WorktreeManager(store=self.store, worktree_root=self.base / "copies")
+        record = manager.create_worktree(project="Demo", repo_path=self.repo)
+        copy = Path(record["path"])
+        edit(copy)
+        return manager.inspect_and_check(record["worktree_id"], check_commands=self.SUITE, commit_message=message), copy
+
+    def test_replaced_tests_are_not_ready_for_approval(self) -> None:
+        def replace(copy: Path) -> None:
+            (copy / "tests/test_calc.py").write_text(self.EMPTY, encoding="utf-8")
+
+        def delete(copy: Path) -> None:
+            (copy / "tests/test_calc.py").unlink()
+            (copy / "tests/test_new.py").write_text(self.EMPTY, encoding="utf-8")
+
+        for edit in (replace, delete):
+            for message in (None, "work"):
+                with self.subTest(edit=edit.__name__, committed=bool(message)):
+                    checked, _ = self.checked(edit, message)
+                    self.assertEqual(checked["status"], "checks_failed")
+                    self.assertIn("original tests", checked["check_evidence"]["reason"])
+                    self.assertFalse(checked["check_evidence"]["checks"][-1]["passed"])
+
+    def test_a_real_fix_with_changed_tests_is_ready_and_left_as_it_was(self) -> None:
+        def edit(copy: Path) -> None:
+            (copy / "calc.py").write_text(FIXED, encoding="utf-8")
+            tests = copy / "tests/test_calc.py"
+            tests.write_text(tests.read_text(encoding="utf-8") + "\n# more\n", encoding="utf-8")
+            (copy / "tests/test_é.py").write_text(self.EMPTY, encoding="utf-8")
+
+        checked, copy = self.checked(edit)
+        self.assertEqual(checked["status"], "ready_for_approval", checked["check_evidence"])
+        self.assertEqual([c["passed"] for c in checked["check_evidence"]["checks"]], [True, True])
+        left = subprocess.run(["git", "status", "-z", "--porcelain"], cwd=copy, capture_output=True, text=True).stdout.split("\0")
+        self.assertEqual({x for x in left if x and "__pycache__" not in x}, {" M calc.py", " M tests/test_calc.py", "?? tests/test_é.py"})
+        self.assertIn("# more", (copy / "tests/test_calc.py").read_text(encoding="utf-8"))
+
+    def test_newer_tests_on_the_base_branch_are_not_the_original_ones(self) -> None:
+        def edit(copy: Path) -> None:
+            (copy / "calc.py").write_text(FIXED, encoding="utf-8")
+            (copy / "tests/test_new.py").write_text(self.EMPTY, encoding="utf-8")
+            (self.repo / "tests/test_later.py").write_text("raise SystemExit('needs newer code')\n", encoding="utf-8")
+            for command in (["add", "-A"], ["-c", "user.name=T", "-c", "user.email=t@local", "commit", "-qm", "later"]):
+                subprocess.run(["git", *command], cwd=self.repo, check=True)
+
+        checked, _ = self.checked(edit)
+        self.assertEqual(checked["status"], "ready_for_approval", checked["check_evidence"])
+
+    def test_original_tests_that_cannot_run_block_the_merge(self) -> None:
+        def edit(copy: Path) -> None:
+            (copy / "calc.py").write_text(FIXED, encoding="utf-8")
+
+        with mock.patch("hermes.verification.original_tests", side_effect=RuntimeError("git checkout failed")):
+            checked, _ = self.checked(edit)
+        self.assertEqual(checked["status"], "checks_failed")
+        self.assertIn("could not be put back", checked["check_evidence"]["reason"])
+
     # 6. The same job sent twice at the same moment ran twice.
 
     def together(self, store: HermesStore, call) -> list:

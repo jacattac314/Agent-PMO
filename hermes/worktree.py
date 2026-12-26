@@ -6,6 +6,7 @@ import datetime as dt
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -17,7 +18,7 @@ from hermes.redaction import redact_text
 from hermes.storage import HermesStore
 
 
-def _run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedProcess[str]:
+def _run_git(cwd: Path, *args: str, timeout: int = 30, index: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", *args],
         cwd=str(cwd),
@@ -27,7 +28,7 @@ def _run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedPr
         errors="replace",
         timeout=timeout,
         shell=False,
-        env=clean_env(),
+        env=clean_env() | ({"GIT_INDEX_FILE": str(index)} if index else {}),
     )
 
 
@@ -181,6 +182,23 @@ def _commit_all(wt_path: Path, message: str) -> str:
     return f"some changes were left out: {redact_text(left)[:400]}"
 
 
+def _snapshot(wt_path: Path) -> str:
+    """What a merge would add right now, as a commit on no branch. The copy and what is staged in it stay as they are."""
+
+    def out(*args: str, index: Path | None = None) -> str:
+        proc = _run_git(wt_path, *args, index=index)
+        if proc.returncode != 0:
+            raise RuntimeError(f"git {args[0]} failed: {redact_text(proc.stderr.strip())[:300]}")
+        return proc.stdout.strip()
+
+    with tempfile.TemporaryDirectory(prefix="hermes-index-") as folder:
+        index = Path(folder) / "index"
+        shutil.copyfile(wt_path / out("rev-parse", "--git-path", "index"), index)
+        out("add", "-A", index=index)
+        tree = out("write-tree", index=index)
+    return out("-c", "user.name=Hermes", "-c", "user.email=hermes@local", "commit-tree", tree, "-p", "HEAD", "-m", "Hermes snapshot")
+
+
 class WorktreeManager:
     """Creates isolated git worktrees per change and enforces Approve & Merge or Discard."""
 
@@ -250,6 +268,8 @@ class WorktreeManager:
         status_proc = _run_git(wt_path, "status", "--short")
         diff_text = "\n".join(p for p in (diff_proc.stdout.strip(), status_proc.stdout.strip()) if p)
         evidence = run_trusted_checks(wt_path, check_commands, sandbox_mode=sandbox_mode)
+        if evidence["passed"]:
+            self._check_original_tests(wt, check_commands, evidence, sandbox_mode)
 
         if run_secret_scan:
             from hermes.secret_scan import scan_directory_for_secrets
@@ -275,6 +295,29 @@ class WorktreeManager:
         wt["status"] = "ready_for_approval" if evidence["passed"] else "checks_failed"
         self.store.save_worktree(wt)
         return wt
+
+    @staticmethod
+    def _check_original_tests(wt: dict[str, Any], commands: list[list[str]], evidence: dict[str, Any], sandbox_mode: str | None) -> None:
+        """Passing is not enough if the agent changed the tests: the ones it was given must pass on its code too."""
+        from hermes.verification import git_out, rerun_original_tests
+
+        wt_path, problems = Path(wt["path"]), []
+        try:
+            sha = _snapshot(wt_path)
+            base = git_out(wt_path, "merge-base", wt["base_branch"], sha)  # the base branch may have moved on since
+        except (OSError, RuntimeError) as exc:
+            evidence.update(passed=False, reason=f"the original tests could not be put back: {redact_text(str(exc))[:300]}")
+            return
+        for command in commands:
+            ran, problem = rerun_original_tests(wt_path, base, sha, " ".join(command), command, sandbox_mode=sandbox_mode)
+            if ran:
+                evidence["checks"].append({**ran, "command": f"{ran['command']} (original tests)"})
+            if problem:
+                problems.append(problem)
+        evidence["total_count"] = len(evidence["checks"])
+        evidence["passed_count"] = sum(1 for c in evidence["checks"] if c["passed"])
+        if problems:
+            evidence.update(passed=False, reason="; ".join(problems))
 
     def get_unified_diff(self, worktree_id: str, *, max_chars: int = 32000) -> str:
         """Return bounded redacted unified diff for an existing worktree."""

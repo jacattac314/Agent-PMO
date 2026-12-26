@@ -629,11 +629,27 @@ def create_hub_app(
         return res
 
     @app.get("/jobs")
-    def list_jobs(state: str | None = None, node_id: str | None = None, project: str | None = None) -> dict[str, Any]:
+    def list_jobs(
+        request: Request,
+        state: str | None = None,
+        node_id: str | None = None,
+        project: str | None = None,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        # Job records carry submitted payloads and execution evidence (agent transcripts),
+        # so they get the same read authentication as /chat/history.
+        _authenticate(request, authorization, hermes_session)
         return {"jobs": hub_store.list_jobs(state=state, node_id=node_id, project=project)}
 
     @app.get("/approvals")
-    def list_approvals(decision: str | None = None) -> dict[str, Any]:
+    def list_approvals(
+        request: Request,
+        decision: str | None = None,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {"approvals": hub_store.list_approvals(decision=decision)}
 
     @app.get("/approvals/{approval_id}/challenge")

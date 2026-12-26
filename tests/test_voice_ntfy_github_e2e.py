@@ -238,6 +238,14 @@ class VoiceNtfyGitHubE2ETests(unittest.TestCase):
                     )
                     self.assertEqual(st_csrf, 403)
 
+                    # 2b. Job and approval records (payloads, transcripts) need the operator token to read
+                    for private in ("/jobs", "/approvals"):
+                        st_priv, _, _ = _http_json("GET", f"{hub_srv.url}{private}")
+                        self.assertEqual(st_priv, 401, private)
+                        st_priv_ok, priv_body, _ = _http_json("GET", f"{hub_srv.url}{private}", headers=auth_headers)
+                        self.assertEqual(st_priv_ok, 200, private)
+                        self.assertIn(private.strip("/"), priv_body)
+
                     # 3. Worker health probe authenticates with constant-time Bearer token & detects Windows Surface
                     st_wh, wh_body, _ = _http_json("GET", f"{hub_srv.url}/nodes/surface/health")
                     self.assertEqual(st_wh, 200)

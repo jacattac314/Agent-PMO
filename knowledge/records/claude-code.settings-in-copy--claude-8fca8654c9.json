@@ -1,0 +1,19 @@
+{
+  "topic": "claude-code.settings-in-copy",
+  "kind": "failure",
+  "value": "can switch the sandbox off",
+  "claim": "Claude Code obeys settings files in the copy and in the owner's home, so an agent could leave one that opens the sandbox. Start it with --setting-sources= and tell it to read AGENTS.md, which it then no longer loads by itself.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "start Claude Code 2.1.358 in a copy with hostile settings",
+      "result": "it escaped with settings loaded and stayed inside without them",
+      "ref": "cd96852"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

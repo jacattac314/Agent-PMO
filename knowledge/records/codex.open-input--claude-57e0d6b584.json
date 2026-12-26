@@ -1,0 +1,19 @@
+{
+  "topic": "codex.open-input",
+  "kind": "failure",
+  "value": "waits forever",
+  "claim": "Codex waits for piped input to end before it starts, so a controller must close its input.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "start Codex 0.180.0 with an open pipe, then with closed input",
+      "result": "timed out after 45 seconds, then finished in 1 second",
+      "ref": "cd96852"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -1,0 +1,27 @@
+{
+  "topic": "shared-memory.format",
+  "kind": "decision",
+  "value": "one file per finding",
+  "claim": "The owner chose on 2026-12-26 to combine both memories. The record files are the source, and Gemini's MCP server now reads and writes them. Task leases, checkpoints and hidden proposals were left out.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "read the memory through the server from the real Claude Code and Codex",
+      "result": "both returned the same state_id",
+      "ref": "0d06a22"
+    },
+    {
+      "check": "python3 -m unittest tests.test_knowledge_mcp",
+      "result": "7 passed",
+      "ref": "0d06a22"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "shared-memory.format--claude-081e82ad91",
+    "shared-memory.format--gemini-62211fe732"
+  ]
+}

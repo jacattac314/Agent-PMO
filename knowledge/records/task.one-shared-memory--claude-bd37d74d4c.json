@@ -1,0 +1,21 @@
+{
+  "topic": "task.one-shared-memory",
+  "kind": "task",
+  "value": "done",
+  "claim": "Combine the two shared memories, with the record files as the source.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_knowledge tests.test_knowledge_mcp",
+      "result": "26 passed",
+      "ref": "0d06a22"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.one-shared-memory--claude-df71461cf4"
+  ]
+}

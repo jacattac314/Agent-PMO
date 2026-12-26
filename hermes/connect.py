@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from hermes.pmo import make_agents, make_controller
 from hermes.policy import PolicyEngine
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
 from hermes.storage import HermesStore
 from hermes.tracker import AsanaTracker, TrackerError
 from hermes.worktree import WorktreeManager
@@ -34,8 +35,9 @@ from hermes.worktree import WorktreeManager
 LABEL = "com.hermes.pmo"
 PORT = 8790  # an existing hub may already use 8765
 REPO = Path(__file__).resolve().parent.parent
-_CLAUDE = ["-p", "--strict-mcp-config", "--setting-sources=project", "--no-session-persistence"]
-_EDIT = ["--permission-mode", "acceptEdits", "--allowedTools=Read,Glob,Grep,Edit,Write,Bash(python3 -m unittest:*)"]
+_CLAUDE = ["-p", *CLAUDE_CONFINED, "--no-session-persistence"]
+# `acceptEdits` allows edits inside the copy. Naming Edit or Write here would allow them everywhere.
+_EDIT = ["--permission-mode", "acceptEdits", "--allowedTools=Read,Glob,Grep,Bash(python3 -m unittest:*)"]
 _READ = ["--allowedTools=Read,Glob,Grep", "--disallowedTools=Edit,Write,Bash"]
 
 
@@ -48,8 +50,8 @@ def choose_agents(found: Callable[[str], Any] = shutil.which) -> dict[str, Any]:
     if not found("claude"):
         raise SystemExit("Claude Code is not installed. Install it, sign in, then run this again.")
     if found("codex"):
-        return {"claude": claude(), "codex": {"family": "openai", "binary": "codex", "execute_args": ["exec", "--sandbox", "workspace-write"],
-                                              "review_args": ["exec", "--sandbox", "read-only"]}}
+        return {"claude": claude(), "codex": {"family": "openai", "binary": "codex", "execute_args": ["exec", *CODEX_CONFINED],
+                                              "review_args": ["exec", "--ignore-user-config", "--sandbox", "read-only"]}}
     return {"claude-sonnet": claude("--model", "sonnet"), "claude-opus": claude("--model", "opus")}
 
 

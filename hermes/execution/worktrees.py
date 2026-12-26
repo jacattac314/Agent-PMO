@@ -17,7 +17,8 @@ class WorktreeSpec:
 
 def _git(cwd: Path, *args: str, timeout: int = 25) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        ["git", *args],
+        # Repository settings can point hooks at files in the copy, and those would run outside the sandbox.
+        ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
         cwd=str(cwd),
         capture_output=True,
         text=True,

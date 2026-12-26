@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from hermes.sandbox import SandboxPolicy, SandboxUnavailableError, wrap_command
+
 from .agents import normalize_agent_family, run_agy_independent_audit
 from .policy import clean_subprocess_env
 from .worktrees import WorktreeSpec, inspect_worktree_diff, verify_commit_exists
@@ -73,6 +75,7 @@ def parse_test_count(output: str) -> tuple[int, int]:
 
 
 def run_regression_tests(worktree_dir: Path, test_command: str, *, timeout: int = 120) -> TestExecutionResult:
+    """Run the tests in a sandbox. The agent can edit them, so without a sandbox they do not run at all."""
     cmd_str = (test_command or "").strip()
     if not cmd_str:
         return TestExecutionResult(
@@ -84,8 +87,9 @@ def run_regression_tests(worktree_dir: Path, test_command: str, *, timeout: int 
             output="",
             command="",
         )
-    args = shlex.split(cmd_str)
+    settings: Path | None = None
     try:
+        args, _, settings = wrap_command(shlex.split(cmd_str), SandboxPolicy(worktree_path=worktree_dir, mode="strict"))
         proc = subprocess.run(
             args,
             cwd=str(worktree_dir),
@@ -104,7 +108,7 @@ def run_regression_tests(worktree_dir: Path, test_command: str, *, timeout: int 
             output=str(exc.output or "")[:4000],
             command=cmd_str,
         )
-    except OSError as exc:
+    except (OSError, SandboxUnavailableError) as exc:
         return TestExecutionResult(
             executed=False,
             passed=False,
@@ -114,6 +118,9 @@ def run_regression_tests(worktree_dir: Path, test_command: str, *, timeout: int 
             output=str(exc),
             command=cmd_str,
         )
+    finally:
+        if settings is not None:
+            settings.unlink(missing_ok=True)
 
     combined = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
     passed_cnt, failed_cnt = parse_test_count(combined)

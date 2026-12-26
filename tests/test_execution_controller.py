@@ -522,6 +522,7 @@ class TestHermesControllerAcceptance(unittest.TestCase):
             "antigravity",
             "fix calc",
             self.repo,
+            mode="plan",  # editing is refused until its sandbox is proven, see test_agent_confinement.py
             on_heartbeat=lambda pid: hb_pids.append(pid),
             on_event=lambda ev: seen_events.append(ev),
             exe_override=str(shim),

@@ -119,7 +119,7 @@ class HermesExecutionController:
         if req and req != "auto":
             return req
         avail = discover_available_agents()
-        for preferred in ("codex", "claude", "antigravity", "gemini", "local"):
+        for preferred in ("codex", "claude", "local"):  # Antigravity and Gemini only plan and review
             if avail.get(preferred, {}).get("available"):
                 return preferred
         return "codex"

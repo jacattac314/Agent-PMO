@@ -18,7 +18,7 @@ Hermes had grown into about ten separate copies. This branch makes `hermes/` the
 | `hermes_policy.py` | `hermes/runtime-foundation` | Not brought in. `hermes/policy.py` replaces this reference state machine. |
 | `aeil/` runner | `aeil/model-y-runner` | Not brought in. It is a CAD job runner for a separate project, not Hermes; it belongs in its own private repository. |
 | Real hostname removal | `fix/remove-tailnet-hostname` | Merged. |
-| Jobs and approvals auth fix | `claude/pr5-jobs-auth` | Not included, because the PR 5 task owns it. Merge it after that task finishes. |
+| Jobs and approvals auth fix | `claude/pr5-jobs-auth` | Merged. |
 
 ## Older public repositories
 
@@ -53,4 +53,4 @@ These are earlier versions of the same router. Nothing in them is needed by `her
 
 ## Tests
 
-`python3 -m unittest discover -s tests -p "test_*.py"` runs 147 tests. Without FastAPI installed, 142 pass and 5 test modules cannot import `hermes.hub`; CI installs FastAPI and runs all of them.
+`python3 -m unittest discover -s tests -p "test_*.py"` runs 176 tests. Without FastAPI installed, the modules that import `hermes.hub` cannot load. The agent sandbox tests skip any program that is not installed. CI installs everything and runs all of them, and it repeats the sandbox tests on macOS.

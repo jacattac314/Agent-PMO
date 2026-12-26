@@ -1,0 +1,17 @@
+name: Agent sandbox
+description: Install the sandbox and the agent programs that tests/test_agent_confinement.py attacks. No account is used.
+runs:
+  using: composite
+  steps:
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -yq bubblewrap socat ripgrep
+        # Ubuntu 24.04 blocks the user namespaces that bubblewrap needs
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        npm install -g @anthropic-ai/sandbox-runtime@0.0.84
+    - shell: bash
+      run: |
+        npm install -g @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0
+        echo "HERMES_REQUIRE_SANDBOX=1" >> "$GITHUB_ENV"

@@ -31,6 +31,43 @@ DEFAULT_DENY_READ_PATHS: tuple[str, ...] = (
 )
 
 
+# Claude Code and Codex start the same OS sandboxes around the commands they run, so they need no wrapper. These
+# arguments switch that on and stop the owner's settings, or files an agent left in the copy, from switching it off.
+# Claude refuses to run on a machine without a sandbox, and Codex brings its own. tests/test_agent_confinement.py attacks
+# the real programs with these arguments.
+CLAUDE_CONFINED: tuple[str, ...] = (
+    "--setting-sources=",
+    "--strict-mcp-config",
+    "--settings",
+    json.dumps(
+        {
+            "sandbox": {
+                "enabled": True,
+                "failIfUnavailable": True,
+                "allowUnsandboxedCommands": False,
+                "network": {"allowedDomains": []},
+            },
+            "permissions": {"deny": [f"Read({p if '*' in p else p + '/**'})" for p in DEFAULT_DENY_READ_PATHS]},
+        },
+        separators=(",", ":"),
+    ),
+    # Without settings files Claude does not load these by itself.
+    "--append-system-prompt",
+    "Before you start, read CLAUDE.md and AGENTS.md in this folder if they exist, and follow them.",
+)
+CODEX_CONFINED: tuple[str, ...] = (
+    "--ignore-user-config",
+    "--sandbox",
+    "workspace-write",
+    "-c",
+    'approval_policy="never"',
+    "-c",
+    "sandbox_workspace_write.network_access=false",
+    "-c",
+    "sandbox_workspace_write.writable_roots=[]",
+)
+
+
 class SandboxUnavailableError(RuntimeError):
     """Raised in `strict` sandbox mode when no supported OS sandbox runtime is installed."""
 
@@ -97,7 +134,8 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
         "(allow default)",
         "(deny network*)",
         "(allow network-inbound (local ip \"localhost:*\"))",
-        "(allow network-outbound (local ip \"localhost:*\"))",
+        # `remote ip`, not `local ip`: the latter matches every unconnected socket, so it would allow the whole internet.
+        "(allow network-outbound (remote ip \"localhost:*\"))",
         "(deny file-write*)",
         f'(allow file-write* (subpath "{wt_resolved}"))',
     ]
@@ -108,6 +146,9 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
         if extra:
             esc = _escape_seatbelt_path(str(Path(os.path.expanduser(extra)).resolve(strict=False)))
             lines.append(f'(allow file-write* (subpath "{esc}"))')
+    # Later rules win. Hermes's own Git commands follow `.git`, and moving the folder away would allow a new one.
+    lines.append(f'(deny file-write* (literal "{wt_resolved}/.git"))')
+    lines.append(f'(deny file-write-unlink (literal "{wt_resolved}"))')
     for deny_raw in policy.deny_read_paths:
         if "*" in deny_raw:
             continue

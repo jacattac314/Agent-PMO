@@ -43,7 +43,7 @@ def ingest_radar_finding(
             description=f"Radar topic: {topic}\nSource: {source_url}\nSummary: {summary}",
             acceptance_criteria=recommended_action,
             test_command=test_command,
-            assigned_agent="gemini" if relevance.lower() == "low" else "codex",
+            assigned_agent="codex",
             source="radar",
             priority=50 if relevance.lower() == "high" else 100,
             status="approval_required" if denial else "queued",

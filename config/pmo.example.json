@@ -27,14 +27,14 @@
     "codex": {
       "family": "openai",
       "binary": "codex",
-      "execute_args": ["exec", "--sandbox", "workspace-write"],
-      "review_args": ["exec", "--sandbox", "read-only"]
+      "execute_args": ["exec", "--ignore-user-config", "--sandbox", "workspace-write", "-c", "approval_policy=\"never\"", "-c", "sandbox_workspace_write.network_access=false", "-c", "sandbox_workspace_write.writable_roots=[]"],
+      "review_args": ["exec", "--ignore-user-config", "--sandbox", "read-only"]
     },
     "claude": {
       "family": "anthropic",
       "binary": "claude",
-      "execute_args": ["-p", "--permission-mode", "acceptEdits", "--allowedTools=Read,Glob,Grep,Edit,Write,Bash(python3 -m unittest:*)"],
-      "review_args": ["-p", "--allowedTools=Read,Glob,Grep", "--disallowedTools=Edit,Write,Bash"]
+      "execute_args": ["-p", "--setting-sources=", "--strict-mcp-config", "--settings", "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"network\":{\"allowedDomains\":[]}},\"permissions\":{\"deny\":[\"Read(~/.ssh/**)\",\"Read(~/.aws/**)\",\"Read(~/.gnupg/**)\",\"Read(~/.hermes_node_token/**)\",\"Read(**/.env)\",\"Read(**/.env.*)\"]}}", "--append-system-prompt", "Before you start, read CLAUDE.md and AGENTS.md in this folder if they exist, and follow them.", "--no-session-persistence", "--permission-mode", "acceptEdits", "--allowedTools=Read,Glob,Grep,Bash(python3 -m unittest:*)"],
+      "review_args": ["-p", "--setting-sources=", "--strict-mcp-config", "--settings", "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"network\":{\"allowedDomains\":[]}},\"permissions\":{\"deny\":[\"Read(~/.ssh/**)\",\"Read(~/.aws/**)\",\"Read(~/.gnupg/**)\",\"Read(~/.hermes_node_token/**)\",\"Read(**/.env)\",\"Read(**/.env.*)\"]}}", "--append-system-prompt", "Before you start, read CLAUDE.md and AGENTS.md in this folder if they exist, and follow them.", "--no-session-persistence", "--allowedTools=Read,Glob,Grep", "--disallowedTools=Edit,Write,Bash"]
     }
   }
 }

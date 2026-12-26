@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
+
 from .policy import FORBIDDEN_CLI_FLAGS, clean_subprocess_env
 
 CLI_CANDIDATES: dict[str, list[str]] = {
@@ -62,11 +64,10 @@ AUDIT_VERDICT_JSON_SCHEMA = json.dumps(
     separators=(",", ":"),
 )
 
+# `acceptEdits` already allows edits inside the copy. Naming Edit or Write here would allow them everywhere.
 CLAUDE_ALLOWED_TOOLS = ",".join(
     [
         "Read",
-        "Edit",
-        "Write",
         "Glob",
         "Grep",
         "Bash(python3 *)",
@@ -175,6 +176,7 @@ def build_scoped_command(
         cmd = [
             exe,
             "-p",
+            *CLAUDE_CONFINED,
             "--permission-mode",
             "acceptEdits",
             "--add-dir",
@@ -187,7 +189,7 @@ def build_scoped_command(
             prompt,
         ]
     elif norm == "codex":
-        cmd = [exe, "exec", "--sandbox", "workspace-write", "--approve-for-me", prompt]
+        cmd = [exe, "exec", *CODEX_CONFINED, prompt]
     elif norm in AGY_AGENT_ALIASES:
         if Path(exe).name == "agy" or norm in ("antigravity", "agy"):
             eff_mode = (mode or "accept-edits").strip().lower()
@@ -370,6 +372,13 @@ def invoke_cli_agent(
                 duration_ms=int((time.monotonic() - started) * 1000),
             )
 
+    if norm in AGY_AGENT_ALIASES and mode != "plan":
+        return AgentRunResult(
+            ok=False,
+            agent=agent,
+            output="",
+            error=f"{agent} can plan and review but not edit: nothing here proves that it stays in its copy. Use claude or codex.",
+        )
     exe = exe_override or find_cli(norm)
     if not exe:
         return AgentRunResult(ok=False, agent=agent, output="", error=f"{agent} CLI not found")
@@ -391,6 +400,7 @@ def invoke_cli_agent(
         cmd,
         cwd=str(cwd),
         env=clean_subprocess_env(),
+        stdin=subprocess.DEVNULL,  # Codex waits for piped input to end before it starts
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -607,6 +617,7 @@ def run_agy_independent_audit(
                 cmd,
                 cwd=str(worktree_dir),
                 env=clean_subprocess_env(),
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=timeout,

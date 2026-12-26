@@ -13,6 +13,7 @@ Zero-dependency (Python 3 stdlib) execution control plane that fixes the recurri
    - Persists `agent_conversation_id` across failed attempts so corrective retries resume with `--conversation <id>` and `--effort high`.
    - Supports read-only independent auditing via `agy --mode plan --sandbox --effort high --output-format json --json-schema <AUDIT_VERDICT_JSON_SCHEMA>` (fail-closed on malformed JSON, self-review across `antigravity`/`agy`/`gemini` family strictly rejected).
    - Enforces non-interactive workspace-scoped flags and explicitly forbids unrestricted bypass flags.
+   - Keeps every agent in its own copy. See [How agents stay in their copy](#how-agents-stay-in-their-copy).
 3. **Hard Evidence Gate (`hermes/execution/evidence.py`)**
    - A task can **only** transition to `verified` when all four checks pass against real disk/git state:
      1. Actual functional code changes in an isolated worktree (rejects no-op, cache-only, or doc-only progress claims).
@@ -38,6 +39,22 @@ Zero-dependency (Python 3 stdlib) execution control plane that fixes the recurri
 9. **Local Loopback Health Dashboard & Terminal Status CLI (`hermes/execution/dashboard.py`, `hermes/execution/cli.py`, `bin/hermes-status`)**
    - Strictly binds to `127.0.0.1` (refuses `0.0.0.0` or non-loopback hosts).
    - Does **not** install any LaunchAgent, cron job, or competing background scheduler.
+
+## How agents stay in their copy
+
+| What runs | How it is held |
+| :--- | :--- |
+| Claude Code | Its own sandbox is on and required. It cannot write outside the copy, reach the network from a command, or read `~/.ssh`, `~/.aws` or `~/.gnupg`. Settings files are ignored, so neither the owner's settings nor files in the copy can switch this off. |
+| Codex | Its `workspace-write` sandbox, with no network and no approval requests. The owner's `config.toml` is ignored. |
+| Tests | They run in the macOS sandbox or in `srt`, with no network. If neither exists, they do not run and the task fails. `HERMES_SANDBOX_MODE` cannot turn this off. |
+| Antigravity and Gemini | Planning and review only. Editing is refused, because nobody has shown that they stay in the copy. |
+| Hermes's own Git commands | Hooks and file monitors are off, because an agent could have written them. |
+
+macOS needs nothing extra. Linux needs `bubblewrap`, `socat` and `npm install -g @anthropic-ai/sandbox-runtime`.
+
+`python3 -m unittest tests.test_agent_confinement -v` attacks the Claude Code and Codex installed on this machine. A local stand-in plays the model, so it uses no account and costs nothing. Run it after updating either program. It was written against Claude Code 2.1.358 and Codex 0.180.0.
+
+Agents can still read most of the Mac's files, and what they read goes to their provider.
 
 ## Terminal Commands
 

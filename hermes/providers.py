@@ -177,6 +177,7 @@ def default_subprocess_runner(
             run_argv,
             cwd=cwd,
             env=env,
+            stdin=subprocess.DEVNULL,  # Codex waits for piped input to end before it starts
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

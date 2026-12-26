@@ -16,6 +16,7 @@ from typing import Any, Iterator
 
 from hermes.aeil import verify_manifest
 from hermes.contract import STANDING, Contract, path_allowed
+from hermes.execution.worktrees import original_tests
 from hermes.redaction import bound_text, redact_text
 from hermes.worktree import _run_git, run_trusted_checks
 
@@ -88,10 +89,9 @@ def fresh_checkout(repo: Path, sha: str) -> Iterator[Path]:
 
 def inspect_commit(repo: Path, base: str, sha: str, contract: Contract) -> dict[str, Any]:
     """Look at the real change between two commits: which files, which kinds, and whether they are in scope."""
-    raw = git_out(repo, "diff", "--raw", "--no-renames", "--abbrev=40", base, sha)
+    raw = git_out(repo, "diff", "--raw", "-z", "--no-renames", "--abbrev=40", base, sha).split("\0")
     files, problems = [], []
-    for line in raw.splitlines():
-        meta, _, path = line.partition("\t")
+    for meta, path in zip(raw[::2], raw[1::2]):
         _, new_mode, *_ = meta.split()
         files.append(path)
         if not path_allowed(path, contract.allowed_paths):
@@ -110,7 +110,8 @@ def inspect_commit(repo: Path, base: str, sha: str, contract: Contract) -> dict[
     }
 
 
-def run_checks(repo: Path, sha: str, contract: Contract, checks: dict[str, Any], timeout: int) -> dict[str, Any]:
+def run_checks(repo: Path, base: str, sha: str, contract: Contract, checks: dict[str, Any], timeout: int) -> dict[str, Any]:
+    """Run each check on the commit. If the agent touched tests, the ones it was given must pass on its code too."""
     results: dict[str, Any] = {}
     problems = []
     for name in contract.checks:
@@ -126,6 +127,17 @@ def run_checks(repo: Path, sha: str, contract: Contract, checks: dict[str, Any],
     tests = max((r.get("tests_run", 0) for n, r in results.items() if checks[n].get("counts", True)), default=0)
     if not problems and tests < contract.minimum_tests:
         problems.append(f"only {tests} tests ran and {contract.minimum_tests} are required")
+    for name in contract.checks if not problems else []:
+        argv = checks[name]["argv"]
+        try:
+            with fresh_checkout(repo, sha) as src, original_tests(src, base, sha, argv) as swapped:
+                if swapped:
+                    ran = results[f"{name} (original tests)"] = run_trusted_checks(src, [argv], timeout=timeout)["checks"][0]
+                    if not ran["passed"]:
+                        problems.append(f"check '{name}' passes with the agent's tests and fails with the original tests. Leave existing tests as they are")
+        except RuntimeError as exc:
+            results[f"{name} (original tests)"] = {"command": " ".join(argv), "exit_code": 1, "passed": False, "output": str(exc)}
+            problems.append(f"the original tests of check '{name}' could not be put back")
     return {"checks": results, "tests_run": tests, "problems": problems}
 
 
@@ -164,7 +176,7 @@ def clearance(evidence: dict[str, Any], *, repo: Path, contract: Contract, contr
         except RuntimeError:
             missing.append("the commit does not exist in the repository")
     checks = evidence.get("checks") or {}
-    for name in contract.checks:
+    for name in dict.fromkeys([*contract.checks, *checks]):
         row = checks.get(name) or {}
         if row.get("passed") is not True or row.get("exit_code") != 0:
             missing.append(f"no passing result for check '{name}'")

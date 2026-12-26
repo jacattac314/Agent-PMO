@@ -151,8 +151,8 @@ class DeliveryController:
         self.checks = dict(self._configured_checks)
         if not self.acceptance_folder:
             return
-        listed = v._run_git(repo, "ls-tree", "--name-only", "HEAD", f"{self.acceptance_folder}/")
-        for path in listed.stdout.splitlines() if listed.returncode == 0 else []:
+        listed = v._run_git(repo, "ls-tree", "-z", "--name-only", "HEAD", f"{self.acceptance_folder}/")
+        for path in listed.stdout.split("\0") if listed.returncode == 0 else []:
             if path.endswith("_check.py"):
                 name = Path(path).name.removesuffix("_check.py").lower()
                 self.checks.setdefault(name, {"argv": [sys.executable, path], "protects": [self.acceptance_folder], "counts": False})
@@ -638,6 +638,7 @@ class _Attempt:
         return (
             f"Implement this deliverable in the current folder.\n\nObjective: {self.contract.objective}\n\nAcceptance criteria:\n{criteria}\n\n"
             f"You may only change: {', '.join(self.contract.allowed_paths)}\nAt least {self.contract.minimum_tests} real tests must pass.\n"
+            "Add new tests, and do not change, skip or delete existing ones: they are run again as they were.\n"
             "Hermes commits your files, runs its own checks on that commit and has another agent review it, so do not commit, push or "
             "install anything.\nFinish with one JSON object and nothing after it: "
             '{"summary": "...", "tests_you_ran": "...", "outstanding": ["..."], "next_action": "..."}' + fix
@@ -688,7 +689,7 @@ class _Attempt:
                                artifacts={"diff.patch": diff, "agent-report.json": json.dumps(report, indent=2)})
 
     def _test(self, iteration: int, done: AEILStageResult) -> AEILStageResult:
-        ran = v.run_checks(self.repo, done.commit_sha, self.contract, self.c.checks, self.c.timeouts["check"])
+        ran = v.run_checks(self.repo, self.base, done.commit_sha, self.contract, self.c.checks, self.c.timeouts["check"])
         self.c.records.update_run(self.run["run_id"], result={"checks": ran["checks"], "tests_run": ran["tests_run"]})
         output = "\n\n".join(f"$ {r['command']}\n{r['output']}" for r in ran["checks"].values())
         if ran["problems"]:

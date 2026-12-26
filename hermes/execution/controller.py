@@ -1,6 +1,7 @@
 """Unified AEIL Autonomous Execution Controller: queue, isolated worktrees, corrective loop, evidence gate, watchdog."""
 from __future__ import annotations
 
+import shlex
 import threading
 import time
 from pathlib import Path
@@ -261,7 +262,7 @@ class HermesExecutionController:
 
             original_res: TestExecutionResult | None = None
             if commit_sha:
-                with original_tests(spec, commit_sha, task["test_command"]) as swapped:
+                with original_tests(spec.worktree_dir, spec.base_commit, commit_sha, shlex.split(task["test_command"])) as swapped:
                     if swapped:
                         self.db.touch_execution_heartbeat(run_id)
                         original_res = run_regression_tests(spec.worktree_dir, task["test_command"], timeout=timeout)

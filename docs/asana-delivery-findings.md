@@ -31,6 +31,8 @@ The verified commit is `6e048ab`. A separate audit repeated the checks and broke
 | A pause did not reach tasks already queued in the same pass | One more task could start after the limit on failures | The rule is checked again just before each start |
 | An old "verified" comment could be sent after the task changed | Asana could show a result for different requirements | Every such write is checked again when it is sent |
 | Waiting for approval hid a worse status | A NO-GO workstream looked like STANDBY | The worse status now stays visible |
+| An agent allowed to edit `tests` could replace a failing test | Only the reviewer could stop it | If the agent touches tests, the original ones must pass on its code too |
+| Accented file names were read in Git's escaped form | Allowed files were refused as out of scope | Names are now read exactly |
 | `/ops` sent signed-out users to a page that did not exist | Nobody could sign in from a browser | The ask box takes the access key |
 | A test wrote through a link when run as root | It overwrote `/etc/passwd` in a disposable test container | The test uses a throwaway file. Do not run the tests on commit `5528d8f` as root |
 

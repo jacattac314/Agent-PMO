@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import shutil
 import subprocess
 from collections.abc import Iterator
@@ -23,10 +22,13 @@ class WorktreeSpec:
 def _git(cwd: Path, *args: str, timeout: int = 25) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         # Repository settings can point hooks at files in the copy, and those would run outside the sandbox.
-        ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
+        # File names are taken literally, so that a name like [id].py is not read as a pattern.
+        ["git", "--literal-pathspecs", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args],
         cwd=str(cwd),
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=timeout,
     )
 
@@ -76,27 +78,22 @@ def _is_noise_path(rel_path: str) -> bool:
     return p.suffix.lower() in _NOISE_SUFFIXES
 
 
-def _non_noise_untracked(worktree_dir: Path) -> list[str]:
-    status = _git(worktree_dir, "status", "--porcelain", "-uall")
-    out: list[str] = []
-    for ln in (status.stdout or "").splitlines():
-        if ln.startswith("?? "):
-            rel = ln[3:].strip().strip('"')
-            if rel and not _is_noise_path(rel):
-                out.append(rel)
-    return out
+def _names(worktree_dir: Path, *args: str) -> set[str]:
+    """File names from a git command run with -z. Without -z, git writes accented names in escaped form."""
+    proc = _git(worktree_dir, *args)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {args[0]} failed: {(proc.stderr or proc.stdout).strip()}")
+    return {name for name in proc.stdout.split("\0") if name}
 
 
 def inspect_worktree_diff(spec: WorktreeSpec) -> tuple[list[str], str]:
     """Return (changed_files, diff_stat) comparing current worktree (staged+unstaged+commits) against base_commit."""
-    untracked = _non_noise_untracked(spec.worktree_dir)
-    diff_names = _git(spec.worktree_dir, "diff", "--name-only", spec.base_commit)
-    tracked_changed = [
-        ln.strip()
-        for ln in (diff_names.stdout or "").splitlines()
-        if ln.strip() and not _is_noise_path(ln.strip())
-    ]
-    changed_files = sorted(set(tracked_changed + untracked))
+    new = _names(spec.worktree_dir, "ls-files", "-z", "--others", "--exclude-standard")
+    untracked = sorted(f for f in new if not _is_noise_path(f))
+    tracked_changed = {
+        f for f in _names(spec.worktree_dir, "diff", "-z", "--name-only", "--no-renames", spec.base_commit) if not _is_noise_path(f)
+    }
+    changed_files = sorted(tracked_changed.union(untracked))
 
     stat_proc = _git(spec.worktree_dir, "diff", "--stat", spec.base_commit)
     diff_stat = (stat_proc.stdout or "").strip()
@@ -107,40 +104,36 @@ def inspect_worktree_diff(spec: WorktreeSpec) -> tuple[list[str], str]:
 
 
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
-_TEST_NAME = re.compile(r"(test_.+|.+_test|.+\.(test|spec))\.\w+|conftest\.py", re.I)
+_TEST_NAME = re.compile(r"(test_.+|.+_test|tests?|.+\.(test|spec))\.\w+|conftest\.py", re.I)
 
 
-def _is_test_file(rel_path: str, test_command: str) -> bool:
+def _is_test_file(rel_path: str, command: list[str]) -> bool:
     p = Path(rel_path)
     in_test_dir = any(part.lower() in _TEST_DIRS for part in p.parts[:-1])
-    in_command = rel_path in {os.path.normpath(word) for word in shlex.split(test_command)}
+    in_command = rel_path in {os.path.normpath(word) for word in command}
     return in_test_dir or in_command or bool(_TEST_NAME.fullmatch(p.name))
 
 
-def _names(worktree_dir: Path, *args: str) -> set[str]:
-    proc = _git(worktree_dir, *args)
-    if proc.returncode != 0:
-        raise RuntimeError(f"git {args[0]} failed: {(proc.stderr or proc.stdout).strip()}")
-    return {name for name in proc.stdout.split("\0") if name}
+def _holds_no_tests(rel_path: str) -> bool:
+    p = Path(rel_path)
+    return p.name in ("__init__.py", "conftest.py") or p.name.startswith(".") or p.suffix.lower() in (".md", ".txt", ".json", ".csv")
 
 
 @contextmanager
-def original_tests(spec: WorktreeSpec, commit_sha: str, test_command: str) -> Iterator[bool]:
+def original_tests(copy: Path, base_commit: str, commit_sha: str, command: list[str]) -> Iterator[bool]:
     """Swap the agent's tests for the ones it was given, then put its commit back. Yields False if there is no need."""
-    copy = spec.worktree_dir
-    given = {f for f in _names(copy, "ls-tree", "-rz", "--name-only", spec.base_commit) if _is_test_file(f, test_command)}
+    given = {f for f in _names(copy, "ls-tree", "-rz", "--name-only", base_commit) if _is_test_file(f, command)}
     changed = {
-        f for f in _names(copy, "diff", "-z", "--name-only", "--no-renames", spec.base_commit, commit_sha)
-        if _is_test_file(f, test_command)
+        f for f in _names(copy, "diff", "-z", "--name-only", "--no-renames", base_commit, commit_sha) if _is_test_file(f, command)
     }
-    if not changed or all(Path(f).name in ("__init__.py", "conftest.py") for f in given):
+    if not changed or all(_holds_no_tests(f) for f in given):
         yield False
         return
     try:
         for rel in changed - given:
             (copy / rel).unlink(missing_ok=True)
         if changed & given:
-            _names(copy, "checkout", spec.base_commit, "--", *sorted(changed & given))
+            _names(copy, "checkout", base_commit, "--", *sorted(changed & given))
         for rel in changed:  # Python could otherwise run a cached copy of the agent's version
             shutil.rmtree((copy / rel).parent / "__pycache__", ignore_errors=True)
         yield True
@@ -152,7 +145,10 @@ def commit_worktree_changes(spec: WorktreeSpec, message: str) -> str:
     """Stage non-noise changes in the isolated worktree and create a verified git commit. Returns commit SHA."""
     changed_files, _ = inspect_worktree_diff(spec)
     if changed_files:
+        tracked = _names(spec.worktree_dir, "ls-files", "-z")
         for rel in changed_files:
+            if rel not in tracked and not os.path.lexists(spec.worktree_dir / rel):
+                continue  # the agent already staged this removal, for example with git mv
             add = _git(spec.worktree_dir, "add", "--", rel)
             if add.returncode != 0:
                 raise RuntimeError(f"git add failed for {rel}: {(add.stderr or add.stdout).strip()}")
@@ -189,12 +185,8 @@ def verify_commit_exists(spec: WorktreeSpec, commit_sha: str) -> bool:
     is_anc = _git(spec.worktree_dir, "merge-base", "--is-ancestor", spec.base_commit, commit_sha)
     if is_anc.returncode != 0:
         return False
-    dirty = _git(spec.worktree_dir, "status", "--porcelain", "-uall")
-    for ln in (dirty.stdout or "").splitlines():
-        rel = ln[3:].strip().strip('"')
-        if rel and not _is_noise_path(rel):
-            return False
-    return True
+    dirty = _names(spec.worktree_dir, "status", "-z", "--porcelain", "--no-renames", "-uall")
+    return all(_is_noise_path(entry[3:]) for entry in dirty)
 
 
 def remove_task_worktree(spec: WorktreeSpec, *, delete_branch: bool = True) -> None:

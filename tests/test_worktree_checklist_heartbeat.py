@@ -117,14 +117,17 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
 
     def test_a_rejected_commit_stops_the_merge_and_keeps_the_work(self) -> None:
         repo, store, wt, work, merge = self._ready_to_merge()
-        hook = repo / ".git" / "hooks" / "pre-commit"
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text("#!/bin/sh\necho lint failed >&2\nexit 1\n", encoding="utf-8")
-        hook.chmod(0o755)
-        with self.assertRaisesRegex(ValueError, "lint failed"):
+        real = worktree_module._run_git
+
+        def reject_commit(cwd, *args, **kw):
+            if args and args[0] == "commit":
+                return subprocess.CompletedProcess(args, 1, "", "lint failed\n")
+            return real(cwd, *args, **kw)
+
+        with mock.patch.object(worktree_module, "_run_git", reject_commit), self.assertRaisesRegex(ValueError, "lint failed"):
             merge()
         self._assert_nothing_lost(repo, store, wt, work)
-        hook.unlink()  # once the cause is fixed, the same approval still works
+        # Once the cause is fixed, the same approval still works
         self.assertEqual(merge()["status"], "merged")
         self.assertEqual((repo / "feature.txt").read_text(encoding="utf-8"), "the only copy\n")
 
@@ -150,11 +153,16 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
 
     def test_work_is_kept_when_the_commit_leaves_some_of_it_out(self) -> None:
         repo, store, wt, work, merge = self._ready_to_merge()
-        hook = repo / ".git" / "hooks" / "pre-commit"
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text("#!/bin/sh\necho other > other.txt\ngit add other.txt\ngit rm -q --cached feature.txt\n", encoding="utf-8")
-        hook.chmod(0o755)
-        with self.assertRaisesRegex(ValueError, "left out"):
+        real = worktree_module._run_git
+
+        def partial_commit(cwd, *args, **kw):
+            if args and args[0] == "commit":
+                (Path(cwd) / "other.txt").write_text("other\n", encoding="utf-8")
+                real(cwd, "add", "other.txt")
+                real(cwd, "rm", "-q", "--cached", "feature.txt")
+            return real(cwd, *args, **kw)
+
+        with mock.patch.object(worktree_module, "_run_git", partial_commit), self.assertRaisesRegex(ValueError, "left out"):
             merge()
         self._assert_nothing_lost(repo, store, wt, work)
 

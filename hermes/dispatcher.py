@@ -348,6 +348,8 @@ class NodeDispatcher:
             return {"job": job, "dispatched": True}
 
         # Remote worker dispatch
+        if not self.store.start_job(job_id):
+            return {"job": self.store.get_job(job_id) or job, "dispatched": False, "idempotent_replay": True}
         url = node["url"].rstrip("/") + "/jobs/execute"
         body = {
             "job_id": job["job_id"],

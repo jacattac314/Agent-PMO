@@ -12,17 +12,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-FORBIDDEN_FILENAMES = re.compile(r"(^|/)\.env(\.|$)|.*\.(pem|key|token)$")
+FORBIDDEN_FILENAMES = re.compile(
+    r"(^|/)\.env(\.|$)|(^|/)private\.json$|(^|/)\.hermes_node_token$|.*\.(pem|key|token)$|.*\.sqlite[^/]*$"
+)
 TS_NET_HOST = re.compile(r"([A-Za-z0-9_<>.-]+\.ts\.net)")
 IPV4_CANDIDATE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 ADR_FILE = re.compile(r"^(\d{4})-[a-z0-9-]+\.md$")
 RUNBOOK_FILE = re.compile(r"^(\d{4})-[a-z0-9-]+\.md$")
 
+SCANNED_EXTENSIONS = frozenset({
+    ".md", ".yml", ".yaml", ".json", ".jsonc", ".txt", ".svg",
+    ".py", ".js", ".html", ".swift", ".sh", ".rego", ".toml",
+})
+
 ALLOWED_TS_PLACEHOLDERS = {
     "<hub-host>.<tailnet>.ts.net",
     "<worker-host>.<tailnet>.ts.net",
+    "example.ts.net",
+    "mac-studio.tail12345.ts.net",
+    "tail12345.ts.net",
+    "mac.tail1234.ts.net",
 }
-ALLOWED_DOC_IPS = {"100.64.0.0"}
+ALLOWED_DOC_IPS = {"100.64.0.0", "100.101.2.3"}
 TAILSCALE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 
@@ -43,15 +54,15 @@ def tracked_files() -> list[Path]:
         ]
 
 
-def check_hygiene(files: list[Path]) -> list[str]:
+def check_hygiene(files: list[Path], *, root: Path = ROOT) -> list[str]:
     """Check for forbidden secret files, real .ts.net hosts, and Tailscale IPs."""
     errors: list[str] = []
     for path in files:
-        rel = path.relative_to(ROOT).as_posix()
+        rel = path.relative_to(root).as_posix()
         if FORBIDDEN_FILENAMES.search(rel) and not rel.endswith(".env.example"):
             errors.append(f"Forbidden secret/env file tracked: {rel}")
 
-        if path.suffix not in {".md", ".yml", ".yaml", ".json", ".jsonc", ".txt", ".svg"}:
+        if path.suffix not in SCANNED_EXTENSIONS or not path.is_file():
             continue
 
         text = path.read_text(encoding="utf-8", errors="replace")

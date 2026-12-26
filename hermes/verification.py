@@ -200,7 +200,10 @@ def clearance(evidence: dict[str, Any], *, repo: Path, contract: Contract, contr
     if not evidence.get("reviewer") or evidence.get("reviewer") == evidence.get("agent"):
         missing.append("the reviewer is not independent")
     try:
-        verify_manifest(evidence_dir)
+        verify_manifest(
+            evidence_dir,
+            expected_manifest_sha256=evidence.get("manifest_sha256") or None,
+        )
     except (ValueError, OSError) as exc:
         missing.append(f"the evidence files are incomplete or changed ({redact_text(str(exc))[:120]})")
     return missing

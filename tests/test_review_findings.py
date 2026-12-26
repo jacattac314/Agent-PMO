@@ -251,6 +251,8 @@ class HubFindings(TempCase):
     # 5. When the last commit failed, the merge reported success and deleted the work.
 
     def test_failed_commit_keeps_the_work(self) -> None:
+        from hermes import worktree as worktree_module
+
         _init_sample_repo(self.repo)
         for command in (["config", "user.name", "T"], ["config", "user.email", "t@local"]):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
@@ -259,10 +261,13 @@ class HubFindings(TempCase):
         manager.inspect_and_check(copy["worktree_id"], check_commands=[[sys.executable, "-c", "print(1)"]])
         work = Path(copy["path"]) / "work.txt"
         work.write_text("hours of work\n", encoding="utf-8")
-        hook = self.repo / ".git/hooks/pre-commit"
-        hook.parent.mkdir(exist_ok=True)
-        hook.write_text("#!/bin/sh\necho 'commit refused' >&2\nexit 1\n", encoding="utf-8")
-        hook.chmod(0o755)
+        real = worktree_module._run_git
+
+        def refuse_commit(cwd, *args, **kw):
+            if args and args[0] == "commit":
+                return subprocess.CompletedProcess(args, 1, "", "commit refused\n")
+            return real(cwd, *args, **kw)
+
         job, _ = self.store.create_or_get_job(
             project="Demo", node_id="hub", action="worktree_merge", payload={}, sensitive=True, state=State.APPROVAL.value)
         approval = self.store.create_approval(
@@ -272,16 +277,16 @@ class HubFindings(TempCase):
         def merge() -> dict:
             return manager.approve_and_merge(copy["worktree_id"], repo_path=self.repo, job=job, approval=approval, policy_engine=self.policy)
 
-        with self.assertRaisesRegex(ValueError, "commit refused"):
-            merge()
-        self.assertTrue(work.exists())
-        self.assertNotEqual(self.store.get_worktree(copy["worktree_id"])["status"], "merged")
+        with mock.patch.object(worktree_module, "_run_git", refuse_commit):
+            with self.assertRaisesRegex(ValueError, "commit refused"):
+                merge()
+            self.assertTrue(work.exists())
+            self.assertNotEqual(self.store.get_worktree(copy["worktree_id"])["status"], "merged")
 
-        checked = manager.inspect_and_check(copy["worktree_id"], check_commands=[[sys.executable, "-c", "print(1)"]], commit_message="x")
-        self.assertEqual(checked["status"], "checks_failed")
-        self.assertIn("commit refused", checked["check_evidence"]["reason"])
+            checked = manager.inspect_and_check(copy["worktree_id"], check_commands=[[sys.executable, "-c", "print(1)"]], commit_message="x")
+            self.assertEqual(checked["status"], "checks_failed")
+            self.assertIn("commit refused", checked["check_evidence"]["reason"])
 
-        hook.unlink()
         manager.inspect_and_check(copy["worktree_id"], check_commands=[[sys.executable, "-c", "print(1)"]])
         self.assertEqual(merge()["status"], "merged")
         self.assertTrue((self.repo / "work.txt").exists())

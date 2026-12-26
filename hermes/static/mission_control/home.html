@@ -648,6 +648,22 @@
       return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
     }
 
+    function safePreviewUrl(url) {
+      if (typeof url !== "string") return "";
+      const trimmed = url.trim();
+      if (!trimmed || /[\r\n]/.test(trimmed)) return "";
+      if (trimmed.startsWith("/preview/") && !trimmed.startsWith("//")) {
+        return trimmed;
+      }
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === "https:") return parsed.href;
+      } catch {
+        return "";
+      }
+      return "";
+    }
+
     function setConnected(ok) {
       connected = Boolean(ok);
       connPill.classList.toggle("offline", !connected);
@@ -1057,14 +1073,15 @@
         const canApprove = canApproveProposal(prop);
         const projName = prop.project_name || pilotProject || "";
         const filesCount = Array.isArray(prop.changed_files) ? prop.changed_files.length : 0;
+        const safeUrl = safePreviewUrl(prop.preview_url);
         let rec = proposalNodes.get(prop.id);
         if (!rec) {
           const prow = document.createElement("div");
           prow.className = "task-row expanded";
           prow.dataset.propId = prop.id;
-          const previewBlock = prop.preview_url ? `
+          const previewBlock = safeUrl ? `
             <div class="preview-shell">
-              <iframe sandbox="allow-scripts allow-same-origin" src="${esc(prop.preview_url)}" title="Live Preview"></iframe>
+              <iframe sandbox="allow-scripts" src="${esc(safeUrl)}" title="Live Preview"></iframe>
               <div class="preview-pin-layer" title="Hold anywhere to pin a comment"></div>
             </div>` : "";
           prow.innerHTML = `
@@ -1081,7 +1098,7 @@
                 <span class="check-badge"></span>
               </div>
             </div>`;
-          if (prop.preview_url && projName) {
+          if (safeUrl && projName) {
             attachPreviewPinLayer(
               prow.querySelector(".preview-shell"),
               prow.querySelector(".preview-pin-layer"),
@@ -1103,13 +1120,13 @@
             await fetch(`/proposals/${encodeURIComponent(prop.id)}/discard`, { method: "POST" });
             await loadQueue();
           });
-          rec = { el: prow, previewUrl: prop.preview_url || "" };
+          rec = { el: prow, previewUrl: safeUrl };
           proposalNodes.set(prop.id, rec);
           approvalList.appendChild(prow);
-        } else if (prop.preview_url && rec.previewUrl !== prop.preview_url) {
+        } else if (safeUrl && rec.previewUrl !== safeUrl) {
           const iframe = rec.el.querySelector("iframe");
-          if (iframe) iframe.src = prop.preview_url;
-          rec.previewUrl = prop.preview_url;
+          if (iframe) iframe.src = safeUrl;
+          rec.previewUrl = safeUrl;
         }
         const approveBtn = rec.el.querySelector(".act-approve");
         approveBtn.textContent = "Approve & Merge";

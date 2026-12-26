@@ -230,7 +230,8 @@ class AntigravityAdapter(AgentProvider):
 
         duration_ms = round((time.perf_counter() - t0) * 1000.0, 3)
         combined = f"{stdout}\n{stderr}"
-        exhausted = detect_quota_exhaustion(combined)
+        redacted_out = bound_text(redact_text(stdout.strip()), self.max_output_chars)
+        exhausted = (code != 0 or not redacted_out) and detect_quota_exhaustion(combined)
         cancelled = code == 130 or ev.is_set()
         if cancelled:
             return ProviderResult(

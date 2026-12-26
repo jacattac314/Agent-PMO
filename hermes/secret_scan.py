@@ -7,6 +7,7 @@ tokens never leave the operator's tailnet.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -126,40 +127,42 @@ def scan_directory_builtin(target_dir: Path) -> dict[str, Any]:
     if not root.exists():
         return {"passed": True, "engine": "builtin", "offline": True, "files_scanned": 0, "finding_count": 0, "findings": []}
 
-    for path in sorted(root.rglob("*")):
-        if not path.is_file():
-            continue
-        if any(part in _SKIP_DIRS for part in path.relative_to(root).parts):
-            continue
-        try:
-            size = path.stat().st_size
-        except OSError:
-            continue
-        if size <= 0 or size > _MAX_FILE_BYTES:
-            continue
-        try:
-            raw_bytes = path.read_bytes()
-        except OSError:
-            continue
-        if b"\x00" in raw_bytes[:2048]:
-            continue  # Skip binary files.
-        files_scanned += 1
-        rel = path.relative_to(root).as_posix()
-        text = raw_bytes.decode("utf-8", errors="replace")
-        for line_no, line in enumerate(text.splitlines(), start=1):
-            for rule_name, pattern in _BUILTIN_RULES:
-                if pattern.search(line):
-                    # Never record the raw secret value in findings!
-                    findings.append({"rule": rule_name, "file": rel, "line": line_no})
-                    if len(findings) >= 50:
-                        return {
-                            "passed": False,
-                            "engine": "builtin",
-                            "offline": True,
-                            "files_scanned": files_scanned,
-                            "finding_count": len(findings),
-                            "findings": findings,
-                        }
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
+        cur_dir = Path(dirpath)
+        for fname in sorted(filenames):
+            path = cur_dir / fname
+            if not path.is_file():
+                continue
+            try:
+                size = path.stat().st_size
+            except OSError:
+                continue
+            if size <= 0 or size > _MAX_FILE_BYTES:
+                continue
+            try:
+                raw_bytes = path.read_bytes()
+            except OSError:
+                continue
+            if b"\x00" in raw_bytes[:2048]:
+                continue  # Skip binary files.
+            files_scanned += 1
+            rel = path.relative_to(root).as_posix()
+            text = raw_bytes.decode("utf-8", errors="replace")
+            for line_no, line in enumerate(text.splitlines(), start=1):
+                for rule_name, pattern in _BUILTIN_RULES:
+                    if pattern.search(line):
+                        # Never record the raw secret value in findings!
+                        findings.append({"rule": rule_name, "file": rel, "line": line_no})
+                        if len(findings) >= 50:
+                            return {
+                                "passed": False,
+                                "engine": "builtin",
+                                "offline": True,
+                                "files_scanned": files_scanned,
+                                "finding_count": len(findings),
+                                "findings": findings,
+                            }
 
     return {
         "passed": len(findings) == 0,

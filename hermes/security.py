@@ -8,7 +8,7 @@ import hmac
 import json
 import secrets
 import time
-from typing import Iterable
+from typing import Any, Iterable
 
 
 PREVIEW_CSP = (

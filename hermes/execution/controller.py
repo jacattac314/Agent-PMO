@@ -15,6 +15,7 @@ from .agents import (
 from .db import ControllerDB
 from .evidence import (
     IndependentReviewResult,
+    TestExecutionResult,
     evaluate_evidence_gate,
     make_agy_review_fn,
     run_regression_tests,
@@ -26,6 +27,7 @@ from .worktrees import (
     commit_worktree_changes,
     create_task_worktree,
     inspect_worktree_diff,
+    original_tests,
     remove_task_worktree,
 )
 
@@ -148,7 +150,8 @@ class HermesExecutionController:
                 lines.append(f"{idx}. Root cause: {ca['root_cause']} | Required strategy: {ca['strategy']}")
         lines.append(
             "Make actual functional code changes inside this isolated worktree so all tests pass. "
-            "Do not weaken tests, do not push, and do not touch main."
+            "Do not change, skip or delete existing tests: the original ones are run again afterwards. "
+            "Add new tests instead. Do not push, and do not touch main."
         )
         return "\n\n".join(lines)
 
@@ -237,7 +240,7 @@ class HermesExecutionController:
                     use_shared_server=self.use_agy_shared_server,
                     on_heartbeat=lambda pid: self.db.touch_execution_heartbeat(run_id, worker_pid=pid),
                 )
-            self.db.touch_execution_heartbeat(run_id)
+            self.db.touch_execution_heartbeat(run_id)  # also forgets the agent's process, which has exited
             next_conv_id = agent_res.conversation_id or prior_conv_id
             if next_conv_id and next_conv_id != prior_conv_id:
                 self.db.update_task(task["id"], agent_conversation_id=next_conv_id)
@@ -255,6 +258,14 @@ class HermesExecutionController:
                     spec,
                     f"Hermes [{task['id']}] {task['title'][:64]} ({strategy})",
                 )
+
+            original_res: TestExecutionResult | None = None
+            if commit_sha:
+                with original_tests(spec, commit_sha, task["test_command"]) as swapped:
+                    if swapped:
+                        self.db.touch_execution_heartbeat(run_id)
+                        original_res = run_regression_tests(spec.worktree_dir, task["test_command"], timeout=timeout)
+            self.db.touch_execution_heartbeat(run_id)
 
             effective_review_fn = self.review_fn
             req_reviewer = (task.get("reviewer_agent") or "").strip().lower()
@@ -278,6 +289,7 @@ class HermesExecutionController:
                 commit_sha=commit_sha,
                 test_result=test_res,
                 baseline_test_count=baseline_test_count,
+                original_test_result=original_res,
                 review_fn=effective_review_fn,
             )
 
@@ -335,35 +347,50 @@ class HermesExecutionController:
                 error=root_cause,
             )
 
-            max_corr = int(task["max_corrective_attempts"])
-            if corrective_attempts < max_corr:
-                next_corr = corrective_attempts + 1
-                next_strategy = select_distinct_strategy(history, next_corr)
-                self.db.add_corrective_action(
-                    task_id=task["id"],
-                    source_run_id=run_id,
-                    root_cause=root_cause,
-                    strategy=next_strategy,
-                )
-                updated_task = self.db.update_task(
-                    task["id"],
-                    status="queued",
-                    corrective_attempts=next_corr,
-                    last_error=root_cause,
-                    next_corrective_action=f"Corrective attempt {next_corr}/{max_corr} ({next_strategy}): {root_cause[:180]}",
-                )
-                return {"task": updated_task, "execution": fin_exec, "verdict": verdict, "verified": False, "retry_scheduled": True}
-
-            updated_task = self.db.update_task(
-                task["id"],
-                status="escalated",
-                last_error=root_cause,
-                next_corrective_action=f"Escalated after {corrective_attempts} distinct corrective attempts: {root_cause[:180]}",
-            )
-            return {"task": updated_task, "execution": fin_exec, "verdict": verdict, "verified": False, "escalated": True}
+            return {"execution": fin_exec, "verdict": verdict, **self._retry_or_escalate(task, run_id, history, root_cause)}
         finally:
             if spec is not None and not keep_worktree:
                 remove_task_worktree(spec, delete_branch=True)
+
+    def _retry_or_escalate(self, task: dict[str, Any], run_id: str | None, history: list[str], root_cause: str) -> dict[str, Any]:
+        used, max_corr = int(task.get("corrective_attempts") or 0), int(task["max_corrective_attempts"])
+        if used < max_corr:
+            next_corr = used + 1
+            next_strategy = select_distinct_strategy(history, next_corr)
+            self.db.add_corrective_action(
+                task_id=task["id"],
+                source_run_id=run_id,
+                root_cause=root_cause,
+                strategy=next_strategy,
+            )
+            updated_task = self.db.update_task(
+                task["id"],
+                status="queued",
+                corrective_attempts=next_corr,
+                last_error=root_cause,
+                next_corrective_action=f"Corrective attempt {next_corr}/{max_corr} ({next_strategy}): {root_cause[:180]}",
+            )
+            return {"task": updated_task, "verified": False, "retry_scheduled": True}
+
+        updated_task = self.db.update_task(
+            task["id"],
+            status="escalated",
+            last_error=root_cause,
+            next_corrective_action=f"Escalated after {used} distinct corrective attempts: {root_cause[:180]}",
+        )
+        return {"task": updated_task, "verified": False, "escalated": True}
+
+    def _record_crash(self, task_id: str, exc: Exception) -> dict[str, Any]:
+        """Turn an unexpected error into a failed attempt, so that one task cannot stop the others."""
+        reason = f"The attempt stopped with {type(exc).__name__}: {exc}"[:600]
+        run_id = None
+        for run in self.db.list_executions(task_id=task_id, status="running"):
+            run_id = run["run_id"]
+            self.db.finish_execution(run_id, status="failed", error=reason, evidence_reasons=[reason])
+        task = self.db.get_task(task_id)
+        if task is None or task["status"] != "running":
+            return {"task": task, "verified": False}
+        return self._retry_or_escalate(task, run_id, list(task.get("strategy_history") or []), reason)
 
     def run_once(self, *, task_id: str | None = None, baseline_test_count: int = 0, run_corrective_loop: bool = True) -> dict[str, Any]:
         """Run one watchdog sweep and execute the next eligible queued task through its bounded AEIL loop."""
@@ -377,7 +404,10 @@ class HermesExecutionController:
         attempts: list[dict[str, Any]] = []
         current: dict[str, Any] | None = claimed
         while current is not None:
-            res = self._execute_single_attempt(current, baseline_test_count=baseline_test_count)
+            try:
+                res = self._execute_single_attempt(current, baseline_test_count=baseline_test_count)
+            except Exception as exc:  # noqa: BLE001 - recorded on the task
+                res = self._record_crash(current["id"], exc)
             attempts.append(res)
             if not run_corrective_loop or not res.get("retry_scheduled"):
                 break

@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every heartbeat for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
 
 ### Fixed
+- **Seven review findings fixed:** the original tests must pass even if an agent changes them; stalls use up the retry limit; a task is not taken over while its tests run; one failing task no longer stops the loop; a failed commit keeps the work instead of deleting it; a job sent twice runs once; and hub jobs run in their project's folder.
 - An agent's reply no longer counts as verification, and heartbeat alerts are now sent.
 - Claude Code, Codex and the tests they write can no longer write, push or use the network outside their own copy. Antigravity and Gemini can plan and review but not edit. See [How agents stay in their copy](docs/execution-controller.md#how-agents-stay-in-their-copy).
 - `GET /jobs` and `GET /approvals` need the operator token.

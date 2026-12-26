@@ -440,15 +440,13 @@ class ControllerDB:
             return self._row_to_execution(row)
 
     def touch_execution_heartbeat(self, run_id: str, *, worker_pid: int | None = None, now_ts: float | None = None) -> None:
+        """Say that the run is alive. Without a worker_pid, no agent process is running at the moment."""
         ts = float(now_ts if now_ts is not None else time.time())
         with self.transaction(immediate=True) as conn:
-            if worker_pid is not None:
-                conn.execute(
-                    "UPDATE executions SET heartbeat_at = ?, worker_pid = ? WHERE run_id = ?",
-                    (ts, worker_pid, run_id),
-                )
-            else:
-                conn.execute("UPDATE executions SET heartbeat_at = ? WHERE run_id = ?", (ts, run_id))
+            conn.execute(
+                "UPDATE executions SET heartbeat_at = ?, worker_pid = ? WHERE run_id = ?",
+                (ts, worker_pid, run_id),
+            )
 
     def finish_execution(
         self,

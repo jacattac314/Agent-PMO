@@ -9,6 +9,7 @@ from typing import Any
 from .db import ControllerDB
 
 DEFAULT_STALL_TIMEOUT_SECONDS = 300.0
+DEAD_WORKER_SECONDS = 5.0  # an agent that just finished gets this long to report it
 
 
 def _pid_alive(pid: int | None) -> bool:
@@ -50,7 +51,7 @@ class ExecutionWatchdog:
         for ex in running_execs:
             age = now - float(ex["heartbeat_at"])
             pid = ex.get("worker_pid")
-            pid_dead = pid is not None and not _pid_alive(pid)
+            pid_dead = pid is not None and age > DEAD_WORKER_SECONDS and not _pid_alive(pid)
             if age <= self.stall_timeout_seconds and not pid_dead:
                 continue
 
@@ -84,6 +85,7 @@ class ExecutionWatchdog:
                     self.db.update_task(
                         task["id"],
                         status="queued",
+                        corrective_attempts=used + 1,
                         last_error=reason,
                         next_corrective_action=f"Re-dispatch with bounded timeout after stall ({strategy}).",
                     )

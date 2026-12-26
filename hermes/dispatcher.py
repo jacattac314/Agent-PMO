@@ -9,7 +9,7 @@ import urllib.request
 from typing import Any, Callable
 
 from hermes.notifications import NotificationDispatcher
-from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
+from hermes.policy import Decision, PolicyEngine, PolicyRequest, State, resolve_project_by_name
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
 from hermes.storage import HermesStore
@@ -323,10 +323,16 @@ class NodeDispatcher:
 
         # Local hub execution vs remote worker execution
         if job["node_id"] == self.hub_node_id or node.get("role") == "hub":
-            self.store.update_job(job_id, state=State.RUNNING.value)
+            found, folder, reason = resolve_project_by_name(job["project"], self.policy.allowed_roots)
+            if not found:
+                job = self.store.update_job(job_id, state=State.DENIED.value, error=reason) or job
+                return {"job": job, "dispatched": False, "reason": reason}
+            if not self.store.start_job(job_id):
+                return {"job": self.store.get_job(job_id) or job, "dispatched": False, "idempotent_replay": True}
             turn = self.local_router.dispatch_turn(
                 message=str(job["payload"].get("message", f"Execute {job['action']} for {job['project']}")),
                 project=job["project"],
+                cwd=str(folder),
                 explicit_agents=job["payload"].get("agents"),
                 mode=str(job["payload"].get("mode", "coordinate")),
                 sender="job-dispatcher",
@@ -360,6 +366,10 @@ class NodeDispatcher:
 
         if status == 200:
             self.store.set_node_status(job["node_id"], online=True)
+            if resp.get("idempotent_replay") and resp.get("state") in (State.READY.value, State.RUNNING.value):
+                # An earlier request for this job is still running there. The next flush collects its result.
+                job = self.store.update_job(job_id, state=State.QUEUED.value, error="still running on the device") or job
+                return {"job": job, "dispatched": False, "queued": True, "reason": "still running on the device"}
             # Judged from the check results themselves, so an older worker's "verified" is not taken on trust.
             checks = (resp.get("evidence") or {}).get("checks") or {}
             proven = checks.get("passed") is True and bool(checks.get("checks"))

@@ -1,6 +1,6 @@
 # NNNN: Short Decision Title
 
-- **Status:** Proposed | Accepted | Superseded by [NNNN](NNNN-title.md) | Deprecated
+- **Status:** Proposed | Accepted | Superseded by `NNNN` | Deprecated
 - **Date:** YYYY-MM-DD
 - **Tracks:** `pmo` | `hermes` | `tri-chat` | `voice`
 

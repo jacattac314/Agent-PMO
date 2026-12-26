@@ -9,3 +9,6 @@ NNNN-title\.md$
 ^overseer/
 # External sites that block automated bots (LinkedIn)
 ^https://www\.linkedin\.com/
+# Template placeholders
+NNNN-title\.md$
+

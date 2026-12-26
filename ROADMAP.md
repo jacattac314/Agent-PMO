@@ -11,21 +11,21 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Next
 
-- [x] `[hermes]` **Zero-friction onboarding:** auto-scaffold new projects + auto-detect `pytest`/`npm test` checks on `/goals/launch`
-- [x] `[hermes]` **Worktree Live Preview:** serve `/preview/{project}/?proposal_id=...` directly inside `/home` with SSE auto-reload
-- [x] `[hermes]` **Hold-to-Comment steering:** 450ms touch-and-hold / right-click on Live Preview or tasks drops a pinned `(x, y, selector, comment)` that dispatches a targeted worktree fix (`POST /projects/{project}/steer`)
-- [x] `[hermes]` **Approval & Steering Inbox + `EmeraldConvergence`:** top Ask/Voice bar, live `EmeraldConvergence` loop, commit-pinned `Approve & Merge` gates, collapsible queue drawer, iOS PWA icon/meta tags, and `ios/HermesApp/` SwiftUI shell
-- [x] `[hermes]` **Multi-node async/SSE & SQLite WAL durability:** `node_id` forwarding on `/goals/runs`, token-level `on_chunk` streaming, and SQLite WAL persistence for checklists and goal runs
-- [ ] `[voice]` Install `mlx-whisper`, benchmark latency on Mac Studio & MacBook, and verify end-to-end mic capture in `/home`
-- [x] `[hermes]` Parse explicit `dependencies` in `plan_project_from_spec()` so parallel tasks never touch the same file
+- [ ] `[hermes]` **Port Mission Control to `hermes/`:** `/home`, Goal Clarify and Enter-to-Launch (`/goals/clarify`, `/goals/runs`), the cross-project queue (`/heartbeat/queue`), Hold-to-Comment steering (`/projects/{project}/steer`) and proposal Approve & Merge. These run today in the private `hermes_v2` app on the Mac Studio; the UI and the snapshot are kept for porting (see [One Hermes](docs/one-hermes.md))
+- [ ] `[hermes]` **Zero-friction onboarding and Worktree Live Preview** in `hermes/`, with `watchfiles` SSE auto-reload (built in the private `hermes_v2` app)
+- [ ] `[voice]` Install `mlx-audio` (`parakeet-mlx`), benchmark latency vs `whisper.cpp` on Mac Studio & MacBook, and wire the mic button in `/home`
+- [x] `[hermes]` Parse explicit `dependencies` and file overlaps (`hermes/dag_planner.py`) so parallel worktrees never touch the same file
+- [x] `[hermes]` Worktree OS sandboxing (`srt`/Seatbelt), offline pre-merge secret scanning (`kingfisher`/`betterleaks`), `git merge-tree` preflight, and policy-gated MCP gateway (`hermes/mcp_hub.py`)
+- [x] `[hermes]` **One Hermes:** the execution controller now lives at `hermes/execution`; older copies are listed in [One Hermes](docs/one-hermes.md)
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later
 
-- [ ] `[hermes]` Lightweight tracing and metrics: latency, exit codes, quota failovers ([shortlist](docs/tooling.md))
-- [ ] `[hermes]` Shared policy across hub and workers (evaluate Open Policy Agent)
-- [ ] `[pmo]` Failure-recovery drills: node disconnect, quota exhaustion, mid-run restart
-- [ ] `[voice]` Benchmark `mlx-whisper` vs `whisper.cpp`; push-to-talk vs wake word on desktop
+- [x] `[hermes]` Lightweight local tracing, W3C `traceparent` hub-to-worker propagation, and loopback OTLP export for `otel-desktop-viewer` ([shortlist](docs/tooling.md))
+- [x] `[hermes]` Shared Rego v1 policy bundle (`config/policy/hermes.rego`) with in-process `regopy` evaluator (`hermes/opa_policy.py`)
+- [ ] `[hermes]` Hardware rollout of `HERMES_SANDBOX_MODE=strict`, `py_webauthn` Face ID Passkey approvals, and `litestream` LaunchAgent WAL backup
+- [ ] `[pmo]` Failure-recovery drills: node disconnect, quota exhaustion, mid-run restart (DBOS SQLite live drill)
+- [ ] `[voice]` Benchmark `mlx-audio` (`parakeet-mlx`) vs `whisper.cpp`; push-to-talk vs wake word on desktop
 
 ## Done
 
@@ -54,7 +54,7 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ### Quality
 
-- [x] pytest suite (102/102) and Playwright gates across phone and desktop, light and dark, XSS sanitization
+- [x] `hermes/` pytest suite in CI; the private `hermes_v2` app reports pytest 102/102 and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
 ### PMO
 

@@ -1,0 +1,13 @@
+{
+  "topic": "mcp.one-boundary",
+  "kind": "decision",
+  "value": "proposed",
+  "claim": "PR 7 has an MCP hub for actions and PR 3 has one for shared memory. Put both behind one set of policy checks once the pull requests are combined.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/DECISIONS.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

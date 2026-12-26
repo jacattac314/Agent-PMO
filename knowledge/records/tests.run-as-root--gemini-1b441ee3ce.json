@@ -1,0 +1,13 @@
+{
+  "topic": "tests.run-as-root",
+  "kind": "failure",
+  "value": "overwrote a system file",
+  "claim": "A test run as root wrote through a link and replaced /etc/passwd in a throwaway container. Tests must write only to temporary folders.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/FAILURES.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

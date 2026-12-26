@@ -27,7 +27,7 @@ jobs:
 
       - name: Check shared project memory
         run: |
-          python3 -m unittest tests.test_knowledge
+          python3 -m unittest tests.test_knowledge tests.test_knowledge_mcp
           python3 scripts/knowledge.py check --base origin/main
 
       - name: Secret scan (gitleaks)

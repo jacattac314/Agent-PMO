@@ -1,0 +1,13 @@
+{
+  "topic": "merge.order",
+  "kind": "decision",
+  "value": "PR 8 first",
+  "claim": "Merge PR 8 before anything takes main, because main still contains a real tailnet hostname.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/DECISIONS.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

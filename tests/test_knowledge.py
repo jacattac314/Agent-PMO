@@ -159,6 +159,10 @@ class KnowledgeTest(unittest.TestCase):
             with self.subTest(message=message):
                 self.refused(message, rec(**over))
 
+    def test_lists_of_the_wrong_thing_are_refused_not_a_crash(self):
+        self.refused("must list names", rec(supersedes=[{}]))
+        self.refused("must list names", rec(depends_on=[["x"]]))
+
     def test_every_agent_sees_the_same_state_id_whatever_the_order(self):
         a, b = rec(), rec(topic="exec", agent="gemini", claim="Exact commands run after approval.")
         self.add(a, b)

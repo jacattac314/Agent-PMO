@@ -82,6 +82,8 @@ def validate(record: object) -> None:
     for key in LISTS:
         if not isinstance(record.get(key), list):
             raise Refused(f"{key} must be a list")
+    if not all(isinstance(name, str) for key in ("depends_on", "supersedes") for name in record[key]):
+        raise Refused("depends_on and supersedes must list names")
     if not SLUG.fullmatch(record["topic"]):
         raise Refused("topic must be lowercase words joined by - or .")
     if record["kind"] not in KINDS:

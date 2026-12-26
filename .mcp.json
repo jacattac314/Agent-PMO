@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "project-memory": { "command": "python3", "args": ["scripts/knowledge_mcp.py", "--agent", "claude"] }
+  }
+}

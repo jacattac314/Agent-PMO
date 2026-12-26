@@ -1,0 +1,13 @@
+{
+  "topic": "delivery.reply-as-proof",
+  "kind": "failure",
+  "value": "do not repeat",
+  "claim": "An early Hermes counted an agent's text reply as proof that work was verified, without running any check.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/FAILURES.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

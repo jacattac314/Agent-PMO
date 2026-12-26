@@ -36,9 +36,22 @@ Each finding is one file in `knowledge/records/`. Files are never edited or dele
 - `agent`: `claude`, `gemini` or `chatgpt` (Codex uses `chatgpt`).
 - `evidence`: only checks you ran yourself. Each needs what you ran, what happened, and a commit or link. Leave it empty if you ran nothing.
 
-Save with `python3 scripts/knowledge.py add < records.json`, then commit the new files with STATE.json and MEMORY.md. If you can't run code or write to the repository, reply with a JSON list of records and the owner will pass it to an agent that can.
+Save with `python3 scripts/knowledge.py add < records.json`, or with the `project-memory` tools below. Then commit the new files with STATE.json and MEMORY.md. If you can't run code or write to the repository, reply with a JSON list of records and the owner will pass it to an agent that can.
 
 If Git reports a conflict in STATE.json or MEMORY.md, run `python3 scripts/knowledge.py build` and commit the result.
+
+## The project-memory tools
+
+Claude Code, Codex and Gemini CLI start `scripts/knowledge_mcp.py` by themselves when they open this folder, after you approve it once. It uses the same files and rules as the script, and it fills in your name and the time.
+
+| Tool | Use |
+| :--- | :--- |
+| `knowledge_state` | Read the whole memory with its `state_id` |
+| `knowledge_search`, `knowledge_history` | Find records by word, or read every record on one topic |
+| `knowledge_record` | Save a finding |
+| `task_claim` | Take a task, after checking every branch on GitHub |
+
+The ChatGPT and Gemini apps cannot reach this server, so they read the files on GitHub.
 
 ## How much to trust a record
 

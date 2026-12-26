@@ -1,0 +1,26 @@
+{
+  "topic": "worktree.failed-commit-deletes-work",
+  "kind": "defect",
+  "value": "partly",
+  "claim": "PR 11 keeps the work when a commit is rejected. It can still be lost if git status fails, a commit leaves files out, or Git reports a merge that did not happen. PR 12 fixes those too and conflicts with PR 11.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/12",
+  "recorded_at": "2026-12-26T04:22:08Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "the tests from PR 12 run against PR 11",
+      "result": "the three extra cases failed",
+      "ref": "46cfd9f"
+    },
+    {
+      "check": "PR 12 combined with PR 11 locally, every module in tests/",
+      "result": "197 passed, not pushed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/12"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "worktree.failed-commit-deletes-work--claude-73f11aaf62"
+  ]
+}

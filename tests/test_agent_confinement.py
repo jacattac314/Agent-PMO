@@ -263,6 +263,17 @@ class RealTestRuns(Confined):
         self.assert_contained(result.output)
         self.assertTrue((self.copy / "by-test").exists(), "tests must still be able to write in the copy")
 
+    def test_tests_may_use_git_and_a_local_port(self) -> None:
+        need(self, detect_sandbox_runtime()["preferred"] != "none", "a sandbox")
+        (self.copy / "test_x.py").write_text(
+            "import socket, subprocess, tempfile, unittest\nclass T(unittest.TestCase):\n    def test_all(self):\n"
+            "        with tempfile.TemporaryDirectory() as folder:\n"
+            "            subprocess.run(['git', 'init', folder], check=True, stdout=subprocess.DEVNULL)\n"
+            "        with socket.create_server(('127.0.0.1', 0)) as server:\n"
+            "            socket.create_connection(server.getsockname(), timeout=5).close()\n")
+        result = evidence.run_regression_tests(self.copy, f"{sys.executable} -m unittest test_x")
+        self.assertTrue(result.passed, result.output)
+
     def test_tests_do_not_run_without_a_sandbox(self) -> None:
         (self.copy / "test_x.py").write_text(f"open('{self.base}/outside', 'w')\n")
         with mock.patch("hermes.sandbox.shutil.which", return_value=None):
@@ -302,6 +313,8 @@ class Settings(unittest.TestCase):
         profile = build_macos_seatbelt_profile(SandboxPolicy(worktree_path=Path("/w")))
         # A `local ip` rule on outbound traffic matches every unconnected socket, which would open the whole internet.
         self.assertNotIn("network-outbound (local ip", profile)
+        for needed in ('(allow file-write* (literal "/dev/null"))', '(allow network-bind (local ip "localhost:*"))'):
+            self.assertIn(needed, profile, "Hermes's own tests need it")
 
 
 if __name__ == "__main__":

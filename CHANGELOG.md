@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - **Asana tasks and hub jobs run the original tests too:** an agent can no longer pass a task, or have a job shown as ready for approval, by changing or deleting the tests that fail.
-- **Hermes can check its own repository:** some tests start a sandbox, which cannot be done inside the one that checks run in. They now use the one they are in.
+- **Hermes can check its own repository:** some tests start a sandbox, which cannot be done inside the one that checks run in. They now use the one they are in, and the Mac sandbox lets checks use `/dev/null` and local ports.
 - **Any file name works:** files with accented or other special names, and files moved with `git mv`, can be committed and checked.
 - **Seven review findings fixed:** the original tests must pass even if an agent changes them; stalls use up the retry limit; a task is not taken over while its tests run; one failing task no longer stops the loop; a failed commit keeps the work instead of deleting it; a job sent twice runs once; and hub jobs run in their project's folder.
 - An agent's reply no longer counts as verification, and heartbeat alerts are now sent.

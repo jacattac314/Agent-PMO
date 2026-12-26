@@ -137,10 +137,14 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
         "(version 1)",
         "(allow default)",
         "(deny network*)",
+        # Tests start local servers.
+        "(allow network-bind (local ip \"localhost:*\"))",
         "(allow network-inbound (local ip \"localhost:*\"))",
         # `remote ip`, not `local ip`: the latter matches every unconnected socket, so it would allow the whole internet.
         "(allow network-outbound (remote ip \"localhost:*\"))",
         "(deny file-write*)",
+        # Git does not start without it.
+        "(allow file-write* (literal \"/dev/null\"))",
         f'(allow file-write* (subpath "{wt_resolved}"))',
     ]
     if policy.allow_tmp:

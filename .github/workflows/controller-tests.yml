@@ -25,3 +25,18 @@ jobs:
         env:
           HERMES_DISABLE_LOCAL_PROBE: "1"
         run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_review_findings tests.test_oss_plugin_upgrades -v
+      - name: Run the whole suite the way Hermes does, inside the sandbox
+        env:
+          HERMES_DISABLE_LOCAL_PROBE: "1"
+        run: |
+          python3 -W ignore - <<'EOF'
+          import sys
+          from pathlib import Path
+          from hermes.verification import fresh_checkout
+          from hermes.worktree import run_trusted_checks
+          suite = [sys.executable, "-W", "ignore", "-m", "unittest", "discover", "-s", "tests"]
+          with fresh_checkout(Path("."), "HEAD") as src:
+              ran = run_trusted_checks(src, [suite], timeout=300, sandbox_mode="strict")["checks"][0]
+          print(ran["sandbox_backend"], ran["duration_ms"], "ms", ran["output"], sep="\n")
+          sys.exit(ran["exit_code"])
+          EOF

@@ -11,5 +11,6 @@ Step-by-step procedures for starting, verifying and recovering Agent PMO service
 | [0004](0004-heartbeat-pilot-operations.md) | Enable, monitor, and halt the opt-in hourly Heartbeat pilot |
 | [0004, ntfy rollout](0004-heartbeat-pilot-and-ntfy-rollout.md) | Roll out ntfy alerts and the Heartbeat pilot for the packaged runtime |
 | [0005](0005-asana-delivery-controller.md) | Connect an Asana project, approve deliverables, and recover the delivery controller |
+| [0006](0006-remote-control-mvp.md) | Control every machine from the phone through Remote Control and SSH on the tailnet |
 
 To add one, copy [0000-template.md](0000-template.md).

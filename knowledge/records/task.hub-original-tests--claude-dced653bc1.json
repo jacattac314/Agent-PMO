@@ -1,0 +1,13 @@
+{
+  "topic": "task.hub-original-tests",
+  "kind": "task",
+  "value": "active",
+  "claim": "Make hub worktree jobs run the original tests too, so replaced tests cannot reach ready_for_approval. Pushed to claude/one-hermes.",
+  "agent": "claude",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-26T15:05:29Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

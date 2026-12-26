@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 860" width="880" height="860" role="img" aria-labelledby="t d">
+<title id="t">Hermes 7-Layer Target System Architecture</title>
+<desc id="d">Seven-layer Hermes control plane: User Experience (iPhone, Mac, Surface), Secure Communication Gateway, Hermes Control Plane, Multi-Agent Workforce with EAC governance, Distributed Execution Plane (Mac Studio, MacBook, Surface), AEIL Autonomous Quality Gate with retry feedback loop, and Persistent System of Record.</desc>
+<defs>
+  <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#182a3f"/></pattern>
+  <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="m0 0 8 4-8 4z" fill="#84a9cf"/></marker>
+  <marker id="arr-amber" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="m0 0 8 4-8 4z" fill="#f0b765"/></marker>
+</defs>
+<rect x="1" y="1" width="878" height="858" rx="22" fill="#09131f" stroke="#2f455f"/>
+<rect x="2" y="2" width="876" height="856" rx="21" fill="url(#grid)" opacity=".45"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+  <text x="40" y="38" fill="#65e5bd" font-size="13" font-weight="700" letter-spacing="2">AGENT PMO · HERMES v2.1 SYSTEM ARCHITECTURE</text>
+  <text x="40" y="68" fill="#f3f7ff" font-size="26" font-weight="700">7-Layer Control Plane, Execution &amp; AEIL Quality Gate</text>
+
+  <!-- Layer 1: User Experience -->
+  <rect x="40" y="90" width="760" height="92" rx="14" fill="#111d2d" stroke="#475f7b"/>
+  <text x="420" y="112" text-anchor="middle" fill="#e5effb" font-size="13" font-weight="700" letter-spacing="1.2">1. USER EXPERIENCE</text>
+  <rect x="64" y="122" width="220" height="30" rx="8" fill="#1a293c" stroke="#3b506b"/><text x="174" y="142" text-anchor="middle" fill="#f3f7ff" font-size="13" font-weight="600">iPhone (PWA + ntfy)</text>
+  <rect x="310" y="122" width="220" height="30" rx="8" fill="#1a293c" stroke="#3b506b"/><text x="420" y="142" text-anchor="middle" fill="#f3f7ff" font-size="13" font-weight="600">Mac (PWA + tri-chat)</text>
+  <rect x="556" y="122" width="220" height="30" rx="8" fill="#1a293c" stroke="#3b506b"/><text x="666" y="142" text-anchor="middle" fill="#f3f7ff" font-size="13" font-weight="600">Surface (Windows)</text>
+  <text x="420" y="170" text-anchor="middle" fill="#a8bed6" font-size="12">Voice (local STT) · Group chat · Human approvals · Redacted notifications</text>
+
+  <path d="M420 182v22" stroke="#84a9cf" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Layer 2: Secure Communication Gateway -->
+  <rect x="40" y="206" width="760" height="58" rx="12" fill="#111d2d" stroke="#4d6785"/>
+  <text x="420" y="229" text-anchor="middle" fill="#e5effb" font-size="13" font-weight="700" letter-spacing="1.2">2. SECURE COMMUNICATION GATEWAY</text>
+  <text x="420" y="250" text-anchor="middle" fill="#a8bed6" font-size="12">HttpOnly Session &amp; Constant-Time Bearer Auth · Tailscale HTTPS (:8443) · CSRF Origin · node_id Routing</text>
+
+  <path d="M420 264v22" stroke="#84a9cf" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Layer 3: Hermes Control Plane -->
+  <rect x="40" y="288" width="760" height="126" rx="14" fill="#0f1c36" stroke="#4772c9"/>
+  <text x="420" y="311" text-anchor="middle" fill="#82b8ff" font-size="14" font-weight="700" letter-spacing="1.2">3. HERMES — CONTROL PLANE &amp; EAC GOVERNANCE</text>
+  <rect x="64" y="322" width="224" height="32" rx="8" fill="#16284d" stroke="#35589e"/><text x="176" y="343" text-anchor="middle" fill="#eef5ff" font-size="12">Intent, planning &amp; EAC</text>
+  <rect x="308" y="322" width="224" height="32" rx="8" fill="#16284d" stroke="#35589e"/><text x="420" y="343" text-anchor="middle" fill="#eef5ff" font-size="12">Shared permission engine</text>
+  <rect x="552" y="322" width="224" height="32" rx="8" fill="#16284d" stroke="#35589e"/><text x="664" y="343" text-anchor="middle" fill="#eef5ff" font-size="12">Agent delegation &amp; failover</text>
+  <rect x="64" y="366" width="224" height="32" rx="8" fill="#16284d" stroke="#35589e"/><text x="176" y="387" text-anchor="middle" fill="#eef5ff" font-size="12">Portfolio &amp; parallel checklists</text>
+  <rect x="308" y="366" width="224" height="32" rx="8" fill="#16284d" stroke="#35589e"/><text x="420" y="387" text-anchor="middle" fill="#eef5ff" font-size="12">Heartbeat pilot scheduler</text>
+  <rect x="552" y="366" width="224" height="32" rx="8" fill="#16284d" stroke="#35589e"/><text x="664" y="387" text-anchor="middle" fill="#eef5ff" font-size="12">SQLite WAL + FTS5 memory</text>
+
+  <path d="M420 414v22" stroke="#84a9cf" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Layer 4: Multi-Agent Workforce -->
+  <rect x="40" y="438" width="760" height="94" rx="14" fill="#1c1532" stroke="#7d60c8"/>
+  <text x="420" y="460" text-anchor="middle" fill="#ccb8ff" font-size="13" font-weight="700" letter-spacing="1.2">4. MULTI-AGENT WORKFORCE (VENDOR-NEUTRAL PROVIDERS)</text>
+  <rect x="64" y="472" width="166" height="24" rx="6" fill="#291f48"/><text x="147" y="489" text-anchor="middle" fill="#f3eeff" font-size="12">Claude (CLI)</text>
+  <rect x="246" y="472" width="166" height="24" rx="6" fill="#291f48"/><text x="329" y="489" text-anchor="middle" fill="#f3eeff" font-size="12">Codex / GPT (CLI)</text>
+  <rect x="428" y="472" width="166" height="24" rx="6" fill="#291f48"/><text x="511" y="489" text-anchor="middle" fill="#f3eeff" font-size="12">Gemini (CLI)</text>
+  <rect x="610" y="472" width="166" height="24" rx="6" fill="#291f48"/><text x="693" y="489" text-anchor="middle" fill="#f3eeff" font-size="12">Antigravity (adapter)</text>
+  <rect x="155" y="501" width="166" height="22" rx="6" fill="#291f48"/><text x="238" y="516" text-anchor="middle" fill="#dfd5fa" font-size="11">Grok (optional)</text>
+  <rect x="337" y="501" width="166" height="22" rx="6" fill="#291f48"/><text x="420" y="516" text-anchor="middle" fill="#dfd5fa" font-size="11">Muse (optional)</text>
+  <rect x="519" y="501" width="166" height="22" rx="6" fill="#291f48"/><text x="602" y="516" text-anchor="middle" fill="#dfd5fa" font-size="11">Local (Ollama/LM Studio)</text>
+
+  <path d="M420 532v22" stroke="#84a9cf" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Layer 5: Distributed Execution Plane -->
+  <rect x="40" y="556" width="760" height="92" rx="14" fill="#0d2526" stroke="#3aa892"/>
+  <text x="420" y="578" text-anchor="middle" fill="#65e5bd" font-size="13" font-weight="700" letter-spacing="1.2">5. DISTRIBUTED EXECUTION PLANE</text>
+  <rect x="64" y="588" width="220" height="34" rx="8" fill="#133536" stroke="#2c7c6d"/>
+  <text x="174" y="603" text-anchor="middle" fill="#f3f7ff" font-size="12" font-weight="700">Mac Studio</text>
+  <text x="174" y="617" text-anchor="middle" fill="#a2dad0" font-size="11">Primary hub &amp; worker</text>
+  <rect x="310" y="588" width="220" height="34" rx="8" fill="#133536" stroke="#2c7c6d"/>
+  <text x="420" y="603" text-anchor="middle" fill="#f3f7ff" font-size="12" font-weight="700">MacBook</text>
+  <text x="420" y="617" text-anchor="middle" fill="#a2dad0" font-size="11">Mobile macOS worker (:8766)</text>
+  <rect x="556" y="588" width="220" height="34" rx="8" fill="#133536" stroke="#2c7c6d"/>
+  <text x="666" y="603" text-anchor="middle" fill="#f3f7ff" font-size="12" font-weight="700">Surface</text>
+  <text x="666" y="617" text-anchor="middle" fill="#a2dad0" font-size="11">Windows worker (:8766)</text>
+  <text x="420" y="639" text-anchor="middle" fill="#9ed8ce" font-size="12">Isolated git worktrees · CLI · Browser · Files · Read-only APIs · Offline queue &amp; revalidation</text>
+
+  <path d="M420 648v22" stroke="#84a9cf" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Layer 6: AEIL Autonomous Quality Gate -->
+  <rect x="40" y="672" width="760" height="72" rx="14" fill="#261909" stroke="#d99438"/>
+  <text x="420" y="695" text-anchor="middle" fill="#f0b765" font-size="13" font-weight="700" letter-spacing="1.2">6. AEIL — AUTONOMOUS QUALITY GATE</text>
+  <text x="420" y="716" text-anchor="middle" fill="#fce9cc" font-size="13">Implement → Test → Independent audit (distinct agent)</text>
+  <text x="420" y="734" text-anchor="middle" fill="#f3d2a2" font-size="12">Correct → Retest → Verify → Immutable SHA-256 Checkpoint (bounded retry budget)</text>
+
+  <!-- AEIL feedback loop arrow back to Layer 5 -->
+  <path d="M800 708 H842 V602 H804" fill="none" stroke="#f0b765" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+  <text x="854" y="662" fill="#f0b765" font-size="11" font-weight="700" transform="rotate(-90 854 662)" text-anchor="middle">Correct &amp; Retest</text>
+
+  <path d="M420 744v22" stroke="#84a9cf" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Layer 7: Persistent System of Record -->
+  <rect x="40" y="768" width="760" height="72" rx="14" fill="#111d2d" stroke="#475f7b"/>
+  <text x="420" y="790" text-anchor="middle" fill="#e5effb" font-size="13" font-weight="700" letter-spacing="1.2">7. PERSISTENT SYSTEM OF RECORD</text>
+  <rect x="64" y="800" width="166" height="28" rx="7" fill="#1a293c"/><text x="147" y="818" text-anchor="middle" fill="#eef5ff" font-size="12">GitHub &amp; assurance/</text>
+  <rect x="246" y="800" width="166" height="28" rx="7" fill="#1a293c"/><text x="329" y="818" text-anchor="middle" fill="#eef5ff" font-size="12">SQLite WAL + FTS5</text>
+  <rect x="428" y="800" width="166" height="28" rx="7" fill="#1a293c"/><text x="511" y="818" text-anchor="middle" fill="#eef5ff" font-size="12">SHA-256 Evidence</text>
+  <rect x="610" y="800" width="166" height="28" rx="7" fill="#1a293c"/><text x="693" y="818" text-anchor="middle" fill="#eef5ff" font-size="12">Hash-Chained Audit &amp; Traces</text>
+</g></svg>

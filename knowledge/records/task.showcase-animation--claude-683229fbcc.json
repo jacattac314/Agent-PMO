@@ -1,0 +1,13 @@
+{
+  "topic": "task.showcase-animation",
+  "kind": "task",
+  "value": "active",
+  "claim": "Make an animation that shows what Agent PMO does, in docs/showcase, with a video and a page that plays it.",
+  "agent": "claude",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-26T22:25:05Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

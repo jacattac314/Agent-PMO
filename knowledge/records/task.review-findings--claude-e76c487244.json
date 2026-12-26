@@ -1,0 +1,15 @@
+{
+  "topic": "task.review-findings",
+  "kind": "task",
+  "value": "active",
+  "claim": "Fix the seven review findings carried over from PRs 4 and 5, with a test for each.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:10:05Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": [
+    "task.review-findings--claude-8970350f45"
+  ]
+}

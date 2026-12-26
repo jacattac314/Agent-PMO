@@ -142,6 +142,10 @@ class KnowledgeTest(unittest.TestCase):
         git("add", "."); git("commit", "-qm", "made up")
         self.assertTrue(any("deadbeef does not exist" in e for e in self.store.check(base="base")))
 
+    def test_a_record_cannot_be_dated_in_the_future(self):
+        with self.assertRaisesRegex(knowledge.Refused, "in the future"):
+            self.add(rec(recorded_at="2999-01-01T00:00:00Z"))
+
     def test_private_information_is_refused(self):
         for text in ("mail someone@example.com", "see mac.tail1234.ts.net", "node 100.101.2.3",
                      "in /Users/sam/code", "token ghp_" + "a" * 36, "key sk-" + "b" * 32):

@@ -1,0 +1,24 @@
+{
+  "topic": "knowledge-store.server-survives-bad-input",
+  "kind": "defect",
+  "value": "no",
+  "claim": "One bad request stops the MCP server in assurance/knowledge_mcp.py.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Sent the same proposal_id twice, then ping",
+      "result": "the process exits with sqlite3.IntegrityError",
+      "ref": "7da3244"
+    },
+    {
+      "check": "Sent params as a list, then ping",
+      "result": "the process exits with AttributeError",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

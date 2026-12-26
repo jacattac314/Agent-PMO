@@ -21,7 +21,7 @@ import json
 import re
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 RECORDS = "knowledge/records"
@@ -96,6 +96,8 @@ def validate(record: object) -> None:
         raise Refused("recorded_at must be an ISO 8601 time") from None
     if stamp.utcoffset() is None:
         raise Refused("recorded_at needs a time zone")
+    if stamp > datetime.now(timezone.utc) + timedelta(minutes=5):
+        raise Refused("recorded_at is in the future")
     for item in record["evidence"]:
         if (not isinstance(item, dict) or set(item) != {"check", "result", "ref"}
                 or not all(isinstance(v, str) and v.strip() for v in item.values()) or not REF.fullmatch(item["ref"])):

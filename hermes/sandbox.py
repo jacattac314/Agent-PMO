@@ -68,6 +68,10 @@ CODEX_CONFINED: tuple[str, ...] = (
 )
 
 
+# Set for a confined command. No system starts a sandbox inside another, so what that command runs stays in the one it has.
+INSIDE = "HERMES_INSIDE_SANDBOX"
+
+
 class SandboxUnavailableError(RuntimeError):
     """Raised in `strict` sandbox mode when no supported OS sandbox runtime is installed."""
 
@@ -193,6 +197,9 @@ def wrap_command(
     mode = policy.normalized_mode()
     if mode == "off":
         return list(argv), "none", None
+    if os.environ.get(INSIDE) == "1" and which_fn is None:
+        return list(argv), "inherited", None
+    marked = ["/usr/bin/env", f"{INSIDE}=1", *argv]
 
     which = which_fn or shutil.which
     sys_name = (system_name or platform.system()).lower()
@@ -209,13 +216,13 @@ def wrap_command(
         ) as tf:
             json.dump(settings, tf, separators=(",", ":"))
             cfg_path = Path(tf.name)
-        return [str(srt_bin), "--settings", str(cfg_path), "--", *argv], "srt", cfg_path
+        return [str(srt_bin), "--settings", str(cfg_path), "--", *marked], "srt", cfg_path
 
     if sys_name == "darwin" and not policy.allow_network_domains:
         seatbelt_bin = which("sandbox-exec")
         if seatbelt_bin:
             profile = build_macos_seatbelt_profile(policy)
-            return [str(seatbelt_bin), "-p", profile, *argv], "seatbelt", None
+            return [str(seatbelt_bin), "-p", profile, *marked], "seatbelt", None
 
     if mode == "strict":
         raise SandboxUnavailableError(

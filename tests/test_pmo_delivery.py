@@ -970,7 +970,7 @@ class KeepWorkingTests(Base):
         real = self.c.tick
         self.c.tick = lambda *a, **k: ticks.append("tick") or real(*a, **k)
         beat, stop = self.beat(interval=3600, poll=3600)
-        self.assertTrue(self.wait(lambda: ticks and not beat._running["Demo"].is_alive()))
+        self.assertTrue(self.wait(lambda: ticks and "Demo" in beat._running and not beat._running["Demo"].is_alive()))
         time.sleep(0.2)
         stop.set()
         self.assertEqual(ticks, ["tick"])

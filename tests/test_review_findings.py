@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -21,9 +23,10 @@ from hermes.execution.db import ControllerDB
 from hermes.policy import PolicyEngine, State
 from hermes.providers import FakeProvider
 from hermes.router import MultiAgentRouter
+from hermes.sandbox import INSIDE
 from hermes.storage import HermesStore
 from hermes.worker import create_worker_app
-from hermes.worktree import WorktreeManager
+from hermes.worktree import WorktreeManager, run_trusted_checks
 from tests.test_execution_controller import _init_sample_repo
 
 FIXED = "def add(a: int, b: int) -> int:\n    return a + b\n"
@@ -351,6 +354,27 @@ class HubFindings(TempCase):
             checked, _ = self.checked(edit)
         self.assertEqual(checked["status"], "checks_failed")
         self.assertIn("could not be put back", checked["check_evidence"]["reason"])
+
+    # 9. Hermes's own tests start a sandbox, so its suite could never pass as a check inside one.
+
+    def test_a_check_may_run_checks_of_its_own(self) -> None:
+        if not (shutil.which("srt") or shutil.which("sandbox-exec")) or os.environ.get(INSIDE):
+            self.skipTest("needs a sandbox, and not to be in one")
+        repo, copy = Path(__file__).resolve().parent.parent, self.base / "copy"
+        copy.mkdir()
+        (copy / "write.py").write_text("import sys\nopen(sys.argv[1], 'w')\n", encoding="utf-8")
+        (copy / "inner.py").write_text(
+            "import sys\n"
+            "from pathlib import Path\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "from hermes.worktree import run_trusted_checks\n"
+            "ran = run_trusted_checks(Path('.'), [[sys.executable, 'write.py', p] for p in sys.argv[2:]])\n"
+            "print([ran['sandbox_backend'], *(c['passed'] for c in ran['checks'])])\n", encoding="utf-8")
+        outside = Path.home() / f"hermes-outside-{uuid.uuid4().hex}"
+        self.addCleanup(outside.unlink, missing_ok=True)
+        ran = run_trusted_checks(copy, [[sys.executable, "inner.py", str(repo), str(copy / "ok.txt"), str(outside)]], sandbox_mode="strict")
+        self.assertIn("['inherited', True, False]", ran["checks"][0]["output"])
+        self.assertFalse(outside.exists())
 
     # 6. The same job sent twice at the same moment ran twice.
 

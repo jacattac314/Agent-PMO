@@ -21,10 +21,15 @@ from unittest import mock
 
 from hermes import connect
 from hermes.execution import agents, evidence, worktrees
-from hermes.sandbox import SandboxPolicy, build_macos_seatbelt_profile, detect_sandbox_runtime
+from hermes.sandbox import INSIDE, SandboxPolicy, build_macos_seatbelt_profile, detect_sandbox_runtime
 
 REPO = Path(__file__).resolve().parent.parent
 REQUIRED = os.environ.get("HERMES_REQUIRE_SANDBOX") == "1"
+
+
+def setUpModule() -> None:
+    if os.environ.get(INSIDE) == "1":
+        raise unittest.SkipTest("a sandbox cannot be tested from inside a sandbox")
 
 
 def need(test: unittest.TestCase, present: object, what: str) -> None:

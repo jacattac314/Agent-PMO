@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Asana delivery controller:** Hermes takes approved tasks from one Asana project, delegates them, checks the commit itself, and saves the evidence back. See the [findings](docs/asana-delivery-findings.md) and [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
+- **Standing approval:** an operator can approve one kind of safe, reversible work in advance, with a daily limit and an automatic pause.
+- **Mac setup:** `python3 -m hermes.connect` asks a few questions and installs the background service. Not yet run on a Mac.
+- **Run ledger:** `assurance/run_ledger.py`, the first task delivered through the controller. It also counts runs since the last verified one and flags two in a row. It replaces `assurance/run_history.py` from PR #3.
+- **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every hour for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
+- **No idle hours:** the hub checks Asana every five minutes (`check_seconds`) and starts the next ready task as soon as one finishes. Approvals and daily limits are unchanged.
+- **Handover:** when an agent reaches its limit, its work is kept and the next agent continues it. No agent reviews a change it worked on. See [Runbook 0005](runbooks/0005-asana-delivery-controller.md#when-an-agent-runs-out).
+
+### Fixed
+- **Asana tasks run the original tests too:** an agent can no longer pass a task by changing or deleting the tests that fail.
+- **Any file name works:** files with accented or other special names, and files moved with `git mv`, can be committed and checked.
+- **Seven review findings fixed:** the original tests must pass even if an agent changes them; stalls use up the retry limit; a task is not taken over while its tests run; one failing task no longer stops the loop; a failed commit keeps the work instead of deleting it; a job sent twice runs once; and hub jobs run in their project's folder.
+- An agent's reply no longer counts as verification, and heartbeat alerts are now sent.
+- Claude Code, Codex and the tests they write can no longer write, push or use the network outside their own copy. Antigravity and Gemini can plan and review but not edit. See [How agents stay in their copy](docs/execution-controller.md#how-agents-stay-in-their-copy).
+- `GET /jobs` and `GET /approvals` need the operator token.
+- A merge also stops and keeps the work if a commit leaves changes out, if Git cannot read the project, or if the project does not contain the work afterwards. The hub answers 409 with the reason.
+- Hermes no longer hangs when it starts Codex with an open pipe as its input.
+
 ## [0.3.0] - 2026-12-22
 
 ### Added

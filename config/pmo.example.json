@@ -1,0 +1,40 @@
+{
+  "tracker": "asana",
+  "project_id": "<asana-project-id>",
+  "owner": "mac-studio",
+  "check_seconds": 300,
+  "workstreams": { "<asana-workstream-task-id>": "<folder-name-under-your-projects-root>" },
+  "links": { "<folder-name-under-your-projects-root>": "https://github.com/<owner>/<repo>/pull/<number>" },
+  "acceptance_folder": "acceptance",
+  "standing_approval": {
+    "<folder-name-under-your-projects-root>": { "paths": ["<folder agents may change without asking>"], "max_tasks_per_day": 3, "pause_after_failures": 2 }
+  },
+  "run_watches": [
+    {
+      "workstream": "<name>-hourly",
+      "repo": "<owner>/<repo>",
+      "branch": "<branch the automation pushes to>",
+      "pr": 1,
+      "author": "<author name on the automation's commits>",
+      "checks": ["<exact CI check name>"],
+      "since": "<first hour to count, e.g. 2026-12-23T00:00:00Z>"
+    }
+  ],
+  "checks": {
+    "suite": { "argv": ["{python}", "-m", "unittest", "discover", "-s", "tests"], "protects": [] }
+  },
+  "agents": {
+    "codex": {
+      "family": "openai",
+      "binary": "codex",
+      "execute_args": ["exec", "--ignore-user-config", "--sandbox", "workspace-write", "-c", "approval_policy=\"never\"", "-c", "sandbox_workspace_write.network_access=false", "-c", "sandbox_workspace_write.writable_roots=[]"],
+      "review_args": ["exec", "--ignore-user-config", "--sandbox", "read-only"]
+    },
+    "claude": {
+      "family": "anthropic",
+      "binary": "claude",
+      "execute_args": ["-p", "--setting-sources=", "--strict-mcp-config", "--settings", "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"network\":{\"allowedDomains\":[]}},\"permissions\":{\"deny\":[\"Read(~/.ssh/**)\",\"Read(~/.aws/**)\",\"Read(~/.gnupg/**)\",\"Read(~/.hermes_node_token/**)\",\"Read(**/.env)\",\"Read(**/.env.*)\"]}}", "--append-system-prompt", "Before you start, read CLAUDE.md and AGENTS.md in this folder if they exist, and follow them.", "--no-session-persistence", "--permission-mode", "acceptEdits", "--allowedTools=Read,Glob,Grep,Bash(python3 -m unittest:*)"],
+      "review_args": ["-p", "--setting-sources=", "--strict-mcp-config", "--settings", "{\"sandbox\":{\"enabled\":true,\"failIfUnavailable\":true,\"allowUnsandboxedCommands\":false,\"network\":{\"allowedDomains\":[]}},\"permissions\":{\"deny\":[\"Read(~/.ssh/**)\",\"Read(~/.aws/**)\",\"Read(~/.gnupg/**)\",\"Read(~/.hermes_node_token/**)\",\"Read(**/.env)\",\"Read(**/.env.*)\"]}}", "--append-system-prompt", "Before you start, read CLAUDE.md and AGENTS.md in this folder if they exist, and follow them.", "--no-session-persistence", "--allowedTools=Read,Glob,Grep", "--disallowedTools=Edit,Write,Bash"]
+    }
+  }
+}

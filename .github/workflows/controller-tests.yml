@@ -1,0 +1,27 @@
+name: Hermes Execution Controller Tests
+
+on:
+  push:
+    branches: ["feat/hermes-execution-controller"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  acceptance-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/agent-sandbox
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python3 -m pip install fastapi uvicorn httpx
+      - name: Run Hermes Execution Controller Acceptance Suite
+        env:
+          HERMES_DISABLE_LOCAL_PROBE: "1"
+        run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_review_findings tests.test_oss_plugin_upgrades -v

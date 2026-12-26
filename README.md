@@ -1,14 +1,12 @@
 # Agent PMO · Hermes
 
-**A personal, local-first AI Delivery Manager — an engineering team in your pocket.**
-Type a goal, answer 1–2 quick multiple-choice clarifications (or press Enter), and Hermes plans the work, runs it locally on `qwen3:30b` with subscription escalation when needed, holds consequential actions for approval, and surfaces one Apple-meets-Linear Mission Control screen (`/home`) with test evidence.
+**An evidence-driven AI delivery control plane for coordinating agents, projects and distributed execution.**
+One request goes in. Hermes picks the agent and the device, holds anything consequential for human approval, and returns one result with evidence.
 
 ![CI](https://github.com/jacattac314/Agent-PMO/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-0b1727)
 ![Python](https://img.shields.io/badge/Python-FastAPI-0b1727?logo=python&logoColor=white)
 ![SQLite](https://img.shields.io/badge/State-SQLite%20WAL%20%2B%20FTS5-0b1727?logo=sqlite&logoColor=white)
-![Tests](https://img.shields.io/badge/pytest-91%2F91%20(local)-65e5bd)
-![Playwright](https://img.shields.io/badge/Playwright-browser%20gates-65e5bd)
 ![Network](https://img.shields.io/badge/Network-Tailscale%20only-0b1727?logo=tailscale&logoColor=white)
 
 ![Architecture: an iPhone or desktop operator sends a request to a local-first coordinator. A policy gate routes approved work to a selected project device. A durable record holds approvals, jobs and results for the operator.](docs/architecture.svg)
@@ -16,6 +14,18 @@ Type a goal, answer 1–2 quick multiple-choice clarifications (or press Enter),
 [Example run](docs/walkthrough.md) · [Architecture](docs/architecture.md) · [Hermes v2 spec](docs/hermes-agent-v2.md) · [Decisions](adrs/README.md) · [Runbooks](runbooks/README.md) · [Roadmap](ROADMAP.md)
 
 ---
+
+## Project at a glance
+
+Hermes is designed to turn an objective into delegated work, independently verified results and measurable operational improvements. The public repository is a documentation-first portfolio with selected assurance code; the private application is not distributed here.
+
+| Evidence level | Current scope |
+| --- | --- |
+| Public implementation | Assurance gate, research intake and CI workflow |
+| Owner-reported local implementation | Control plane, mobile PWA, security, agent routing and heartbeat pilot |
+| Roadmap | Durable execution history, independent evidence collection, distributed execution and supervisor feedback |
+
+**Start here:** [Workforce and execution roadmap](docs/architecture/WORKFORCE-AND-EXECUTION-ROADMAP.md) · [System architecture](docs/architecture/HERMES-SYSTEM.md) · [Assurance architecture](docs/architecture/EAC-AEIL.md)
 
 ## The problem
 
@@ -47,7 +57,9 @@ Agent PMO answers them by separating *deciding* (routing, policy, approval) from
 
 ## What's built
 
-Implemented in a private codebase on my own hardware (`overseer/hermes_v2/`) and verified locally. This public repository holds the design, decisions and operating procedures; it is not a hosted service.
+All Hermes code in this repository now lives in one package, `hermes/`. [One Hermes](docs/one-hermes.md) lists where each earlier copy went and what is left to port.
+
+Reported as implemented and locally tested in a private codebase on my own hardware (`overseer/hermes_v2/`). These private test results are historical owner-reported evidence, not independently reproducible from this repository. This public repository holds the design, decisions and operating procedures; it is not a hosted service.
 
 | Capability | Where | How it's verified |
 | --- | --- | --- |
@@ -75,11 +87,11 @@ Implemented in a private codebase on my own hardware (`overseer/hermes_v2/`) and
 
 | Area | State |
 | --- | --- |
-| Mission Control (`/home`), Goal Clarify, Local-First Build, 5-Stage Debate | **Built and verified locally** (91/91 tests) |
-| Heartbeat pilot (`hermes-digest`) + `ntfy` push | **Enabled** (`HERMES_HEARTBEAT_SCHEDULER_ENABLED=1`, `HERMES_LOCAL_FIRST_BUILD=1`) |
-| Hub-to-worker turn dispatch (`node_id` on `/chat/send` → `node_agent.py`) | **Built and verified locally** |
-| SQLite FTS5 search (`GET /search`) & parallel checklists (`run-parallel`) | **Built and verified locally** |
-| Local voice (`POST /chat/voice` via `mlx-whisper`) | **Adapter built & tested (mocked)**; awaiting `mlx-whisper` install & benchmark ([spec](docs/voice-cli.md)) |
+| Mission Control (`/home`), Goal Clarify, Local-First Build, 5-Stage Debate | **Owner-reported local verification** (91/91 tests) |
+| Heartbeat pilot (`hermes-digest`) + `ntfy` push | **Owner-reported as enabled** (`HERMES_HEARTBEAT_SCHEDULER_ENABLED=1`, `HERMES_LOCAL_FIRST_BUILD=1`) |
+| Hub-to-worker turn dispatch (`node_id` on `/chat/send` → `node_agent.py`) | **Owner-reported local verification** |
+| SQLite FTS5 search (`GET /search`) & parallel checklists (`run-parallel`) | **Owner-reported local verification** |
+| Local voice (`POST /chat/voice` via `mlx-whisper`) | **Owner-reported: adapter built and tested with mocks**; awaiting `mlx-whisper` install & benchmark ([spec](docs/voice-cli.md)) |
 
 ## Tech stack
 
@@ -89,6 +101,9 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 
 | Path | What's there |
 | --- | --- |
+| [`hermes/`](docs/one-hermes.md) | The one Hermes package: control plane, delivery controller, execution controller (`hermes/execution/`) and the Mission Control UI waiting to be ported |
+| [`apps/ios/`](apps/ios/HermesApp/README.md) | SwiftUI shell for the iPhone |
+| [`archive/`](archive/hermes_v2_snapshot/README.md) | Reference copy of the private `hermes_v2` app, kept only for porting |
 | [`docs/`](docs/README.md) | Architecture, the Hermes v2 interface spec, an example run, the voice design and the tooling shortlist |
 | [`schemas/`](schemas/openapi.yaml) | Machine-readable OpenAPI 3.1 contract and JSON Schemas for checklists and nodes |
 | [`adrs/`](adrs/README.md) | Architecture Decision Records: why the system is shaped this way |
@@ -96,6 +111,16 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 | [`ROADMAP.md`](ROADMAP.md) | Phases, what's next and what's done |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting and public-repo hygiene rules |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to propose ADRs, update runbooks, and run local hygiene checks |
+
+## Reproduce public assurance tests
+
+From the repository root on the development branch, using Python 3.12:
+
+```sh
+python -m unittest discover -s tests -p 'test_assurance_*.py' -v
+```
+
+See the [CI workflow](.github/workflows/development-assurance.yml). Passing local tests alone do not establish live agent reliability or independent approval.
 
 ## Public-repo hygiene
 

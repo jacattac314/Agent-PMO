@@ -1,0 +1,2852 @@
+{
+ "run": "eb1c2a0a5423",
+ "started": "2026-12-22T22:43:11+00:00",
+ "goal": "Build the league standings function",
+ "source": "real agents",
+ "events": [
+  {
+   "id": 1,
+   "t": 0.0,
+   "event": "run.started",
+   "data": {
+    "run": "eb1c2a0a5423",
+    "goal": "Build the league standings function",
+    "mode": "contest",
+    "agents": [
+     {
+      "id": "haiku",
+      "label": "Haiku",
+      "family": "claude",
+      "shade": 1
+     },
+     {
+      "id": "sonnet",
+      "label": "Sonnet",
+      "family": "claude",
+      "shade": 0
+     },
+     {
+      "id": "opus",
+      "label": "Opus",
+      "family": "claude",
+      "shade": -1
+     }
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "t": 0.001,
+   "event": "agent.started",
+   "data": {
+    "agent": "haiku",
+    "stage": "draft"
+   }
+  },
+  {
+   "id": 3,
+   "t": 0.002,
+   "event": "agent.started",
+   "data": {
+    "agent": "sonnet",
+    "stage": "draft"
+   }
+  },
+  {
+   "id": 4,
+   "t": 0.003,
+   "event": "agent.started",
+   "data": {
+    "agent": "opus",
+    "stage": "draft"
+   }
+  },
+  {
+   "id": 5,
+   "t": 0.818,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 3,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 6,
+   "t": 1.163,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 29,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 7,
+   "t": 1.511,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 214,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 8,
+   "t": 1.682,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 239,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 9,
+   "t": 1.862,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 110,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 10,
+   "t": 2.073,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 67,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 11,
+   "t": 2.251,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 99,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 12,
+   "t": 2.404,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 83,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 13,
+   "t": 2.58,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 117,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 14,
+   "t": 2.759,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 116,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 15,
+   "t": 2.945,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 115,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 16,
+   "t": 3.128,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 111,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 17,
+   "t": 3.198,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 3,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 18,
+   "t": 3.279,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 91,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 19,
+   "t": 3.382,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 71,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 20,
+   "t": 3.443,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 96,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 21,
+   "t": 3.568,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 81,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 22,
+   "t": 3.6,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 78,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 23,
+   "t": 3.718,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 51,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 24,
+   "t": 3.78,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 118,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 25,
+   "t": 3.915,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 90,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 26,
+   "t": 3.951,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 109,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 27,
+   "t": 4.105,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 65,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 28,
+   "t": 4.107,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 94,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 29,
+   "t": 4.285,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 105,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 30,
+   "t": 4.299,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 82,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 31,
+   "t": 4.458,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 78,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 32,
+   "t": 4.491,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 97,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 33,
+   "t": 4.616,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 71,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 34,
+   "t": 4.683,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 35,
+   "t": 4.783,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 87,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 36,
+   "t": 4.874,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 98,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 37,
+   "t": 4.935,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 82,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 38,
+   "t": 5.053,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 82,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 39,
+   "t": 5.088,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 96,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 40,
+   "t": 5.242,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 72,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 41,
+   "t": 5.268,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 111,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 42,
+   "t": 5.395,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 68,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 43,
+   "t": 5.545,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 62,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 44,
+   "t": 5.737,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 95,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 45,
+   "t": 5.928,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 95,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 46,
+   "t": 5.945,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 61,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 47,
+   "t": 5.945,
+   "event": "agent.finished",
+   "data": {
+    "agent": "sonnet",
+    "stage": "draft",
+    "seconds": 5.9,
+    "tokens": 911
+   }
+  },
+  {
+   "id": 48,
+   "t": 6.12,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 94,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 49,
+   "t": 6.313,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 106,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 50,
+   "t": 6.503,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 105,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 51,
+   "t": 6.691,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 52,
+   "t": 6.868,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 53,
+   "t": 7.067,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 79,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 54,
+   "t": 7.222,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 66,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 55,
+   "t": 7.413,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 95,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 56,
+   "t": 7.606,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 73,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 57,
+   "t": 7.796,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 79,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 58,
+   "t": 7.988,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 84,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 59,
+   "t": 8.179,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 84,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 60,
+   "t": 8.37,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 86,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 61,
+   "t": 8.561,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 58,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 62,
+   "t": 8.753,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 87,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 63,
+   "t": 8.946,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 89,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 64,
+   "t": 9.136,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 121,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 65,
+   "t": 9.596,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 64,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 66,
+   "t": 9.596,
+   "event": "agent.finished",
+   "data": {
+    "agent": "opus",
+    "stage": "draft",
+    "seconds": 9.6,
+    "tokens": 1244
+   }
+  },
+  {
+   "id": 67,
+   "t": 20.13,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 19,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 68,
+   "t": 20.286,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 135,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 69,
+   "t": 20.444,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 134,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 70,
+   "t": 20.617,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 124,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 71,
+   "t": 20.771,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 147,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 72,
+   "t": 20.939,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 144,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 73,
+   "t": 21.109,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 110,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 74,
+   "t": 21.264,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 103,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 75,
+   "t": 21.415,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 154,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 76,
+   "t": 21.566,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 173,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 77,
+   "t": 21.738,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 161,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 78,
+   "t": 21.909,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 152,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 79,
+   "t": 22.06,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 157,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 80,
+   "t": 22.211,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 153,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 81,
+   "t": 22.381,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 184,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 82,
+   "t": 22.552,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 167,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 83,
+   "t": 22.703,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 125,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 84,
+   "t": 22.868,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 137,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 85,
+   "t": 23.025,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 130,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 86,
+   "t": 23.178,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 175,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 87,
+   "t": 23.347,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 152,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 88,
+   "t": 23.725,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 96,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 89,
+   "t": 23.725,
+   "event": "agent.finished",
+   "data": {
+    "agent": "haiku",
+    "stage": "draft",
+    "seconds": 23.7,
+    "tokens": 5492
+   }
+  },
+  {
+   "id": 90,
+   "t": 23.732,
+   "event": "debate.started",
+   "data": {}
+  },
+  {
+   "id": 91,
+   "t": 23.732,
+   "event": "agent.started",
+   "data": {
+    "agent": "haiku",
+    "stage": "review"
+   }
+  },
+  {
+   "id": 92,
+   "t": 23.733,
+   "event": "agent.started",
+   "data": {
+    "agent": "sonnet",
+    "stage": "review"
+   }
+  },
+  {
+   "id": 93,
+   "t": 23.734,
+   "event": "agent.started",
+   "data": {
+    "agent": "opus",
+    "stage": "review"
+   }
+  },
+  {
+   "id": 94,
+   "t": 32.576,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 13,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 95,
+   "t": 32.744,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 55,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 96,
+   "t": 32.898,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 76,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 97,
+   "t": 33.052,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 67,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 98,
+   "t": 33.244,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 50,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 99,
+   "t": 33.436,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 38,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 100,
+   "t": 33.628,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 75,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 101,
+   "t": 33.819,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 40,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 102,
+   "t": 34.013,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 46,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 103,
+   "t": 34.198,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 45,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 104,
+   "t": 34.394,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 36,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 105,
+   "t": 34.581,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 47,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 106,
+   "t": 34.764,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 73,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 107,
+   "t": 34.917,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 54,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 108,
+   "t": 35.094,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 72,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 109,
+   "t": 35.245,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 55,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 110,
+   "t": 35.396,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 48,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 111,
+   "t": 35.589,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 51,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 112,
+   "t": 35.776,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 62,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 113,
+   "t": 35.973,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 94,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 114,
+   "t": 36.498,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 30,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 115,
+   "t": 36.498,
+   "event": "agent.finished",
+   "data": {
+    "agent": "opus",
+    "stage": "review",
+    "seconds": 12.8,
+    "tokens": 1315
+   }
+  },
+  {
+   "id": 116,
+   "t": 41.589,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 3,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 117,
+   "t": 41.76,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 69,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 118,
+   "t": 41.913,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 31,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 119,
+   "t": 42.094,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 51,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 120,
+   "t": 42.273,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 66,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 121,
+   "t": 42.456,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 86,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 122,
+   "t": 42.638,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 62,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 123,
+   "t": 42.82,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 60,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 124,
+   "t": 42.992,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 79,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 125,
+   "t": 43.175,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 82,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 126,
+   "t": 43.327,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 76,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 127,
+   "t": 43.505,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 115,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 128,
+   "t": 43.69,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 109,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 129,
+   "t": 43.871,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 67,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 130,
+   "t": 44.336,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 53,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 131,
+   "t": 44.336,
+   "event": "agent.finished",
+   "data": {
+    "agent": "sonnet",
+    "stage": "review",
+    "seconds": 20.6,
+    "tokens": 2691
+   }
+  },
+  {
+   "id": 132,
+   "t": 69.034,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 3,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 133,
+   "t": 69.201,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 134,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 134,
+   "t": 69.371,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 104,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 135,
+   "t": 69.543,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 116,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 136,
+   "t": 69.712,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 74,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 137,
+   "t": 69.865,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 138,
+   "t": 70.015,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 104,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 139,
+   "t": 70.183,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 83,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 140,
+   "t": 70.339,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 150,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 141,
+   "t": 70.504,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 105,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 142,
+   "t": 71.12,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 55,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 143,
+   "t": 71.12,
+   "event": "agent.finished",
+   "data": {
+    "agent": "haiku",
+    "stage": "review",
+    "seconds": 47.4,
+    "tokens": 10156
+   }
+  },
+  {
+   "id": 144,
+   "t": 71.121,
+   "event": "debate.turn",
+   "data": {
+    "from": "haiku",
+    "to": "sonnet"
+   }
+  },
+  {
+   "id": 145,
+   "t": 71.121,
+   "event": "debate.turn",
+   "data": {
+    "from": "haiku",
+    "to": "opus"
+   }
+  },
+  {
+   "id": 146,
+   "t": 71.121,
+   "event": "debate.turn",
+   "data": {
+    "from": "sonnet",
+    "to": "haiku"
+   }
+  },
+  {
+   "id": 147,
+   "t": 71.121,
+   "event": "debate.turn",
+   "data": {
+    "from": "sonnet",
+    "to": "opus"
+   }
+  },
+  {
+   "id": 148,
+   "t": 71.121,
+   "event": "debate.turn",
+   "data": {
+    "from": "opus",
+    "to": "haiku"
+   }
+  },
+  {
+   "id": 149,
+   "t": 71.121,
+   "event": "debate.turn",
+   "data": {
+    "from": "opus",
+    "to": "sonnet"
+   }
+  },
+  {
+   "id": 150,
+   "t": 71.121,
+   "event": "collaboration.started",
+   "data": {}
+  },
+  {
+   "id": 151,
+   "t": 71.121,
+   "event": "agent.started",
+   "data": {
+    "agent": "haiku",
+    "stage": "revise"
+   }
+  },
+  {
+   "id": 152,
+   "t": 71.123,
+   "event": "agent.started",
+   "data": {
+    "agent": "sonnet",
+    "stage": "revise"
+   }
+  },
+  {
+   "id": 153,
+   "t": 71.123,
+   "event": "agent.started",
+   "data": {
+    "agent": "opus",
+    "stage": "revise"
+   }
+  },
+  {
+   "id": 154,
+   "t": 75.626,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 24,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 155,
+   "t": 75.815,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 71,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 156,
+   "t": 76.008,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 157,
+   "t": 76.201,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 91,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 158,
+   "t": 76.393,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 83,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 159,
+   "t": 76.584,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 90,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 160,
+   "t": 76.777,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 101,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 161,
+   "t": 76.819,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 3,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 162,
+   "t": 76.968,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 90,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 163,
+   "t": 76.999,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 97,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 164,
+   "t": 77.16,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 92,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 165,
+   "t": 77.18,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 109,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 166,
+   "t": 77.352,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 91,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 167,
+   "t": 77.362,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 118,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 168,
+   "t": 77.544,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 79,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 169,
+   "t": 77.544,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 116,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 170,
+   "t": 77.727,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 119,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 171,
+   "t": 77.736,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 90,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 172,
+   "t": 77.909,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 108,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 173,
+   "t": 77.927,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 89,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 174,
+   "t": 78.09,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 84,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 175,
+   "t": 78.119,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 176,
+   "t": 78.275,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 108,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 177,
+   "t": 78.311,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 104,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 178,
+   "t": 78.454,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 132,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 179,
+   "t": 78.503,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 84,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 180,
+   "t": 78.636,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 120,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 181,
+   "t": 78.695,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 109,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 182,
+   "t": 78.817,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 125,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 183,
+   "t": 78.887,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 105,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 184,
+   "t": 78.999,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 144,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 185,
+   "t": 79.078,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 99,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 186,
+   "t": 79.184,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 105,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 187,
+   "t": 79.27,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 88,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 188,
+   "t": 79.362,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 103,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 189,
+   "t": 79.461,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 94,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 190,
+   "t": 79.545,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 114,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 191,
+   "t": 79.654,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 92,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 192,
+   "t": 79.726,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 110,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 193,
+   "t": 79.844,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 78,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 194,
+   "t": 79.909,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 101,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 195,
+   "t": 80.037,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 80,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 196,
+   "t": 80.092,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 101,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 197,
+   "t": 80.227,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 84,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 198,
+   "t": 80.27,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 99,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 199,
+   "t": 80.419,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 80,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 200,
+   "t": 80.452,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 121,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 201,
+   "t": 80.61,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 84,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 202,
+   "t": 80.634,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 120,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 203,
+   "t": 80.803,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 68,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 204,
+   "t": 80.815,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 110,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 205,
+   "t": 80.988,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 68,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 206,
+   "t": 81.185,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 99,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 207,
+   "t": 81.273,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 66,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 208,
+   "t": 81.273,
+   "event": "agent.finished",
+   "data": {
+    "agent": "sonnet",
+    "stage": "revise",
+    "seconds": 10.1,
+    "tokens": 1597
+   }
+  },
+  {
+   "id": 209,
+   "t": 81.378,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 105,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 210,
+   "t": 81.568,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 73,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 211,
+   "t": 81.759,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 93,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 212,
+   "t": 81.951,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 97,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 213,
+   "t": 82.146,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 121,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 214,
+   "t": 82.582,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 28,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 215,
+   "t": 82.582,
+   "event": "agent.finished",
+   "data": {
+    "agent": "opus",
+    "stage": "revise",
+    "seconds": 11.5,
+    "tokens": 1489
+   }
+  },
+  {
+   "id": 216,
+   "t": 84.334,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 3,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 217,
+   "t": 84.503,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 160,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 218,
+   "t": 84.654,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 161,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 219,
+   "t": 84.805,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 155,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 220,
+   "t": 84.955,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 147,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 221,
+   "t": 85.105,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 116,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 222,
+   "t": 85.278,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 134,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 223,
+   "t": 85.449,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 137,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 224,
+   "t": 85.62,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 185,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 225,
+   "t": 85.771,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 128,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 226,
+   "t": 85.921,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 167,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 227,
+   "t": 86.072,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 158,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 228,
+   "t": 86.223,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 138,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 229,
+   "t": 86.373,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 145,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 230,
+   "t": 86.544,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 196,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 231,
+   "t": 86.695,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 131,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 232,
+   "t": 86.847,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 136,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 233,
+   "t": 87.017,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 137,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 234,
+   "t": 87.188,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 167,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 235,
+   "t": 87.339,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 159,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 236,
+   "t": 87.489,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 151,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 237,
+   "t": 87.827,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 21,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 238,
+   "t": 87.827,
+   "event": "agent.finished",
+   "data": {
+    "agent": "haiku",
+    "stage": "revise",
+    "seconds": 16.7,
+    "tokens": 3919
+   }
+  },
+  {
+   "id": 239,
+   "t": 87.833,
+   "event": "agent.started",
+   "data": {
+    "agent": "haiku",
+    "stage": "vote"
+   }
+  },
+  {
+   "id": 240,
+   "t": 87.833,
+   "event": "agent.started",
+   "data": {
+    "agent": "sonnet",
+    "stage": "vote"
+   }
+  },
+  {
+   "id": 241,
+   "t": 87.834,
+   "event": "agent.started",
+   "data": {
+    "agent": "opus",
+    "stage": "vote"
+   }
+  },
+  {
+   "id": 242,
+   "t": 88.819,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 8,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 243,
+   "t": 89.141,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 22,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 244,
+   "t": 89.622,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 142,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 245,
+   "t": 89.622,
+   "event": "agent.finished",
+   "data": {
+    "agent": "opus",
+    "stage": "vote",
+    "seconds": 1.8,
+    "tokens": 62
+   }
+  },
+  {
+   "id": 246,
+   "t": 91.544,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 6,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 247,
+   "t": 91.703,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 73,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 248,
+   "t": 92.224,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 58,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 249,
+   "t": 92.224,
+   "event": "agent.finished",
+   "data": {
+    "agent": "sonnet",
+    "stage": "vote",
+    "seconds": 4.4,
+    "tokens": 375
+   }
+  },
+  {
+   "id": 250,
+   "t": 94.03,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 5,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 251,
+   "t": 94.196,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 72,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 252,
+   "t": 94.349,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 72,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 253,
+   "t": 94.681,
+   "event": "agent.finished",
+   "data": {
+    "agent": "haiku",
+    "stage": "vote",
+    "seconds": 6.8,
+    "tokens": 1280
+   }
+  },
+  {
+   "id": 254,
+   "t": 94.682,
+   "event": "agent.vote",
+   "data": {
+    "agent": "haiku",
+    "choice": "opus",
+    "round": 1
+   }
+  },
+  {
+   "id": 255,
+   "t": 94.682,
+   "event": "agent.vote",
+   "data": {
+    "agent": "sonnet",
+    "choice": "sonnet",
+    "round": 1
+   }
+  },
+  {
+   "id": 256,
+   "t": 94.682,
+   "event": "agent.vote",
+   "data": {
+    "agent": "opus",
+    "choice": "opus",
+    "round": 1
+   }
+  },
+  {
+   "id": 257,
+   "t": 94.683,
+   "event": "agent.started",
+   "data": {
+    "agent": "haiku",
+    "stage": "vote"
+   }
+  },
+  {
+   "id": 258,
+   "t": 94.684,
+   "event": "agent.started",
+   "data": {
+    "agent": "sonnet",
+    "stage": "vote"
+   }
+  },
+  {
+   "id": 259,
+   "t": 94.685,
+   "event": "agent.started",
+   "data": {
+    "agent": "opus",
+    "stage": "vote"
+   }
+  },
+  {
+   "id": 260,
+   "t": 95.615,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 8,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 261,
+   "t": 95.983,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 24,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 262,
+   "t": 96.388,
+   "event": "agent.delta",
+   "data": {
+    "agent": "opus",
+    "chars": 123,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 263,
+   "t": 96.388,
+   "event": "agent.finished",
+   "data": {
+    "agent": "opus",
+    "stage": "vote",
+    "seconds": 1.7,
+    "tokens": 60
+   }
+  },
+  {
+   "id": 264,
+   "t": 98.746,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 2,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 265,
+   "t": 98.926,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 76,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 266,
+   "t": 99.318,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 4,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 267,
+   "t": 99.445,
+   "event": "agent.delta",
+   "data": {
+    "agent": "sonnet",
+    "chars": 64,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 268,
+   "t": 99.445,
+   "event": "agent.finished",
+   "data": {
+    "agent": "sonnet",
+    "stage": "vote",
+    "seconds": 4.8,
+    "tokens": 423
+   }
+  },
+  {
+   "id": 269,
+   "t": 99.471,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 98,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 270,
+   "t": 99.951,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 59,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 271,
+   "t": 99.951,
+   "event": "agent.finished",
+   "data": {
+    "agent": "haiku",
+    "stage": "vote",
+    "seconds": 5.3,
+    "tokens": 872
+   }
+  },
+  {
+   "id": 272,
+   "t": 99.952,
+   "event": "agent.vote",
+   "data": {
+    "agent": "haiku",
+    "choice": "opus",
+    "round": 2
+   }
+  },
+  {
+   "id": 273,
+   "t": 99.952,
+   "event": "agent.vote",
+   "data": {
+    "agent": "sonnet",
+    "choice": "sonnet",
+    "round": 2
+   }
+  },
+  {
+   "id": 274,
+   "t": 99.952,
+   "event": "agent.vote",
+   "data": {
+    "agent": "opus",
+    "choice": "opus",
+    "round": 2
+   }
+  },
+  {
+   "id": 275,
+   "t": 99.952,
+   "event": "consensus.failed",
+   "data": {
+    "reason": "the agents didn't settle on one solution"
+   }
+  },
+  {
+   "id": 276,
+   "t": 102.312,
+   "event": "standings",
+   "data": {
+    "rows": [
+     {
+      "agent": "opus",
+      "label": "Opus",
+      "draft": 13,
+      "final": 13,
+      "seconds": 37.3,
+      "tokens": 4170,
+      "shipped": false,
+      "finished": true,
+      "rank": 1
+     },
+     {
+      "agent": "sonnet",
+      "label": "Sonnet",
+      "draft": 13,
+      "final": 13,
+      "seconds": 45.8,
+      "tokens": 5997,
+      "shipped": false,
+      "finished": true,
+      "rank": 2
+     },
+     {
+      "agent": "haiku",
+      "label": "Haiku",
+      "draft": 13,
+      "final": 13,
+      "seconds": 99.9,
+      "tokens": 21719,
+      "shipped": false,
+      "finished": true,
+      "rank": 3
+     }
+    ],
+    "total": 13
+   }
+  },
+  {
+   "id": 277,
+   "t": 102.312,
+   "event": "reply.delta",
+   "data": {
+    "text": "The agents didn't agree on one solution, so nothing was shipped."
+   }
+  },
+  {
+   "id": 278,
+   "t": 102.312,
+   "event": "run.finished",
+   "data": {
+    "verified": false,
+    "choice": null
+   }
+  }
+ ],
+ "stats": {
+  "haiku": {
+   "seconds": 99.93512946500027,
+   "tokens": 21719,
+   "cost": 0.014758900000000002,
+   "calls": 5
+  },
+  "sonnet": {
+   "seconds": 45.84804891099998,
+   "tokens": 5997,
+   "cost": 0.137546,
+   "calls": 5
+  },
+  "opus": {
+   "seconds": 37.30639552300022,
+   "tokens": 4170,
+   "cost": 0.238344,
+   "calls": 5
+  }
+ },
+ "drafts": {
+  "haiku": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    for _, _, home_goals, away_goals in results:\n        if home_goals < 0 or away_goals < 0:\n            raise ValueError(\"goals cannot be negative\")\n\n    # Identity is case-insensitive; display name is the first spelling seen.\n    names = {}\n    games = []\n    for home, away, home_goals, away_goals in results:\n        h = home.strip()\n        a = away.strip()\n        hk = h.casefold()\n        ak = a.casefold()\n        if hk == ak:\n            continue\n        names.setdefault(hk, h)\n        names.setdefault(ak, a)\n        games.append((hk, ak, home_goals, away_goals))\n\n    rows = {\n        k: {\"team\": names[k], \"played\": 0, \"won\": 0, \"drawn\": 0, \"lost\": 0,\n            \"gf\": 0, \"ga\": 0, \"gd\": 0, \"points\": 0}\n        for k in names\n    }\n    for hk, ak, hg, ag in games:\n        for k, gf, ga in ((hk, hg, ag), (ak, ag, hg)):\n            r = rows[k]\n            r[\"played\"] += 1\n            r[\"gf\"] += gf\n            r[\"ga\"] += ga\n            if gf > ga:\n                r[\"won\"] += 1\n                r[\"points\"] += 3\n            elif gf == ga:\n                r[\"drawn\"] += 1\n                r[\"points\"] += 1\n            else:\n                r[\"lost\"] += 1\n    for r in rows.values():\n        r[\"gd\"] = r[\"gf\"] - r[\"ga\"]\n\n    # Mini-table, computed once per group of teams level on overall points.\n    by_points = {}\n    for k, r in rows.items():\n        by_points.setdefault(r[\"points\"], []).append(k)\n\n    mini = {k: (0, 0) for k in rows}\n    for members in by_points.values():\n        if len(members) < 2:\n            continue\n        group = set(members)\n        mp = {k: 0 for k in members}\n        mg = {k: 0 for k in members}\n        for hk, ak, hg, ag in games:\n            if hk in group and ak in group:\n                mg[hk] += hg - ag\n                mg[ak] += ag - hg\n                if hg > ag:\n                    mp[hk] += 3\n                elif hg < ag:\n                    mp[ak] += 3\n                else:\n                    mp[hk] += 1\n                    mp[ak] += 1\n        for k in members:\n            mini[k] = (mp[k], mg[k])\n\n    order = sorted(\n        rows,\n        key=lambda k: (\n            -rows[k][\"points\"],\n            -mini[k][0],\n            -mini[k][1],\n            -rows[k][\"gd\"],\n            -rows[k][\"gf\"],\n            k,\n        ),\n    )\n\n    out = []\n    prev_stats = None\n    rank = 0\n    fields = (\"played\", \"won\", \"drawn\", \"lost\", \"gf\", \"ga\", \"gd\", \"points\")\n    for i, k in enumerate(order, 1):\n        r = rows[k]\n        stats = tuple(r[f] for f in fields)\n        if stats != prev_stats:\n            rank = i\n        prev_stats = stats\n        out.append({\n            \"team\": r[\"team\"],\n            \"played\": r[\"played\"],\n            \"won\": r[\"won\"],\n            \"drawn\": r[\"drawn\"],\n            \"lost\": r[\"lost\"],\n            \"gf\": r[\"gf\"],\n            \"ga\": r[\"ga\"],\n            \"gd\": r[\"gd\"],\n            \"points\": r[\"points\"],\n            \"rank\": rank,\n        })\n    return out\n",
+  "sonnet": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    names = {}\n    stats = {}\n    matches = []\n\n    for home, away, home_goals, away_goals in results:\n        if home_goals < 0 or away_goals < 0:\n            raise ValueError(\"goals must not be negative\")\n        home, away = home.strip(), away.strip()\n        home_key, away_key = home.casefold(), away.casefold()\n        if home_key == away_key:\n            continue\n        names.setdefault(home_key, home)\n        names.setdefault(away_key, away)\n        matches.append((home_key, away_key, home_goals, away_goals))\n\n    for key, name in names.items():\n        stats[key] = dict(team=name, played=0, won=0, drawn=0, lost=0,\n                          gf=0, ga=0, gd=0, points=0, rank=0)\n\n    for home, away, home_goals, away_goals in matches:\n        for key, scored, conceded in ((home, home_goals, away_goals),\n                                      (away, away_goals, home_goals)):\n            row = stats[key]\n            row[\"played\"] += 1\n            row[\"gf\"] += scored\n            row[\"ga\"] += conceded\n            row[\"gd\"] += scored - conceded\n            if scored > conceded:\n                row[\"won\"] += 1\n                row[\"points\"] += 3\n            elif scored == conceded:\n                row[\"drawn\"] += 1\n                row[\"points\"] += 1\n            else:\n                row[\"lost\"] += 1\n\n    # Head-to-head [points, goal difference] among teams level on points.\n    mini = {key: [0, 0] for key in stats}\n    for home, away, home_goals, away_goals in matches:\n        if stats[home][\"points\"] != stats[away][\"points\"]:\n            continue\n        for key, diff in ((home, home_goals - away_goals),\n                          (away, away_goals - home_goals)):\n            mini[key][0] += 3 if diff > 0 else 1 if diff == 0 else 0\n            mini[key][1] += diff\n\n    def record(key):\n        row = stats[key]\n        return (row[\"points\"], *mini[key], row[\"gd\"], row[\"gf\"])\n\n    order = sorted(\n        stats,\n        key=lambda k: (tuple(-v for v in record(k)), k, stats[k][\"team\"]),\n    )\n\n    table = []\n    previous = None\n    for position, key in enumerate(order, 1):\n        row = stats[key]\n        # \"Everything except the name\" covers all stats and the tie-breakers.\n        current = (record(key), row[\"played\"], row[\"won\"],\n                   row[\"drawn\"], row[\"lost\"], row[\"ga\"])\n        row[\"rank\"] = table[-1][\"rank\"] if current == previous else position\n        previous = current\n        table.append(row)\n\n    return table\n",
+  "opus": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    names = {}    # casefolded name -> name as first written\n    matches = []  # (home_key, away_key, home_goals, away_goals)\n\n    for home, away, home_goals, away_goals in results:\n        if home_goals < 0 or away_goals < 0:\n            raise ValueError(\"goals cannot be negative\")\n        home, away = home.strip(), away.strip()\n        home_key, away_key = home.casefold(), away.casefold()\n        if home_key == away_key:\n            continue\n        names.setdefault(home_key, home)\n        names.setdefault(away_key, away)\n        matches.append((home_key, away_key, home_goals, away_goals))\n\n    table = {\n        key: {\n            \"team\": name,\n            \"played\": 0,\n            \"won\": 0,\n            \"drawn\": 0,\n            \"lost\": 0,\n            \"gf\": 0,\n            \"ga\": 0,\n            \"gd\": 0,\n            \"points\": 0,\n            \"rank\": 0,\n        }\n        for key, name in names.items()\n    }\n\n    for home_key, away_key, home_goals, away_goals in matches:\n        for key, scored, conceded in (\n            (home_key, home_goals, away_goals),\n            (away_key, away_goals, home_goals),\n        ):\n            row = table[key]\n            row[\"played\"] += 1\n            row[\"gf\"] += scored\n            row[\"ga\"] += conceded\n            row[\"gd\"] += scored - conceded\n            if scored > conceded:\n                row[\"won\"] += 1\n                row[\"points\"] += 3\n            elif scored == conceded:\n                row[\"drawn\"] += 1\n                row[\"points\"] += 1\n            else:\n                row[\"lost\"] += 1\n\n    # Mini-table: only matches between teams level on overall points count.\n    mini = {key: [0, 0] for key in table}  # [points, goal difference]\n    for home_key, away_key, home_goals, away_goals in matches:\n        if table[home_key][\"points\"] != table[away_key][\"points\"]:\n            continue\n        diff = home_goals - away_goals\n        mini[home_key][1] += diff\n        mini[away_key][1] -= diff\n        if diff > 0:\n            mini[home_key][0] += 3\n        elif diff < 0:\n            mini[away_key][0] += 3\n        else:\n            mini[home_key][0] += 1\n            mini[away_key][0] += 1\n\n    def criteria(key):\n        row = table[key]\n        mini_points, mini_gd = mini[key]\n        return (-row[\"points\"], -mini_points, -mini_gd, -row[\"gd\"], -row[\"gf\"])\n\n    ordered = sorted(table, key=lambda key: (criteria(key), key))\n\n    output = []\n    previous = None\n    rank = 0\n    for position, key in enumerate(ordered, start=1):\n        current = criteria(key)\n        if current != previous:\n            rank = position\n            previous = current\n        table[key][\"rank\"] = rank\n        output.append(table[key])\n    return output\n"
+ },
+ "finals": {
+  "haiku": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    for _, _, home_goals, away_goals in results:\n        if home_goals < 0 or away_goals < 0:\n            raise ValueError(\"goals cannot be negative\")\n\n    # Identity is case-insensitive; display name is the first spelling seen.\n    names = {}\n    games = []\n    for home, away, home_goals, away_goals in results:\n        h = home.strip()\n        a = away.strip()\n        hk = h.casefold()\n        ak = a.casefold()\n        if hk == ak:\n            continue\n        names.setdefault(hk, h)\n        names.setdefault(ak, a)\n        games.append((hk, ak, home_goals, away_goals))\n\n    rows = {\n        k: {\"team\": names[k], \"played\": 0, \"won\": 0, \"drawn\": 0, \"lost\": 0,\n            \"gf\": 0, \"ga\": 0, \"gd\": 0, \"points\": 0}\n        for k in names\n    }\n    for hk, ak, hg, ag in games:\n        for k, gf, ga in ((hk, hg, ag), (ak, ag, hg)):\n            r = rows[k]\n            r[\"played\"] += 1\n            r[\"gf\"] += gf\n            r[\"ga\"] += ga\n            if gf > ga:\n                r[\"won\"] += 1\n                r[\"points\"] += 3\n            elif gf == ga:\n                r[\"drawn\"] += 1\n                r[\"points\"] += 1\n            else:\n                r[\"lost\"] += 1\n    for r in rows.values():\n        r[\"gd\"] = r[\"gf\"] - r[\"ga\"]\n\n    # Mini-table, computed once per group of teams level on overall points.\n    by_points = {}\n    for k, r in rows.items():\n        by_points.setdefault(r[\"points\"], []).append(k)\n\n    mini = {k: (0, 0) for k in rows}\n    for members in by_points.values():\n        if len(members) < 2:\n            continue\n        group = set(members)\n        mp = {k: 0 for k in members}\n        mg = {k: 0 for k in members}\n        for hk, ak, hg, ag in games:\n            if hk in group and ak in group:\n                mg[hk] += hg - ag\n                mg[ak] += ag - hg\n                if hg > ag:\n                    mp[hk] += 3\n                elif hg < ag:\n                    mp[ak] += 3\n                else:\n                    mp[hk] += 1\n                    mp[ak] += 1\n        for k in members:\n            mini[k] = (mp[k], mg[k])\n\n    order = sorted(\n        rows,\n        key=lambda k: (\n            -rows[k][\"points\"],\n            -mini[k][0],\n            -mini[k][1],\n            -rows[k][\"gd\"],\n            -rows[k][\"gf\"],\n            k,\n        ),\n    )\n\n    out = []\n    prev_stats = None\n    rank = 0\n    fields = (\"played\", \"won\", \"drawn\", \"lost\", \"gf\", \"ga\", \"gd\", \"points\")\n    for i, k in enumerate(order, 1):\n        r = rows[k]\n        stats = tuple(r[f] for f in fields)\n        if stats != prev_stats:\n            rank = i\n        prev_stats = stats\n        out.append({\n            \"team\": r[\"team\"],\n            \"played\": r[\"played\"],\n            \"won\": r[\"won\"],\n            \"drawn\": r[\"drawn\"],\n            \"lost\": r[\"lost\"],\n            \"gf\": r[\"gf\"],\n            \"ga\": r[\"ga\"],\n            \"gd\": r[\"gd\"],\n            \"points\": r[\"points\"],\n            \"rank\": rank,\n        })\n    return out\n",
+  "sonnet": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    names = {}\n    stats = {}\n    matches = []\n\n    for home, away, home_goals, away_goals in results:\n        if home_goals < 0 or away_goals < 0:\n            raise ValueError(\"goals must not be negative\")\n        home, away = home.strip(), away.strip()\n        home_key, away_key = home.casefold(), away.casefold()\n        if home_key == away_key:\n            continue\n        names.setdefault(home_key, home)\n        names.setdefault(away_key, away)\n        matches.append((home_key, away_key, home_goals, away_goals))\n\n    for key, name in names.items():\n        stats[key] = dict(team=name, played=0, won=0, drawn=0, lost=0,\n                          gf=0, ga=0, gd=0, points=0, rank=0)\n\n    for home, away, home_goals, away_goals in matches:\n        for key, scored, conceded in ((home, home_goals, away_goals),\n                                      (away, away_goals, home_goals)):\n            row = stats[key]\n            row[\"played\"] += 1\n            row[\"gf\"] += scored\n            row[\"ga\"] += conceded\n            row[\"gd\"] += scored - conceded\n            if scored > conceded:\n                row[\"won\"] += 1\n                row[\"points\"] += 3\n            elif scored == conceded:\n                row[\"drawn\"] += 1\n                row[\"points\"] += 1\n            else:\n                row[\"lost\"] += 1\n\n    # Head-to-head [points, goal difference] among teams level on points.\n    mini = {key: [0, 0] for key in stats}\n    for home, away, home_goals, away_goals in matches:\n        if stats[home][\"points\"] != stats[away][\"points\"]:\n            continue\n        for key, diff in ((home, home_goals - away_goals),\n                          (away, away_goals - home_goals)):\n            mini[key][0] += 3 if diff > 0 else 1 if diff == 0 else 0\n            mini[key][1] += diff\n\n    def record(key):\n        row = stats[key]\n        return (row[\"points\"], *mini[key], row[\"gd\"], row[\"gf\"])\n\n    order = sorted(\n        stats,\n        key=lambda k: (tuple(-v for v in record(k)), k),\n    )\n\n    table = []\n    previous = None\n    for position, key in enumerate(order, 1):\n        row = stats[key]\n        # \"Everything except the name\" covers all stats and the tie-breakers.\n        current = (record(key), row[\"played\"], row[\"won\"],\n                   row[\"drawn\"], row[\"lost\"], row[\"ga\"])\n        row[\"rank\"] = table[-1][\"rank\"] if current == previous else position\n        previous = current\n        table.append(row)\n\n    return table\n",
+  "opus": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    names = {}    # casefolded name -> name as first written\n    matches = []  # (home_key, away_key, home_goals, away_goals)\n\n    for home, away, home_goals, away_goals in results:\n        if home_goals < 0 or away_goals < 0:\n            raise ValueError(\"goals cannot be negative\")\n        home, away = home.strip(), away.strip()\n        home_key, away_key = home.casefold(), away.casefold()\n        if home_key == away_key:\n            continue\n        names.setdefault(home_key, home)\n        names.setdefault(away_key, away)\n        matches.append((home_key, away_key, home_goals, away_goals))\n\n    table = {\n        key: {\n            \"team\": name,\n            \"played\": 0,\n            \"won\": 0,\n            \"drawn\": 0,\n            \"lost\": 0,\n            \"gf\": 0,\n            \"ga\": 0,\n            \"gd\": 0,\n            \"points\": 0,\n            \"rank\": 0,\n        }\n        for key, name in names.items()\n    }\n\n    for home_key, away_key, home_goals, away_goals in matches:\n        for key, scored, conceded in (\n            (home_key, home_goals, away_goals),\n            (away_key, away_goals, home_goals),\n        ):\n            row = table[key]\n            row[\"played\"] += 1\n            row[\"gf\"] += scored\n            row[\"ga\"] += conceded\n            row[\"gd\"] += scored - conceded\n            if scored > conceded:\n                row[\"won\"] += 1\n                row[\"points\"] += 3\n            elif scored == conceded:\n                row[\"drawn\"] += 1\n                row[\"points\"] += 1\n            else:\n                row[\"lost\"] += 1\n\n    # Mini-table: only matches between teams level on overall points count.\n    mini = {key: [0, 0] for key in table}  # [points, goal difference]\n    for home_key, away_key, home_goals, away_goals in matches:\n        if table[home_key][\"points\"] != table[away_key][\"points\"]:\n            continue\n        diff = home_goals - away_goals\n        mini[home_key][1] += diff\n        mini[away_key][1] -= diff\n        if diff > 0:\n            mini[home_key][0] += 3\n        elif diff < 0:\n            mini[away_key][0] += 3\n        else:\n            mini[home_key][0] += 1\n            mini[away_key][0] += 1\n\n    def criteria(key):\n        row = table[key]\n        mini_points, mini_gd = mini[key]\n        return (-row[\"points\"], -mini_points, -mini_gd, -row[\"gd\"], -row[\"gf\"])\n\n    def everything_but_name(key):\n        # Sharing a rank needs equal records as well as equal ordering criteria.\n        row = table[key]\n        return criteria(key) + (\n            row[\"played\"],\n            row[\"won\"],\n            row[\"drawn\"],\n            row[\"lost\"],\n            row[\"ga\"],\n        )\n\n    ordered = sorted(table, key=lambda key: (criteria(key), key))\n\n    output = []\n    previous = None\n    rank = 0\n    for position, key in enumerate(ordered, start=1):\n        current = everything_but_name(key)\n        if current != previous:\n            rank = position\n            previous = current\n        table[key][\"rank\"] = rank\n        output.append(table[key])\n    return output\n"
+ }
+}

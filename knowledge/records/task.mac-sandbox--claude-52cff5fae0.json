@@ -1,0 +1,21 @@
+{
+  "topic": "task.mac-sandbox",
+  "kind": "task",
+  "value": "done",
+  "claim": "Hermes's own test suite passes as a check inside the Mac sandbox. It is in pull request #15.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/15",
+  "recorded_at": "2026-12-26T22:28:56Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "all checks on pull request #15, including macOS",
+      "result": "9 of 9 pass",
+      "ref": "5172377"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.mac-sandbox--claude-fd9c288e0c"
+  ]
+}

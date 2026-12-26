@@ -50,7 +50,7 @@ Zero-dependency (Python 3 stdlib) execution control plane that fixes the recurri
 | Antigravity and Gemini | Planning and review only. Editing is refused, because nobody has shown that they stay in the copy. |
 | Hermes's own Git commands | Hooks and file monitors are off, because an agent could have written them. |
 
-macOS needs nothing extra. Linux needs `bubblewrap`, `socat` and `npm install -g @anthropic-ai/sandbox-runtime`.
+macOS needs nothing extra. Linux needs `bubblewrap`, `socat` and `npm install -g @anthropic-ai/sandbox-runtime`. Ubuntu 26.04 also blocks the sandbox with an AppArmor profile; `.github/actions/agent-sandbox/action.yml` shows how to unload it.
 
 `python3 -m unittest tests.test_agent_confinement -v` attacks the Claude Code and Codex installed on this machine. A local stand-in plays the model, so it uses no account and costs nothing. Run it after updating either program. It was written against Claude Code 2.1.358 and Codex 0.180.0.
 

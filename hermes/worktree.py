@@ -168,13 +168,15 @@ def unified_diff_text(wt_path: Path, base_branch: str, *, max_chars: int = 32000
 
 def _commit_all(wt_path: Path, message: str) -> str:
     """Commit everything in the copy. Returns why that failed, or an empty string."""
-    if not _run_git(wt_path, "status", "--porcelain").stdout.strip():
-        return ""
-    for args in (("add", "-A"), ("commit", "-m", message)):
+    for args in (("status", "--porcelain"), ("add", "-A"), ("commit", "-m", message), ("status", "--porcelain")):
         proc = _run_git(wt_path, *args)
         if proc.returncode != 0:
             return redact_text((proc.stderr or proc.stdout).strip())[:400] or f"git {args[0]} failed"
-    return ""
+        if args[0] == "status":
+            left = proc.stdout.strip()
+            if not left:
+                return ""
+    return f"some changes were left out: {redact_text(left)[:400]}"
 
 
 class WorktreeManager:
@@ -330,6 +332,8 @@ class WorktreeManager:
 
         # Guard against dirty live repo_path and run conflict preflight before modifying base checkout.
         repo_status = _run_git(repo_path, "status", "--porcelain")
+        if repo_status.returncode != 0:
+            raise RuntimeError(f"Merge stopped, the work is kept: {redact_text(repo_status.stderr.strip())}")
         if repo_status.stdout.strip():
             raise RuntimeError("Merge blocked: base repository has uncommitted changes; commit or stash them first")
 
@@ -346,7 +350,9 @@ class WorktreeManager:
             _run_git(repo_path, "merge", "--abort")
             raise RuntimeError(f"Merge conflict on {wt['branch']}: {redact_text(merge.stderr)}")
 
-        # Clean up worktree and temporary branch after merge.
+        # Clean up worktree and temporary branch, but only once the project really contains the work.
+        if _run_git(repo_path, "merge-base", "--is-ancestor", wt["branch"], wt["base_branch"]).returncode != 0:
+            raise RuntimeError(f"Merge stopped, the work is kept: {wt['base_branch']} does not contain {wt['branch']}")
         self._remove_worktree_fs(repo_path, wt_path, wt["branch"])
         wt["status"] = "merged"
         wt["approval_id"] = str((approval or {}).get("approval_id", ""))

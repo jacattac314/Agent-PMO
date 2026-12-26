@@ -1,0 +1,19 @@
+{
+  "topic": "knowledge-store.private-info-refused",
+  "kind": "defect",
+  "value": "no",
+  "claim": "assurance/knowledge_store.py stores email addresses and access tokens without complaint.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "add_record with a made-up email address and token in the claim",
+      "result": "stored",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

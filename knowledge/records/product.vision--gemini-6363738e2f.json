@@ -1,0 +1,13 @@
+{
+  "topic": "product.vision",
+  "kind": "requirement",
+  "value": "intent in, verified work out",
+  "claim": "Hermes is a personal, local-first delivery manager with one calm Mission Control screen.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/MEMORY.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

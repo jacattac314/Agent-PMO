@@ -1,0 +1,19 @@
+{
+  "topic": "worktree.failed-commit-deletes-work",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "If the final commit fails, the merge reports success and the agent's work is deleted. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/5#discussion_r5010604857",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "approve a merge while the commit fails",
+      "result": "status merged, file missing from both places",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

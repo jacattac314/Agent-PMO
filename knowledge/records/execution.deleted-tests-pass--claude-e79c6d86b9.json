@@ -1,0 +1,19 @@
+{
+  "topic": "execution.deleted-tests-pass",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "An agent can delete the failing tests and its work still counts as verified. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/4#discussion_r5010436585",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "let an agent delete the failing tests and leave the bug",
+      "result": "task marked verified",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

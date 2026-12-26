@@ -1,0 +1,13 @@
+{
+  "topic": "shared-memory.format",
+  "kind": "decision",
+  "value": "SQLite with an MCP server",
+  "claim": "Keep shared memory in one local SQLite database behind an MCP server, with search, task leases, checkpoints and blind proposals.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/DECISIONS.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -1,0 +1,13 @@
+{
+  "topic": "tool.langgraph",
+  "kind": "research",
+  "value": "pattern only",
+  "claim": "LangGraph shows how to resume long agent runs from checkpoints. It is not a dependency.",
+  "agent": "gemini",
+  "source": "https://docs.langchain.com/oss/python/langgraph/overview",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

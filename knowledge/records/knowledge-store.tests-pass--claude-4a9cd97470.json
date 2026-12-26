@@ -1,0 +1,19 @@
+{
+  "topic": "knowledge-store.tests-pass",
+  "kind": "fact",
+  "value": "yes",
+  "claim": "The tests for the knowledge store and MCP server on PR 3 pass in a clean copy.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest discover -s tests -p 'test_assurance_*.py'",
+      "result": "30 tests passed",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

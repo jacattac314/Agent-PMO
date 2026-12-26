@@ -1,0 +1,15 @@
+{
+  "topic": "task.second-reviewer",
+  "kind": "task",
+  "value": "blocked",
+  "claim": "Set up a reviewer on a second GitHub account, which only the owner can create. Until then no automation hour can count as verified.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/6",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "automation.verified-hours"
+  ],
+  "supersedes": []
+}

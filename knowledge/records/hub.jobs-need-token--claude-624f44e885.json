@@ -1,0 +1,21 @@
+{
+  "topic": "hub.jobs-need-token",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "On claude/one-hermes, GET /jobs and GET /approvals now need the operator token.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "GET /jobs and GET /approvals without a token",
+      "result": "401 and 401; both were 200 before",
+      "ref": "8d4d418"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "hub.jobs-need-token--claude-8837d5df67"
+  ]
+}

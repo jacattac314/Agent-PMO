@@ -1,0 +1,549 @@
+{
+ "run": "a088cc2078af",
+ "started": "2026-12-22T22:53:22+00:00",
+ "goal": "Build the league standings function",
+ "source": "real agents",
+ "events": [
+  {
+   "id": 1,
+   "t": 0.0,
+   "event": "run.started",
+   "data": {
+    "run": "a088cc2078af",
+    "goal": "Build the league standings function",
+    "mode": "contest",
+    "agents": [
+     {
+      "id": "haiku",
+      "label": "Haiku",
+      "family": "claude",
+      "shade": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": 2,
+   "t": 0.001,
+   "event": "agent.started",
+   "data": {
+    "agent": "haiku",
+    "stage": "draft"
+   }
+  },
+  {
+   "id": 3,
+   "t": 25.157,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 23,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 4,
+   "t": 25.321,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 119,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 5,
+   "t": 25.472,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 94,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 6,
+   "t": 25.647,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 145,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 7,
+   "t": 25.811,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 148,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 8,
+   "t": 25.98,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 163,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 9,
+   "t": 26.138,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 140,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 10,
+   "t": 26.308,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 107,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 11,
+   "t": 26.477,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 120,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 12,
+   "t": 26.632,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 124,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 13,
+   "t": 26.784,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 129,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 14,
+   "t": 26.934,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 125,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 15,
+   "t": 27.095,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 100,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 16,
+   "t": 27.249,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 133,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 17,
+   "t": 27.403,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 129,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 18,
+   "t": 27.567,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 121,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 19,
+   "t": 27.729,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 154,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 20,
+   "t": 27.879,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 152,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 21,
+   "t": 28.029,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 174,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 22,
+   "t": 28.18,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 128,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 23,
+   "t": 28.338,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 148,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 24,
+   "t": 28.501,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 139,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 25,
+   "t": 28.667,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 164,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 26,
+   "t": 28.838,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 135,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 27,
+   "t": 28.996,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 139,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 28,
+   "t": 29.169,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 154,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 29,
+   "t": 29.34,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 208,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 30,
+   "t": 29.511,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 150,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 31,
+   "t": 29.896,
+   "event": "agent.delta",
+   "data": {
+    "agent": "haiku",
+    "chars": 60,
+    "thinking": 0
+   }
+  },
+  {
+   "id": 32,
+   "t": 29.896,
+   "event": "agent.finished",
+   "data": {
+    "agent": "haiku",
+    "stage": "draft",
+    "seconds": 29.9,
+    "tokens": 6745
+   }
+  },
+  {
+   "id": 33,
+   "t": 29.9,
+   "event": "verify.started",
+   "data": {
+    "choice": "haiku",
+    "total": 13
+   }
+  },
+  {
+   "id": 34,
+   "t": 29.937,
+   "event": "check.result",
+   "data": {
+    "name": "empty",
+    "ok": true,
+    "done": 1,
+    "total": 13
+   }
+  },
+  {
+   "id": 35,
+   "t": 29.968,
+   "event": "check.result",
+   "data": {
+    "name": "points",
+    "ok": true,
+    "done": 2,
+    "total": 13
+   }
+  },
+  {
+   "id": 36,
+   "t": 29.996,
+   "event": "check.result",
+   "data": {
+    "name": "totals",
+    "ok": true,
+    "done": 3,
+    "total": 13
+   }
+  },
+  {
+   "id": 37,
+   "t": 30.022,
+   "event": "check.result",
+   "data": {
+    "name": "exact keys",
+    "ok": true,
+    "done": 4,
+    "total": 13
+   }
+  },
+  {
+   "id": 38,
+   "t": 30.05,
+   "event": "check.result",
+   "data": {
+    "name": "head to head first",
+    "ok": true,
+    "done": 5,
+    "total": 13
+   }
+  },
+  {
+   "id": 39,
+   "t": 30.074,
+   "event": "check.result",
+   "data": {
+    "name": "three way tie",
+    "ok": true,
+    "done": 6,
+    "total": 13
+   }
+  },
+  {
+   "id": 40,
+   "t": 30.1,
+   "event": "check.result",
+   "data": {
+    "name": "mini table once",
+    "ok": true,
+    "done": 7,
+    "total": 13
+   }
+  },
+  {
+   "id": 41,
+   "t": 30.128,
+   "event": "check.result",
+   "data": {
+    "name": "shared rank skips",
+    "ok": true,
+    "done": 8,
+    "total": 13
+   }
+  },
+  {
+   "id": 42,
+   "t": 30.156,
+   "event": "check.result",
+   "data": {
+    "name": "name order",
+    "ok": true,
+    "done": 9,
+    "total": 13
+   }
+  },
+  {
+   "id": 43,
+   "t": 30.186,
+   "event": "check.result",
+   "data": {
+    "name": "self match ignored",
+    "ok": true,
+    "done": 10,
+    "total": 13
+   }
+  },
+  {
+   "id": 44,
+   "t": 30.212,
+   "event": "check.result",
+   "data": {
+    "name": "negative goals",
+    "ok": true,
+    "done": 11,
+    "total": 13
+   }
+  },
+  {
+   "id": 45,
+   "t": 30.243,
+   "event": "check.result",
+   "data": {
+    "name": "names merge",
+    "ok": true,
+    "done": 12,
+    "total": 13
+   }
+  },
+  {
+   "id": 46,
+   "t": 30.269,
+   "event": "check.result",
+   "data": {
+    "name": "input untouched",
+    "ok": true,
+    "done": 13,
+    "total": 13
+   }
+  },
+  {
+   "id": 47,
+   "t": 30.269,
+   "event": "verify.passed",
+   "data": {
+    "passed": 13,
+    "total": 13
+   }
+  },
+  {
+   "id": 48,
+   "t": 30.619,
+   "event": "standings",
+   "data": {
+    "rows": [
+     {
+      "agent": "haiku",
+      "label": "Haiku",
+      "draft": 13,
+      "final": 13,
+      "seconds": 29.9,
+      "tokens": 6745,
+      "shipped": true,
+      "finished": true,
+      "rank": 1
+     }
+    ],
+    "total": 13
+   }
+  },
+  {
+   "id": 49,
+   "t": 30.619,
+   "event": "reply.delta",
+   "data": {
+    "text": "Haiku's solution was picked and passed all 13 checks."
+   }
+  },
+  {
+   "id": 50,
+   "t": 30.619,
+   "event": "run.finished",
+   "data": {
+    "verified": true,
+    "choice": "haiku"
+   }
+  }
+ ],
+ "stats": {
+  "haiku": {
+   "seconds": 29.894876114999988,
+   "tokens": 6745,
+   "cost": 0.00352642,
+   "calls": 1
+  }
+ },
+ "drafts": {
+  "haiku": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    # Validate goals first; negative goals are invalid input.\n    for _home, _away, hg, ag in results:\n        if hg < 0 or ag < 0:\n            raise ValueError(\"goals cannot be negative\")\n\n    # Normalise names, skip self-play, and record display names\n    # (first written form) for each team key (casefolded name).\n    display: dict[str, str] = {}\n    matches: list[tuple[str, str, int, int]] = []\n    for home, away, hg, ag in results:\n        h = home.strip()\n        a = away.strip()\n        hk = h.casefold()\n        ak = a.casefold()\n        if hk == ak:\n            continue\n        display.setdefault(hk, h)\n        display.setdefault(ak, a)\n        matches.append((hk, ak, hg, ag))\n\n    if not display:\n        return []\n\n    # Overall statistics.\n    stats = {\n        k: {\"played\": 0, \"won\": 0, \"drawn\": 0, \"lost\": 0,\n            \"gf\": 0, \"ga\": 0}\n        for k in display\n    }\n    for hk, ak, hg, ag in matches:\n        for k, scored, conceded in ((hk, hg, ag), (ak, ag, hg)):\n            s = stats[k]\n            s[\"played\"] += 1\n            s[\"gf\"] += scored\n            s[\"ga\"] += conceded\n        if hg > ag:\n            stats[hk][\"won\"] += 1\n            stats[ak][\"lost\"] += 1\n        elif hg < ag:\n            stats[ak][\"won\"] += 1\n            stats[hk][\"lost\"] += 1\n        else:\n            stats[hk][\"drawn\"] += 1\n            stats[ak][\"drawn\"] += 1\n\n    pts = {k: s[\"won\"] * 3 + s[\"drawn\"] for k, s in stats.items()}\n    gd = {k: s[\"gf\"] - s[\"ga\"] for k, s in stats.items()}\n\n    # Mini-table: computed once per group of teams level on points,\n    # using only matches between members of that group.\n    by_points: dict[int, list[str]] = {}\n    for k in stats:\n        by_points.setdefault(pts[k], []).append(k)\n\n    mini_pts = {k: 0 for k in stats}\n    mini_gd = {k: 0 for k in stats}\n    for members in by_points.values():\n        if len(members) < 2:\n            continue\n        group = set(members)\n        mp = {k: 0 for k in members}\n        mg = {k: 0 for k in members}\n        for hk, ak, hg, ag in matches:\n            if hk in group and ak in group:\n                mg[hk] += hg - ag\n                mg[ak] += ag - hg\n                if hg > ag:\n                    mp[hk] += 3\n                elif hg < ag:\n                    mp[ak] += 3\n                else:\n                    mp[hk] += 1\n                    mp[ak] += 1\n        for k in members:\n            mini_pts[k] = mp[k]\n            mini_gd[k] = mg[k]\n\n    # Ordering: points, mini-table points, mini-table GD, overall GD,\n    # goals scored, then team name A to Z.\n    order = sorted(\n        stats,\n        key=lambda k: (\n            -pts[k],\n            -mini_pts[k],\n            -mini_gd[k],\n            -gd[k],\n            -stats[k][\"gf\"],\n            display[k].casefold(),\n            display[k],\n        ),\n    )\n\n    # Ranking: teams share a rank only when everything except the name\n    # is equal; the next rank then skips ahead (1, 2, 2, 4).\n    output: list[dict] = []\n    first_rank: dict[tuple, int] = {}\n    for index, k in enumerate(order):\n        s = stats[k]\n        full = (\n            s[\"played\"], s[\"won\"], s[\"drawn\"], s[\"lost\"],\n            s[\"gf\"], s[\"ga\"], gd[k], pts[k],\n            mini_pts[k], mini_gd[k],\n        )\n        if full in first_rank:\n            rank = first_rank[full]\n        else:\n            rank = index + 1\n            first_rank[full] = rank\n        output.append({\n            \"team\": display[k],\n            \"played\": s[\"played\"],\n            \"won\": s[\"won\"],\n            \"drawn\": s[\"drawn\"],\n            \"lost\": s[\"lost\"],\n            \"gf\": s[\"gf\"],\n            \"ga\": s[\"ga\"],\n            \"gd\": gd[k],\n            \"points\": pts[k],\n            \"rank\": rank,\n        })\n\n    return output\n"
+ },
+ "finals": {
+  "haiku": "def standings(results: list[tuple[str, str, int, int]]) -> list[dict]:\n    # Validate goals first; negative goals are invalid input.\n    for _home, _away, hg, ag in results:\n        if hg < 0 or ag < 0:\n            raise ValueError(\"goals cannot be negative\")\n\n    # Normalise names, skip self-play, and record display names\n    # (first written form) for each team key (casefolded name).\n    display: dict[str, str] = {}\n    matches: list[tuple[str, str, int, int]] = []\n    for home, away, hg, ag in results:\n        h = home.strip()\n        a = away.strip()\n        hk = h.casefold()\n        ak = a.casefold()\n        if hk == ak:\n            continue\n        display.setdefault(hk, h)\n        display.setdefault(ak, a)\n        matches.append((hk, ak, hg, ag))\n\n    if not display:\n        return []\n\n    # Overall statistics.\n    stats = {\n        k: {\"played\": 0, \"won\": 0, \"drawn\": 0, \"lost\": 0,\n            \"gf\": 0, \"ga\": 0}\n        for k in display\n    }\n    for hk, ak, hg, ag in matches:\n        for k, scored, conceded in ((hk, hg, ag), (ak, ag, hg)):\n            s = stats[k]\n            s[\"played\"] += 1\n            s[\"gf\"] += scored\n            s[\"ga\"] += conceded\n        if hg > ag:\n            stats[hk][\"won\"] += 1\n            stats[ak][\"lost\"] += 1\n        elif hg < ag:\n            stats[ak][\"won\"] += 1\n            stats[hk][\"lost\"] += 1\n        else:\n            stats[hk][\"drawn\"] += 1\n            stats[ak][\"drawn\"] += 1\n\n    pts = {k: s[\"won\"] * 3 + s[\"drawn\"] for k, s in stats.items()}\n    gd = {k: s[\"gf\"] - s[\"ga\"] for k, s in stats.items()}\n\n    # Mini-table: computed once per group of teams level on points,\n    # using only matches between members of that group.\n    by_points: dict[int, list[str]] = {}\n    for k in stats:\n        by_points.setdefault(pts[k], []).append(k)\n\n    mini_pts = {k: 0 for k in stats}\n    mini_gd = {k: 0 for k in stats}\n    for members in by_points.values():\n        if len(members) < 2:\n            continue\n        group = set(members)\n        mp = {k: 0 for k in members}\n        mg = {k: 0 for k in members}\n        for hk, ak, hg, ag in matches:\n            if hk in group and ak in group:\n                mg[hk] += hg - ag\n                mg[ak] += ag - hg\n                if hg > ag:\n                    mp[hk] += 3\n                elif hg < ag:\n                    mp[ak] += 3\n                else:\n                    mp[hk] += 1\n                    mp[ak] += 1\n        for k in members:\n            mini_pts[k] = mp[k]\n            mini_gd[k] = mg[k]\n\n    # Ordering: points, mini-table points, mini-table GD, overall GD,\n    # goals scored, then team name A to Z.\n    order = sorted(\n        stats,\n        key=lambda k: (\n            -pts[k],\n            -mini_pts[k],\n            -mini_gd[k],\n            -gd[k],\n            -stats[k][\"gf\"],\n            display[k].casefold(),\n            display[k],\n        ),\n    )\n\n    # Ranking: teams share a rank only when everything except the name\n    # is equal; the next rank then skips ahead (1, 2, 2, 4).\n    output: list[dict] = []\n    first_rank: dict[tuple, int] = {}\n    for index, k in enumerate(order):\n        s = stats[k]\n        full = (\n            s[\"played\"], s[\"won\"], s[\"drawn\"], s[\"lost\"],\n            s[\"gf\"], s[\"ga\"], gd[k], pts[k],\n            mini_pts[k], mini_gd[k],\n        )\n        if full in first_rank:\n            rank = first_rank[full]\n        else:\n            rank = index + 1\n            first_rank[full] = rank\n        output.append({\n            \"team\": display[k],\n            \"played\": s[\"played\"],\n            \"won\": s[\"won\"],\n            \"drawn\": s[\"drawn\"],\n            \"lost\": s[\"lost\"],\n            \"gf\": s[\"gf\"],\n            \"ga\": s[\"ga\"],\n            \"gd\": gd[k],\n            \"points\": pts[k],\n            \"rank\": rank,\n        })\n\n    return output\n"
+ }
+}

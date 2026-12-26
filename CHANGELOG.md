@@ -8,6 +8,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **Remote Control MVP (`remote-control/`):** Claude Code permission settings, a read-only `devstat.py` device checker with tests, device notes, a launchd example, [ADR 0009](adrs/0009-remote-control-as-mvp-control-path.md) and [runbook 0006](runbooks/0006-remote-control-mvp.md).
+- **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
+- **Shared project memory (`AGENTS.md`, `knowledge/`):** Claude, Gemini and ChatGPT add one file per finding, with its source and evidence. A script generates `STATE.json` and `MEMORY.md`, shows disagreements, and refuses duplicate findings, tasks another agent holds, and private information.
+- **Project memory as tools (`scripts/knowledge_mcp.py`):** Claude Code, Codex and Gemini CLI can read and add to the shared memory over MCP. It is based on Gemini's server in PR #3 and uses the same record files. Gemini's findings from PR #3 are now in the records.
+- **Asana delivery controller:** Hermes takes approved tasks from one Asana project, delegates them, checks the commit itself, and saves the evidence back. See the [findings](docs/asana-delivery-findings.md) and [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
+- **Standing approval:** an operator can approve one kind of safe, reversible work in advance, with a daily limit and an automatic pause.
+- **Mac setup:** `python3 -m hermes.connect` asks a few questions and installs the background service. Not yet run on a Mac.
+- **Run ledger:** `assurance/run_ledger.py`, the first task delivered through the controller. It also counts runs since the last verified one and flags two in a row. It replaces `assurance/run_history.py` from PR #3.
+- **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every hour for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
+- **No idle hours:** the hub checks Asana every five minutes (`check_seconds`) and starts the next ready task as soon as one finishes. Approvals and daily limits are unchanged.
+- **Handover:** when an agent reaches its limit, its work is kept and the next agent continues it. No agent reviews a change it worked on. See [Runbook 0005](runbooks/0005-asana-delivery-controller.md#when-an-agent-runs-out).
+
+### Fixed
+- **Asana tasks and hub jobs run the original tests too:** an agent can no longer pass a task, or have a job shown as ready for approval, by changing or deleting the tests that fail.
+- **Hermes can check its own repository:** some tests start a sandbox, which cannot be done inside the one that checks run in. They now use the one they are in, and the Mac sandbox lets checks use `/dev/null` and local ports.
+- **Any file name works:** files with accented or other special names, and files moved with `git mv`, can be committed and checked.
+- **Seven review findings fixed:** the original tests must pass even if an agent changes them; stalls use up the retry limit; a task is not taken over while its tests run; one failing task no longer stops the loop; a failed commit keeps the work instead of deleting it; a job sent twice runs once; and hub jobs run in their project's folder.
+- An agent's reply no longer counts as verification, and heartbeat alerts are now sent.
+- Claude Code, Codex and the tests they write can no longer write, push or use the network outside their own copy. Antigravity and Gemini can plan and review but not edit. See [How agents stay in their copy](docs/execution-controller.md#how-agents-stay-in-their-copy).
+- `GET /jobs` and `GET /approvals` need the operator token.
+- A merge also stops and keeps the work if a commit leaves changes out, if Git cannot read the project, or if the project does not contain the work afterwards. The hub answers 409 with the reason.
+- Hermes no longer hangs when it starts Codex with an open pipe as its input.
 
 ## [0.3.0] - 2026-12-22
 

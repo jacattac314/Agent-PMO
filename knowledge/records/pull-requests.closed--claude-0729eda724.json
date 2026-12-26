@@ -1,0 +1,19 @@
+{
+  "topic": "pull-requests.closed",
+  "kind": "decision",
+  "value": "4 5 6 7 8",
+  "claim": "The owner approved closing PRs 4 to 8 on 2026-12-26, because PR 11 contains them. Their branches were kept.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "git merge-base --is-ancestor for each head against claude/one-hermes",
+      "result": "all five contained",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

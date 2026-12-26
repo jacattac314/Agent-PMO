@@ -1,0 +1,21 @@
+{
+  "topic": "execution.accented-file-names",
+  "kind": "defect",
+  "value": "fixed",
+  "claim": "Files with accented or other special names, and files moved with git mv, can be committed and checked, in the controller and in Asana tasks.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T05:38:17Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.ControllerFindings.test_any_file_name_can_be_committed",
+      "result": "failed on 80e5ddf, passes on 8d42cc6",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51903873797/job/160473378800"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "execution.accented-file-names--claude-d43dceb2ad"
+  ]
+}

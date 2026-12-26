@@ -1,0 +1,21 @@
+{
+  "topic": "task.hub-original-tests",
+  "kind": "task",
+  "value": "done",
+  "claim": "Make hub worktree jobs run the original tests too, so replaced tests cannot reach ready_for_approval.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T15:15:06Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest on every module in tests/",
+      "result": "225 passed",
+      "ref": "4d4a925"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.hub-original-tests--claude-dced653bc1"
+  ]
+}

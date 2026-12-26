@@ -1,0 +1,45 @@
+name: Hermes Execution Controller Tests
+
+on:
+  push:
+    branches: ["main", "feat/hermes-execution-controller"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/agent-sandbox
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python3 -m pip install fastapi uvicorn httpx
+      - name: Run Hermes Execution Controller Acceptance Suite
+        env:
+          HERMES_DISABLE_LOCAL_PROBE: "1"
+        run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_review_findings tests.test_oss_plugin_upgrades -v
+      - name: Run the whole suite the way Hermes does, inside the sandbox
+        env:
+          HERMES_DISABLE_LOCAL_PROBE: "1"
+        run: |
+          python3 -W ignore - <<'EOF'
+          import sys
+          from pathlib import Path
+          from hermes.verification import fresh_checkout
+          from hermes.worktree import run_trusted_checks
+          suite = [sys.executable, "-W", "ignore", "-m", "unittest", "discover", "-s", "tests"]
+          with fresh_checkout(Path("."), "HEAD") as src:
+              ran = run_trusted_checks(src, [suite], timeout=300, sandbox_mode="strict")["checks"][0]
+          print(ran["sandbox_backend"], ran["duration_ms"], "ms", ran["output"], sep="\n")
+          sys.exit(ran["exit_code"])
+          EOF

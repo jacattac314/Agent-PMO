@@ -3,7 +3,12 @@
 ^https?://localhost
 <hub-host>\.<tailnet>\.ts\.net
 <worker-host>\.<tailnet>\.ts\.net
+# Template placeholders
+NNNN-title\.md$
 # Private repo reference paths mentioned in prose
 ^overseer/
 # External sites that block automated bots (LinkedIn)
 ^https://www\.linkedin\.com/
+# Template placeholders
+NNNN-title\.md$
+

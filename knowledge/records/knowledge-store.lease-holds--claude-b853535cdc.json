@@ -1,0 +1,19 @@
+{
+  "topic": "knowledge-store.lease-holds",
+  "kind": "defect",
+  "value": "no",
+  "claim": "The task lease in assurance/knowledge_store.py trusts the time the caller sends, so another agent can take a task that is still held by sending a later time.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "claim_task by a second agent with a time two hours ahead",
+      "result": "the second agent owns the task",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

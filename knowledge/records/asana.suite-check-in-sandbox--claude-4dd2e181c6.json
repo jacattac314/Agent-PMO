@@ -1,0 +1,24 @@
+{
+  "topic": "asana.suite-check-in-sandbox",
+  "kind": "defect",
+  "value": "fails",
+  "claim": "The suite check that hermes.connect configures cannot pass on this repository when a sandbox is installed, because some tests start a second sandbox. Asana tasks on this repository would then be rejected. Not confirmed on macOS. A fix is tested but not pushed.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T15:15:06Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "run_trusted_checks on the whole suite, on Linux with srt",
+      "result": "87 of 221 tests fail on 2856259",
+      "ref": "2856259"
+    },
+    {
+      "check": "the same with the unpushed fix",
+      "result": "all pass, 1 module skipped",
+      "ref": "4d4a925"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

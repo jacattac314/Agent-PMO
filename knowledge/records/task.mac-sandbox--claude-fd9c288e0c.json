@@ -1,0 +1,13 @@
+{
+  "topic": "task.mac-sandbox",
+  "kind": "task",
+  "value": "active",
+  "claim": "Let Hermes's own test suite pass as a check inside the Mac sandbox, on branch claude/mac-sandbox.",
+  "agent": "claude",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-26T22:17:52Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

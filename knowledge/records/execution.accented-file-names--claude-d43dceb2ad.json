@@ -1,0 +1,19 @@
+{
+  "topic": "execution.accented-file-names",
+  "kind": "defect",
+  "value": "attempt fails",
+  "claim": "A new file with an accented or non-English name cannot be committed, because Git prints its name in escaped form. Not fixed yet.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "let an agent add a test file with an accented name",
+      "result": "git add failed, attempt recorded as failed",
+      "ref": "46cfd9f"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

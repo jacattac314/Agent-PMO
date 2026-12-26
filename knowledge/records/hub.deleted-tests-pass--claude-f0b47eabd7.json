@@ -1,0 +1,26 @@
+{
+  "topic": "hub.deleted-tests-pass",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. Before, a hub job whose agent replaced the failing tests was shown as ready for approval. Now the original tests must pass on its code too.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T15:15:06Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.HubFindings.test_replaced_tests_are_not_ready_for_approval",
+      "result": "job was ready_for_approval on 2856259, is checks_failed on 4d4a925",
+      "ref": "4d4a925"
+    },
+    {
+      "check": "each of 7 safeguards disabled in turn",
+      "result": "a test failed every time",
+      "ref": "4d4a925"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "hub.deleted-tests-pass--claude-bd06c6a10b"
+  ]
+}

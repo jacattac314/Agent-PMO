@@ -1,0 +1,31 @@
+{
+  "topic": "asana.suite-check-in-sandbox",
+  "kind": "defect",
+  "value": "fails",
+  "claim": "On main, Hermes's own test suite cannot pass as a check inside the sandbox, so an Asana task on this repository would be rejected. Some tests start a second sandbox, and the Mac rules also block /dev/null, which Git needs, and local ports, which seven tests use. Branch claude/mac-sandbox fixes all three. The Mac rules were copied on Linux, so this is not confirmed on a real Mac.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/fd166dedb0d9f997aef3ccd46957526b0500b756/hermes/sandbox.py",
+  "recorded_at": "2026-12-26T22:17:52Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "the whole suite in the srt sandbox on Linux, without the fix",
+      "result": "95 of 225 tests fail",
+      "ref": "10298cc"
+    },
+    {
+      "check": "the same with only the second sandbox fixed, and the Mac rules copied with a preloaded library",
+      "result": "132 of 217 tests fail, 7 once /dev/null is allowed, none once local ports are allowed too",
+      "ref": "10298cc"
+    },
+    {
+      "check": "the whole suite in the srt sandbox on Linux, with the fix",
+      "result": "243 tests pass, 2 skipped",
+      "ref": "0115c66"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "asana.suite-check-in-sandbox--claude-dd062c8245"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "topic": "main.app-runs",
+  "kind": "fact",
+  "value": "no",
+  "claim": "The old hermes_v2 app, now kept in archive/hermes_v2_snapshot, cannot start from this repository, because 11 modules it imports were never committed. Its test counts come from the private copy.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/10298cccde684fad6343445ff5967181d3d5795f/archive/hermes_v2_snapshot",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python -c 'import app_main' in hermes_v2",
+      "result": "ModuleNotFoundError: No module named 'chat_engine'",
+      "ref": "9d8c923"
+    },
+    {
+      "check": "python -c 'import app_main' in archive/hermes_v2_snapshot",
+      "result": "ModuleNotFoundError: No module named 'chat_engine'",
+      "ref": "10298cc"
+    }
+  ],
+  "depends_on": [],
+  "recorded_at": "2026-12-26T18:14:35Z",
+  "supersedes": [
+    "main.app-runs--claude-193466da38"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "topic": "task.review-findings",
+  "kind": "task",
+  "value": "done",
+  "claim": "Fix the seven review findings carried over from PRs 4 and 5, with a test for each.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest on every module in tests/",
+      "result": "192 passed",
+      "ref": "46cfd9f"
+    },
+    {
+      "check": "controller acceptance tests on a real Mac",
+      "result": "passed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.review-findings--claude-e76c487244"
+  ]
+}

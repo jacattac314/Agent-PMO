@@ -1,0 +1,21 @@
+{
+  "topic": "task.review-findings",
+  "kind": "task",
+  "value": "open",
+  "claim": "Fix the seven review findings carried over from PRs 4 and 5. PR 11 lists them.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "execution.deleted-tests-pass",
+    "execution.stalls-use-budget",
+    "execution.dead-pid-reclaimed",
+    "execution.crash-stops-loop",
+    "worktree.failed-commit-deletes-work",
+    "worker.same-job-twice",
+    "dispatcher.wrong-folder"
+  ],
+  "supersedes": []
+}

@@ -1,0 +1,24 @@
+{
+  "topic": "knowledge-store.trust-enforced",
+  "kind": "defect",
+  "value": "no",
+  "claim": "In assurance/knowledge_store.py one agent can mark its own claim verified with no evidence, and evidence counts as verified because its author says so.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "add_record with verification_status verified and no evidence",
+      "result": "stored as verified",
+      "ref": "7da3244"
+    },
+    {
+      "check": "Proposal with self-declared evidence and one support vote without evidence",
+      "result": "verified_ready_for_approval",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

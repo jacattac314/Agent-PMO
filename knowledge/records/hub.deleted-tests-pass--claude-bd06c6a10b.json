@@ -1,0 +1,19 @@
+{
+  "topic": "hub.deleted-tests-pass",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "Hub worktree jobs do not run the original tests again. A job whose agent replaced the failing tests is shown as ready for approval, so only the owner's approval of the merge can stop it. Not fixed.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T05:38:17Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "replace the failing test in a worktree, then WorktreeManager.inspect_and_check",
+      "result": "status ready_for_approval with the bug still there",
+      "ref": "8d42cc6"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

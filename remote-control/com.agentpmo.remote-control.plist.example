@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Optional: keeps `claude remote-control` running on the Mac Studio.
+  Replace __AGENT_PMO_PATH__ and __HOME__ with real paths, save as
+  ~/Library/LaunchAgents/com.agentpmo.remote-control.plist, then:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.agentpmo.remote-control.plist
+  Run `claude remote-control` once by hand first to accept its one-time confirmation.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.agentpmo.remote-control</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd "__AGENT_PMO_PATH__" &amp;&amp; exec claude remote-control --spawn worktree --settings remote-control/settings.json --name "Mac Studio"</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/Library/Logs/agentpmo-remote-control.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/Library/Logs/agentpmo-remote-control.log</string>
+</dict>
+</plist>

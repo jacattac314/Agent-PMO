@@ -63,3 +63,6 @@ Thumbs.db
 
 # PMO config holds private project IDs
 config/pmo.json
+
+# Remote Control MVP: real device targets stay local
+remote-control/devices.json

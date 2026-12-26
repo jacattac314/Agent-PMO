@@ -247,7 +247,7 @@ class VoiceNtfyGitHubE2ETests(unittest.TestCase):
                         self.assertIn(private.strip("/"), priv_body)
 
                     # 3. Worker health probe authenticates with constant-time Bearer token & detects Windows Surface
-                    st_wh, wh_body, _ = _http_json("GET", f"{hub_srv.url}/nodes/surface/health")
+                    st_wh, wh_body, _ = _http_json("GET", f"{hub_srv.url}/nodes/surface/health", headers=auth_headers)
                     self.assertEqual(st_wh, 200)
                     self.assertTrue(wh_body["online"])
                     self.assertEqual(wh_body["platform"], "windows")
@@ -281,16 +281,20 @@ class VoiceNtfyGitHubE2ETests(unittest.TestCase):
                     self.assertTrue(v_body["turn"]["ok"])
 
                     # 7. GitHub read-only PR status endpoint
-                    st_gh, gh_body, _ = _http_json("GET", f"{hub_srv.url}/github/pr-status?repo=jacattac314/Agent-PMO&pr=1")
+                    st_gh, gh_body, _ = _http_json(
+                        "GET",
+                        f"{hub_srv.url}/github/pr-status?repo=jacattac314/Agent-PMO&pr=1",
+                        headers=auth_headers,
+                    )
                     self.assertEqual(st_gh, 200)
                     self.assertEqual(gh_body["overall"], "passed")
 
                     # 8. 12-point readiness & audit chain verification
-                    st_r, r_body, _ = _http_json("GET", f"{hub_srv.url}/hermes/readiness")
+                    st_r, r_body, _ = _http_json("GET", f"{hub_srv.url}/hermes/readiness", headers=auth_headers)
                     self.assertEqual(st_r, 200)
                     self.assertEqual(r_body["total"], 12)
                     self.assertGreaterEqual(r_body["score"], 10)
-                    st_a, a_body, _ = _http_json("GET", f"{hub_srv.url}/audit/verify")
+                    st_a, a_body, _ = _http_json("GET", f"{hub_srv.url}/audit/verify", headers=auth_headers)
                     self.assertEqual(st_a, 200)
                     self.assertTrue(a_body["ok"])
 

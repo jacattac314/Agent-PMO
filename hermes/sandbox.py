@@ -15,7 +15,7 @@ import os
 import platform
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +26,24 @@ DEFAULT_DENY_READ_PATHS: tuple[str, ...] = (
     "~/.aws",
     "~/.gnupg",
     "~/.hermes_node_token",
+    "~/.hermes-pmo",
+    "~/.overseer",
+    "~/.config/gh",
     "**/.env",
     "**/.env.*",
 )
+
+_DENY_READ_FILE_PATHS: frozenset[str] = frozenset({"~/.hermes_node_token"})
+
+
+def _claude_deny_read_rules(paths: tuple[str, ...]) -> list[str]:
+    rules: list[str] = []
+    for p in paths:
+        if "*" in p or p in _DENY_READ_FILE_PATHS:
+            rules.append(f"Read({p})")
+        else:
+            rules.append(f"Read({p}/**)")
+    return rules
 
 
 # Claude Code and Codex start the same OS sandboxes around the commands they run, so they need no wrapper. These
@@ -47,7 +62,7 @@ CLAUDE_CONFINED: tuple[str, ...] = (
                 "allowUnsandboxedCommands": False,
                 "network": {"allowedDomains": []},
             },
-            "permissions": {"deny": [f"Read({p if '*' in p else p + '/**'})" for p in DEFAULT_DENY_READ_PATHS]},
+            "permissions": {"deny": _claude_deny_read_rules(DEFAULT_DENY_READ_PATHS)},
         },
         separators=(",", ":"),
     ),
@@ -157,11 +172,16 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
     # Later rules win. Hermes's own Git commands follow `.git`, and moving the folder away would allow a new one.
     lines.append(f'(deny file-write* (literal "{wt_resolved}/.git"))')
     lines.append(f'(deny file-write-unlink (literal "{wt_resolved}"))')
+    deny_env = False
     for deny_raw in policy.deny_read_paths:
+        if ".env" in deny_raw:
+            deny_env = True
         if "*" in deny_raw:
             continue
         expanded = _escape_seatbelt_path(str(Path(os.path.expanduser(deny_raw)).resolve(strict=False)))
         lines.append(f'(deny file-read* (subpath "{expanded}"))')
+    if deny_env:
+        lines.append(r'(deny file-read* (regex #"/\.env(\.|$)"))')
     return "\n".join(lines) + "\n"
 
 

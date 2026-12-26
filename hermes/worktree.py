@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -19,8 +20,19 @@ from hermes.storage import HermesStore
 
 
 def _run_git(cwd: Path, *args: str, timeout: int = 30, index: Path | None = None) -> subprocess.CompletedProcess[str]:
+    cmd = [
+        "git",
+        "--literal-pathspecs",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.fsmonitor=false",
+    ]
+    if args and args[0] in ("commit", "merge"):
+        cmd.extend(["-c", "user.name=Hermes", "-c", "user.email=hermes@localhost"])
+    cmd.extend(args)
     return subprocess.run(
-        ["git", *args],
+        cmd,
         cwd=str(cwd),
         capture_output=True,
         text=True,
@@ -171,7 +183,7 @@ def unified_diff_text(wt_path: Path, base_branch: str, *, max_chars: int = 32000
 
 def _commit_all(wt_path: Path, message: str) -> str:
     """Commit everything in the copy. Returns why that failed, or an empty string."""
-    for args in (("status", "--porcelain"), ("add", "-A"), ("commit", "-m", message), ("status", "--porcelain")):
+    for args in (("status", "--porcelain"), ("add", "-A"), ("commit", "--no-verify", "-m", message), ("status", "--porcelain")):
         proc = _run_git(wt_path, *args)
         if proc.returncode != 0:
             return redact_text((proc.stderr or proc.stdout).strip())[:400] or f"git {args[0]} failed"
@@ -206,6 +218,7 @@ class WorktreeManager:
         self.store = store
         self.worktree_root = Path(worktree_root)
         self.worktree_root.mkdir(parents=True, exist_ok=True)
+        self._merge_lock = threading.Lock()
 
     def create_worktree(
         self,
@@ -340,76 +353,98 @@ class WorktreeManager:
         now: dt.datetime | None = None,
     ) -> dict[str, Any]:
         """Merge an isolated worktree ONLY after valid human approval, passing checks, and clean preflight."""
-        wt = self.store.get_worktree(worktree_id)
-        if not wt:
-            raise KeyError(f"Unknown worktree_id: {worktree_id}")
-        ok_apr, apr_reason = policy_engine.validate_approval(approval, job=job, now=now)
-        if not ok_apr:
+        with self._merge_lock:
+            wt = self.store.get_worktree(worktree_id)
+            if not wt:
+                raise KeyError(f"Unknown worktree_id: {worktree_id}")
+            if wt.get("status") in ("merged", "discarded"):
+                raise ValueError(f"Merge blocked: worktree {worktree_id} is already {wt['status']}")
+            if job.get("action") != "worktree_merge" or job.get("project") != wt["project"]:
+                self.store.append_audit(
+                    event_type="worktree_merge_blocked",
+                    actor=str((approval or {}).get("actor", "unknown")),
+                    project=wt["project"],
+                    job_id=job.get("job_id", ""),
+                    details={"worktree_id": worktree_id, "reason": "job action or project mismatch"},
+                )
+                raise PermissionError("Merge blocked: job action or project does not match worktree")
+            payload = job.get("payload")
+            if isinstance(payload, dict) and "worktree_id" in payload and payload["worktree_id"] != worktree_id:
+                self.store.append_audit(
+                    event_type="worktree_merge_blocked",
+                    actor=str((approval or {}).get("actor", "unknown")),
+                    project=wt["project"],
+                    job_id=job.get("job_id", ""),
+                    details={"worktree_id": worktree_id, "reason": "job payload worktree_id mismatch"},
+                )
+                raise PermissionError("Merge blocked: job payload worktree_id does not match worktree")
+            ok_apr, apr_reason = policy_engine.validate_approval(approval, job=job, now=now)
+            if not ok_apr:
+                self.store.append_audit(
+                    event_type="worktree_merge_blocked",
+                    actor=str((approval or {}).get("actor", "unknown")),
+                    project=wt["project"],
+                    job_id=job.get("job_id", ""),
+                    details={"worktree_id": worktree_id, "reason": apr_reason},
+                )
+                raise PermissionError(f"Merge blocked: {apr_reason}")
+
+            evidence = wt.get("check_evidence") or {}
+            if not evidence.get("passed"):
+                raise ValueError("Merge blocked: trusted checks have not passed for this worktree")
+            secret_scan = evidence.get("secret_scan")
+            if isinstance(secret_scan, dict) and not secret_scan.get("passed", True):
+                raise ValueError("Merge blocked: pre-merge secret scan failed for this worktree")
+
+            wt_path = Path(wt["path"])
+            verified_sha = evidence.get("commit_sha")
+            if verified_sha:
+                # Verified by the delivery controller: merge exactly that commit, never later or uncommitted edits.
+                tip = _run_git(repo_path, "rev-parse", wt["branch"]).stdout.strip()
+                dirty = wt_path.exists() and _run_git(wt_path, "status", "--porcelain").stdout.strip()
+                if tip != verified_sha or dirty:
+                    raise ValueError("Merge blocked: the branch changed after it was verified")
+            # Ensure any unstaged worktree changes are committed on the worktree branch first.
+            if wt_path.exists():
+                commit_error = _commit_all(wt_path, f"Hermes verified worktree {worktree_id}")
+                if commit_error:
+                    raise ValueError(f"Merge blocked: the last changes could not be committed, so the copy was kept: {commit_error}")
+
+            # Guard against dirty live repo_path and run conflict preflight before modifying base checkout.
+            repo_status = _run_git(repo_path, "status", "--porcelain")
+            if repo_status.returncode != 0:
+                raise RuntimeError(f"Merge stopped, the work is kept: {redact_text(repo_status.stderr.strip())}")
+            if repo_status.stdout.strip():
+                raise RuntimeError("Merge blocked: base repository has uncommitted changes; commit or stash them first")
+
+            preflight = merge_preflight(repo_path, wt["base_branch"], wt["branch"])
+            if not preflight["clean"]:
+                raise RuntimeError(f"Merge conflict on {wt['branch']} (preflight): {', '.join(preflight['conflicts'])}")
+
+            checkout = _run_git(repo_path, "checkout", wt["base_branch"])
+            if checkout.returncode != 0:
+                raise RuntimeError(f"Failed to checkout base branch: {redact_text(checkout.stderr)}")
+
+            merge = _run_git(repo_path, "merge", "--no-ff", wt["branch"], "-m", f"Approve & Merge {wt['branch']}")
+            if merge.returncode != 0:
+                _run_git(repo_path, "merge", "--abort")
+                raise RuntimeError(f"Merge conflict on {wt['branch']}: {redact_text(merge.stderr)}")
+
+            # Clean up worktree and temporary branch, but only once the project really contains the work.
+            if _run_git(repo_path, "merge-base", "--is-ancestor", wt["branch"], wt["base_branch"]).returncode != 0:
+                raise RuntimeError(f"Merge stopped, the work is kept: {wt['base_branch']} does not contain {wt['branch']}")
+            self._remove_worktree_fs(repo_path, wt_path, wt["branch"])
+            wt["status"] = "merged"
+            wt["approval_id"] = str((approval or {}).get("approval_id", ""))
+            self.store.save_worktree(wt)
             self.store.append_audit(
-                event_type="worktree_merge_blocked",
-                actor=str((approval or {}).get("actor", "unknown")),
+                event_type="worktree_merged",
+                actor=str((approval or {}).get("actor", "operator")),
                 project=wt["project"],
                 job_id=job.get("job_id", ""),
-                details={"worktree_id": worktree_id, "reason": apr_reason},
+                details={"worktree_id": worktree_id, "branch": wt["branch"], "base_branch": wt["base_branch"]},
             )
-            raise PermissionError(f"Merge blocked: {apr_reason}")
-
-        evidence = wt.get("check_evidence") or {}
-        if not evidence.get("passed"):
-            raise ValueError("Merge blocked: trusted checks have not passed for this worktree")
-        secret_scan = evidence.get("secret_scan")
-        if isinstance(secret_scan, dict) and not secret_scan.get("passed", True):
-            raise ValueError("Merge blocked: pre-merge secret scan failed for this worktree")
-
-        wt_path = Path(wt["path"])
-        verified_sha = evidence.get("commit_sha")
-        if verified_sha:
-            # Verified by the delivery controller: merge exactly that commit, never later or uncommitted edits.
-            tip = _run_git(repo_path, "rev-parse", wt["branch"]).stdout.strip()
-            dirty = wt_path.exists() and _run_git(wt_path, "status", "--porcelain").stdout.strip()
-            if tip != verified_sha or dirty:
-                raise ValueError("Merge blocked: the branch changed after it was verified")
-        # Ensure any unstaged worktree changes are committed on the worktree branch first.
-        if wt_path.exists():
-            commit_error = _commit_all(wt_path, f"Hermes verified worktree {worktree_id}")
-            if commit_error:
-                raise ValueError(f"Merge blocked: the last changes could not be committed, so the copy was kept: {commit_error}")
-
-        # Guard against dirty live repo_path and run conflict preflight before modifying base checkout.
-        repo_status = _run_git(repo_path, "status", "--porcelain")
-        if repo_status.returncode != 0:
-            raise RuntimeError(f"Merge stopped, the work is kept: {redact_text(repo_status.stderr.strip())}")
-        if repo_status.stdout.strip():
-            raise RuntimeError("Merge blocked: base repository has uncommitted changes; commit or stash them first")
-
-        preflight = merge_preflight(repo_path, wt["base_branch"], wt["branch"])
-        if not preflight["clean"]:
-            raise RuntimeError(f"Merge conflict on {wt['branch']} (preflight): {', '.join(preflight['conflicts'])}")
-
-        checkout = _run_git(repo_path, "checkout", wt["base_branch"])
-        if checkout.returncode != 0:
-            raise RuntimeError(f"Failed to checkout base branch: {redact_text(checkout.stderr)}")
-
-        merge = _run_git(repo_path, "merge", "--no-ff", wt["branch"], "-m", f"Approve & Merge {wt['branch']}")
-        if merge.returncode != 0:
-            _run_git(repo_path, "merge", "--abort")
-            raise RuntimeError(f"Merge conflict on {wt['branch']}: {redact_text(merge.stderr)}")
-
-        # Clean up worktree and temporary branch, but only once the project really contains the work.
-        if _run_git(repo_path, "merge-base", "--is-ancestor", wt["branch"], wt["base_branch"]).returncode != 0:
-            raise RuntimeError(f"Merge stopped, the work is kept: {wt['base_branch']} does not contain {wt['branch']}")
-        self._remove_worktree_fs(repo_path, wt_path, wt["branch"])
-        wt["status"] = "merged"
-        wt["approval_id"] = str((approval or {}).get("approval_id", ""))
-        self.store.save_worktree(wt)
-        self.store.append_audit(
-            event_type="worktree_merged",
-            actor=str((approval or {}).get("actor", "operator")),
-            project=wt["project"],
-            job_id=job.get("job_id", ""),
-            details={"worktree_id": worktree_id, "branch": wt["branch"], "base_branch": wt["base_branch"]},
-        )
-        return wt
+            return wt
 
     def discard(self, worktree_id: str, *, repo_path: Path, actor: str = "operator") -> dict[str, Any]:
         wt = self.store.get_worktree(worktree_id)

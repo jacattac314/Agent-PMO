@@ -1,0 +1,19 @@
+{
+  "topic": "audit.p0-hardening",
+  "kind": "fact",
+  "value": "PR #14",
+  "claim": "Phase 1 P0 audit fixes harden hub auth/CSRF across 14 endpoints, enforce fail-closed hub auth, verify worker payload_hash, strip Hermes secrets in execution/policy.py, disable git hooks in worktree.py, serialize audit_log with BEGIN IMMEDIATE, add 8 SQLite indexes, verify root manifest_sha256, and fix Mission Control preview iframe sandbox.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/14",
+  "recorded_at": "2026-12-26T22:20:00Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_audit_p0_auth tests.test_audit_p0_confinement tests.test_audit_p0_concurrency tests.test_audit_p0_hygiene",
+      "result": "48 tests passed",
+      "ref": "c7510cd"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

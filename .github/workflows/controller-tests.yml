@@ -2,9 +2,12 @@ name: Hermes Execution Controller Tests
 
 on:
   push:
-    branches: ["feat/hermes-execution-controller"]
+    branches: ["main", "feat/hermes-execution-controller"]
   pull_request:
     branches: ["main"]
+
+permissions:
+  contents: read
 
 jobs:
   acceptance-tests:

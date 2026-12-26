@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An agent's reply no longer counts as verification, and heartbeat alerts are now sent.
 - Claude Code, Codex and the tests they write can no longer write, push or use the network outside their own copy. Antigravity and Gemini can plan and review but not edit. See [How agents stay in their copy](docs/execution-controller.md#how-agents-stay-in-their-copy).
 - `GET /jobs` and `GET /approvals` need the operator token.
+- A merge no longer reports success and deletes the agent's work when Git could not commit it. It stops, says why and keeps the work.
 - Hermes no longer hangs when it starts Codex with an open pipe as its input.
 
 ## [0.3.0] - 2026-12-22

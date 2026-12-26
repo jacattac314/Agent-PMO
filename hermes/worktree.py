@@ -29,6 +29,14 @@ def _run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedPr
     )
 
 
+def _git_or_stop(cwd: Path, *args: str) -> str:
+    """Run a git step the merge depends on. A failure stops the merge while the agent's copy still exists."""
+    proc = _run_git(cwd, *args)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Merge stopped, the work is kept: git {args[0]} failed: {redact_text((proc.stderr or proc.stdout).strip())}")
+    return proc.stdout.strip()
+
+
 def git_summary(repo_path: Path) -> dict[str, Any]:
     """Return branch, HEAD SHA, and dirty status for a git repository."""
     if not (repo_path / ".git").exists():
@@ -313,14 +321,14 @@ class WorktreeManager:
                 raise ValueError("Merge blocked: the branch changed after it was verified")
         # Ensure any unstaged worktree changes are committed on the worktree branch first.
         if wt_path.exists():
-            st = _run_git(wt_path, "status", "--porcelain")
-            if st.stdout.strip():
-                _run_git(wt_path, "add", "-A")
-                _run_git(wt_path, "commit", "-m", f"Hermes verified worktree {worktree_id}")
+            if _git_or_stop(wt_path, "status", "--porcelain"):
+                _git_or_stop(wt_path, "add", "-A")
+                _git_or_stop(wt_path, "commit", "-m", f"Hermes verified worktree {worktree_id}")
+                if _git_or_stop(wt_path, "status", "--porcelain"):
+                    raise RuntimeError("Merge stopped, the work is kept: some changes were not committed")
 
         # Guard against dirty live repo_path and run conflict preflight before modifying base checkout.
-        repo_status = _run_git(repo_path, "status", "--porcelain")
-        if repo_status.stdout.strip():
+        if _git_or_stop(repo_path, "status", "--porcelain"):
             raise RuntimeError("Merge blocked: base repository has uncommitted changes; commit or stash them first")
 
         preflight = merge_preflight(repo_path, wt["base_branch"], wt["branch"])
@@ -336,7 +344,9 @@ class WorktreeManager:
             _run_git(repo_path, "merge", "--abort")
             raise RuntimeError(f"Merge conflict on {wt['branch']}: {redact_text(merge.stderr)}")
 
-        # Clean up worktree and temporary branch after merge.
+        # Clean up worktree and temporary branch, but only once the project really contains the work.
+        if _run_git(repo_path, "merge-base", "--is-ancestor", wt["branch"], wt["base_branch"]).returncode != 0:
+            raise RuntimeError(f"Merge stopped, the work is kept: {wt['base_branch']} does not contain {wt['branch']}")
         self._remove_worktree_fs(repo_path, wt_path, wt["branch"])
         wt["status"] = "merged"
         wt["approval_id"] = str((approval or {}).get("approval_id", ""))

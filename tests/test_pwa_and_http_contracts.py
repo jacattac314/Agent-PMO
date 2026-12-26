@@ -13,6 +13,7 @@ from pathlib import Path
 from hermes.hub import STATIC_DIR, create_hub_app
 from hermes.providers import FakeProvider
 from hermes.storage import HermesStore
+from hermes.worktree import WorktreeManager
 from tests.test_voice_ntfy_github_e2e import _LiveASGI, _http_json
 from tests.test_worktree_checklist_heartbeat import _init_git_repo
 
@@ -28,6 +29,30 @@ class PWAAndHTTPContractTests(unittest.TestCase):
         self.assertIn("viewport", html)
         self.assertIn("/chat/voice", html)
         self.assertIn("/chat/search", html)
+
+    def test_a_stopped_merge_tells_the_operator_why_and_keeps_the_work(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td)
+            repo = base / "Projects" / "Demo"
+            _init_git_repo(repo)
+            store = HermesStore(base / "hub.sqlite")
+            wtm = WorktreeManager(store=store, worktree_root=base / "worktrees")
+            wt = wtm.create_worktree(project="Demo", repo_path=repo)
+            (Path(wt["path"]) / "feature.txt").write_text("work", encoding="utf-8")
+            wtm.inspect_and_check(wt["worktree_id"], check_commands=[[sys.executable, "-c", "pass"]])
+            job, _ = store.create_or_get_job(project="Demo", node_id="mac-studio", action="worktree_merge", payload={}, sensitive=True, state="approval")
+            apr = store.create_approval(job_id=job["job_id"], action="worktree_merge", project="Demo", device="mac-studio", payload_hash=job["payload_hash"])
+            store.decide_approval(apr["approval_id"], decision="approved", actor="jack")
+            (repo / "README.md").write_text("unsaved edit", encoding="utf-8")
+            app = create_hub_app(store=store, allowed_roots=[base / "Projects"], providers={"claude": FakeProvider("claude")},
+                                 operator_token="op-tok", node_auth_token="node-tok", worktree_root=base / "worktrees")
+            with _LiveASGI(app) as srv:
+                status, body, _ = _http_json("POST", f"{srv.url}/worktrees/{wt['worktree_id']}/merge?approval_id={apr['approval_id']}&job_id={job['job_id']}",
+                                             headers={"Authorization": "Bearer op-tok"})
+            self.assertEqual(status, 409, body)
+            self.assertIn("uncommitted changes", body["detail"])
+            self.assertTrue((Path(wt["path"]) / "feature.txt").exists())
+            store.close()
 
     def test_http_parallel_checklists_sse_and_path_traversal_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as td:

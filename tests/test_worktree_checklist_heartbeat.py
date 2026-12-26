@@ -8,7 +8,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from hermes import worktree as worktree_module
 from hermes.checklist import ChecklistEngine
 from hermes.heartbeat import HeartbeatScheduler
 from hermes.policy import PolicyEngine, State
@@ -80,6 +82,94 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
                 self.assertFalse(Path(wt2["path"]).exists())
             finally:
                 store.close()
+
+    def _ready_to_merge(self):
+        """An approved worktree whose work is checked but not committed yet."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        repo = base / "Projects" / "Demo"
+        _init_git_repo(repo)
+        store = HermesStore(base / "hermes.sqlite")
+        self.addCleanup(store.close)
+        policy = PolicyEngine(allowed_roots=[base / "Projects"], authorized_devices={"mac-studio"})
+        wtm = WorktreeManager(store=store, worktree_root=base / "worktrees")
+        wt = wtm.create_worktree(project="Demo", repo_path=repo)
+        work = Path(wt["path"]) / "feature.txt"
+        work.write_text("the only copy\n", encoding="utf-8")
+        wtm.inspect_and_check(wt["worktree_id"], check_commands=[[sys.executable, "-c", "pass"]])
+        job, _ = store.create_or_get_job(project="Demo", node_id="mac-studio", action="worktree_merge", payload={"wt": wt["worktree_id"]},
+                                         sensitive=True, state=State.APPROVAL.value)
+        apr = store.create_approval(job_id=job["job_id"], action="worktree_merge", project="Demo", device="mac-studio", payload_hash=job["payload_hash"])
+        approval = store.decide_approval(apr["approval_id"], decision="approved", actor="jack")
+
+        def merge():
+            return wtm.approve_and_merge(wt["worktree_id"], repo_path=repo, job=job, approval=approval, policy_engine=policy)
+
+        return repo, store, wt, work, merge
+
+    def _assert_nothing_lost(self, repo, store, wt, work) -> None:
+        self.assertEqual(work.read_text(encoding="utf-8"), "the only copy\n")
+        self.assertFalse((repo / "feature.txt").exists())
+        self.assertNotEqual(store.get_worktree(wt["worktree_id"])["status"], "merged")
+        branch = subprocess.run(["git", "rev-parse", "--verify", wt["branch"]], cwd=repo, capture_output=True)
+        self.assertEqual(branch.returncode, 0)
+
+    def test_a_rejected_commit_stops_the_merge_and_keeps_the_work(self) -> None:
+        repo, store, wt, work, merge = self._ready_to_merge()
+        hook = repo / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\necho lint failed >&2\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+        with self.assertRaisesRegex(RuntimeError, "lint failed"):
+            merge()
+        self._assert_nothing_lost(repo, store, wt, work)
+        hook.unlink()  # once the cause is fixed, the same approval still works
+        self.assertEqual(merge()["status"], "merged")
+        self.assertEqual((repo / "feature.txt").read_text(encoding="utf-8"), "the only copy\n")
+
+    def test_any_failing_git_step_keeps_the_work(self) -> None:
+        real = worktree_module._run_git
+        steps = {
+            "status in the worktree": lambda cwd, args, wt: args[0] == "status" and str(cwd) == wt["path"],
+            "add": lambda cwd, args, wt: args[0] == "add",
+            "status in the project": lambda cwd, args, wt: args[0] == "status" and str(cwd) != wt["path"],
+        }
+        for name, matches in steps.items():
+            with self.subTest(step=name):
+                repo, store, wt, work, merge = self._ready_to_merge()
+
+                def flaky(cwd, *args, **kw):
+                    if matches(cwd, args, wt):
+                        return subprocess.CompletedProcess(args, 128, "", "fatal: broken")
+                    return real(cwd, *args, **kw)
+
+                with mock.patch.object(worktree_module, "_run_git", flaky), self.assertRaisesRegex(RuntimeError, "fatal: broken"):
+                    merge()
+                self._assert_nothing_lost(repo, store, wt, work)
+
+    def test_work_is_kept_when_the_commit_leaves_some_of_it_out(self) -> None:
+        repo, store, wt, work, merge = self._ready_to_merge()
+        hook = repo / ".git" / "hooks" / "pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\necho other > other.txt\ngit add other.txt\ngit rm -q --cached feature.txt\n", encoding="utf-8")
+        hook.chmod(0o755)
+        with self.assertRaisesRegex(RuntimeError, "not committed"):
+            merge()
+        self._assert_nothing_lost(repo, store, wt, work)
+
+    def test_the_copy_is_deleted_only_if_the_project_really_has_the_work(self) -> None:
+        repo, store, wt, work, merge = self._ready_to_merge()
+        real = worktree_module._run_git
+
+        def hollow(cwd, *args, **kw):
+            if args[0] == "merge":
+                return subprocess.CompletedProcess(args, 0, "", "")
+            return real(cwd, *args, **kw)
+
+        with mock.patch.object(worktree_module, "_run_git", hollow), self.assertRaisesRegex(RuntimeError, "does not contain"):
+            merge()
+        self._assert_nothing_lost(repo, store, wt, work)
 
     def test_parallel_checklists_and_trusted_check_enforcement(self) -> None:
         with tempfile.TemporaryDirectory() as td:

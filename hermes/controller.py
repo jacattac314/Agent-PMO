@@ -8,6 +8,7 @@ There is no scheduler here. The implement, test, audit and retry loop is the exi
 from __future__ import annotations
 
 import datetime as dt
+import inspect
 import json
 import shutil
 import sys
@@ -24,10 +25,10 @@ from hermes.contract import STANDING, WAITING, Contract, contract_hash, parse_co
 from hermes.pmo_records import ACTIVE, PmoRecords, iso
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State
 from hermes.providers import AgentProvider, ProviderResult
-from hermes.redaction import bound_text, redact_text
+from hermes.redaction import bound_text, redact_structure, redact_text
 from hermes.run_log import RunLog
-from hermes.storage import HermesStore
-from hermes.tracker import TrackedTask, TrackerAccessDenied, TrackerRejected, TrackerUnavailable, WorkTracker
+from hermes.storage import HermesStore, canonical_json
+from hermes.tracker import TrackedTask, TrackerAccessDenied, TrackerError, TrackerRejected, TrackerUnavailable, WorkTracker
 from hermes.worktree import WorktreeManager, git_summary
 
 MAX_DISTINCT_FAILURES = 2
@@ -89,6 +90,9 @@ class DeliveryController:
         self.acceptance_folder = acceptance_folder
         self.run_log = run_log
         self._configured_checks = dict(checks)
+        self.checks = dict(checks)
+        self._project_checks: dict[str, dict[str, Any]] = {}
+        self._checks_lock = threading.Lock()
         self.evidence_root = Path(evidence_root)
         self.evidence_root.mkdir(parents=True, exist_ok=True)
         self.records = PmoRecords(store, self.clock)
@@ -151,20 +155,31 @@ class DeliveryController:
 
     # ---- standing approval ----
 
-    def _find_checks(self, repo: Path) -> None:
+    def _checks_for(self, project: str) -> dict[str, dict[str, Any]]:
+        with self._checks_lock:
+            found = self._project_checks.get(project)
+            return dict(found) if found is not None else dict(self.checks)
+
+    def _find_checks(self, repo: Path, project: str | None = None) -> dict[str, dict[str, Any]]:
         """Each committed `<name>_check.py` in the acceptance folder is a check that agents may not edit."""
-        self.checks = dict(self._configured_checks)
-        if not self.acceptance_folder:
-            return
-        listed = v._run_git(repo, "ls-tree", "-z", "--name-only", "HEAD", f"{self.acceptance_folder}/")
-        for path in listed.stdout.split("\0") if listed.returncode == 0 else []:
-            if path.endswith("_check.py"):
-                name = Path(path).name.removesuffix("_check.py").lower()
-                self.checks.setdefault(name, {"argv": [sys.executable, path], "protects": [self.acceptance_folder], "counts": False})
+        resolved = dict(self._configured_checks)
+        if self.acceptance_folder:
+            listed = v._run_git(repo, "ls-tree", "-z", "--name-only", "HEAD", f"{self.acceptance_folder}/")
+            for path in listed.stdout.split("\0") if listed.returncode == 0 else []:
+                if path.endswith("_check.py"):
+                    name = Path(path).name.removesuffix("_check.py").lower()
+                    resolved.setdefault(name, {"argv": [sys.executable, path], "protects": [self.acceptance_folder], "counts": False})
+        with self._checks_lock:
+            if project is not None:
+                self._project_checks[project] = resolved
+            else:
+                self.checks = resolved
+        return resolved
 
     def _contract(self, project: str, task: TrackedTask) -> Contract:
         """The task's contract, with standing approval filled in when the operator's config grants it."""
-        contract = parse_contract(task.notes, self.checks)
+        checks = self._checks_for(project)
+        contract = parse_contract(task.notes, checks)
         if WAITING not in contract.problems:
             return contract
         others = tuple(p for p in contract.problems if p != WAITING)
@@ -177,6 +192,7 @@ class DeliveryController:
 
     def _standing_refusal(self, project: str, task: TrackedTask, contract: Contract) -> str:
         """Why standing approval does not cover this task. Empty when it does."""
+        checks = self._checks_for(project)
         rows = self.records.standing(project)
         a = self.records.assignment(task.id)
         digest = contract_hash(task.name, task.notes)
@@ -191,7 +207,7 @@ class DeliveryController:
         outside = [p for p in contract.allowed_paths if not path_allowed(p, grant["paths"])]
         if outside:
             return f"{WAITING}: {outside[0]} is outside standing approval"
-        if not any(self.checks[name].get("protects") for name in contract.checks):
+        if not any(checks[name].get("protects") for name in contract.checks):
             return f"{WAITING}: it has no check that is protected from the agent"
         if started:
             return ""
@@ -211,7 +227,7 @@ class DeliveryController:
     # ---- one pass ----
 
     def _tick(self, project: str, repo: Path, device: str) -> dict[str, Any]:
-        self._find_checks(repo)
+        self._find_checks(repo, project=project)
         self._recover(project)
         try:
             self._sync()
@@ -248,13 +264,17 @@ class DeliveryController:
                 self.records.standing_outcome(a, "escalated")
                 self._alert(f"pmo-refused:{row['event_key']}", a["project"], f"{a['title']}: {row['last_error']}")
         for a in self.records.assignments():
-            if a["state"] == "verified" and self._saved(a["task_id"]):
+            if a["state"] == "verified" and self._saved(a["task_id"]) and self._has_complete_outbox(a["task_id"]):
                 self.records.update(a["task_id"], state="delivered")
                 self._audit("pmo_delivered", a)
         return counts
 
     def _saved(self, task_id: str) -> bool:
-        return all(row["status"] == "saved" for row in self.records.outbox(task_id))
+        rows = self.records.outbox(task_id)
+        return bool(rows) and all(row["status"] == "saved" for row in rows)
+
+    def _has_complete_outbox(self, task_id: str) -> bool:
+        return any(row["op"] == "complete" and row["status"] == "saved" for row in self.records.outbox(task_id))
 
     def _apply(self, row: dict[str, Any]) -> None:
         task_id, payload, op = row["task_id"], row["payload"], row["op"]
@@ -508,7 +528,11 @@ class DeliveryController:
         if not self._saved(task.id):
             # Another hub must be able to see the claim before any work starts.
             return {"status": "claim_pending", "task_id": task.id}
-        if split_notes(self.tracker.get(task.id).notes)[1].get("owner") != self.owner:
+        try:
+            current = self.tracker.get(task.id)
+        except TrackerError:
+            return {"status": "claim_pending", "task_id": task.id}
+        if split_notes(current.notes)[1].get("owner") != self.owner:
             self.records.update(task.id, state="ready")
             return {"status": "already_assigned", "task_id": task.id}
         worker, reviewer = self.providers[a["agent"]], self.providers[a["reviewer"]]
@@ -544,13 +568,39 @@ class DeliveryController:
             wt.update(status="ready_for_approval", diff_summary=evidence["stat"],
                       check_evidence={"passed": True, "commit_sha": evidence["commit_sha"], "checks": list(evidence["checks"])})
             self.store.save_worktree(wt)
-            a = self.records.update(a["task_id"], state="verified", run_id=evidence["run_id"], evidence=evidence,
-                                    next_action="Review and merge the verified branch.")
-            self.records.standing_outcome(a, "verified")
+            next_action = "Review and merge the verified branch."
+            verified_a = {**a, "state": "verified", "run_id": evidence["run_id"], "evidence": evidence, "next_action": next_action}
             key = f"{a['task_id']}:{evidence['run_id']}"
-            self.records.queue(f"{key}:evidence", a["task_id"], "comment", {"text": self._evidence_text(a, evidence, wt)})
-            self._write_state(a, "DELIVERED", f"{evidence['run_id']}:delivered")
-            self.records.queue(f"{key}:complete", a["task_id"], "complete", {})
+            evidence_payload = {"text": self._evidence_text(verified_a, evidence, wt)}
+            delivered_payload = self._state_payload(verified_a, "DELIVERED")
+            now = iso(self.clock())
+            with self.store._lock:
+                if self.store._conn.in_transaction:
+                    self.store._conn.commit()
+                self.store._conn.execute("BEGIN IMMEDIATE")
+                try:
+                    for ev_key, op, payload in (
+                        (f"{key}:evidence", "comment", evidence_payload),
+                        (f"{a['task_id']}:state:{evidence['run_id']}:delivered", "state", delivered_payload),
+                        (f"{key}:complete", "complete", {}),
+                    ):
+                        self.store._conn.execute(
+                            "INSERT OR IGNORE INTO tracker_outbox(event_key,task_id,op,payload_json,next_at,created_at) VALUES(?,?,?,?,?,?)",
+                            (ev_key, a["task_id"], op, canonical_json(redact_structure(payload)), now, now),
+                        )
+                    self.store._conn.execute(
+                        "UPDATE pmo_assignments SET state='verified', run_id=?, evidence_json=?, next_action=?, updated_at=? WHERE task_id=?",
+                        (evidence["run_id"], canonical_json(redact_structure(evidence)), next_action, now, a["task_id"]),
+                    )
+                    self.store._conn.execute(
+                        "UPDATE pmo_standing SET outcome='verified' WHERE task_id=? AND contract_hash=?",
+                        (a["task_id"], a["contract_hash"]),
+                    )
+                    self.store._conn.commit()
+                except Exception:
+                    if self.store._conn.in_transaction:
+                        self.store._conn.rollback()
+                    raise
             self._sync()
             a = self.records.assignment(a["task_id"]) or {}
             return {**base, "status": a["state"], "run_id": evidence["run_id"], "commit_sha": evidence["commit_sha"], "blocker": a["blocker"]}
@@ -596,14 +646,17 @@ class DeliveryController:
         if wt and wt["status"] not in ("merged", "discarded") and a["project"] in self._repos:
             self.worktrees.discard(a["worktree_id"], repo_path=self._repos[a["project"]], actor="hermes")
 
-    def _write_state(self, a: dict[str, Any], state: str, label: str) -> None:
+    def _state_payload(self, a: dict[str, Any], state: str) -> dict[str, Any]:
         runs = self.records.runs(a["task_id"], a["contract_hash"], a["round"])
         ev = a["evidence"] or {}
-        self.records.queue(f"{a['task_id']}:state:{label}", a["task_id"], "state", {
+        return {
             "State": state, "Approval": STANDING if self._was_standing(a) else "", "Owner": self.owner, "Agent": a["agent"], "Reviewer": a["reviewer"],
             "Run ID": a["run_id"] or (runs[-1]["run_id"] if runs else ""), "Attempts": len(runs), "Retries": max(0, len(runs) - 1),
             "Commit": ev.get("commit_sha", ""), "Blocker": a["blocker"], "Next action": a["next_action"], "Updated": iso(self.clock()),
-        })
+        }
+
+    def _write_state(self, a: dict[str, Any], state: str, label: str) -> None:
+        self.records.queue(f"{a['task_id']}:state:{label}", a["task_id"], "state", self._state_payload(a, state))
 
     def _was_standing(self, a: dict[str, Any]) -> bool:
         return any(r["task_id"] == a["task_id"] and r["contract_hash"] == a["contract_hash"] for r in self.records.standing(a["project"]))
@@ -776,8 +829,16 @@ class _Attempt:
         return AEILStageResult(ok=True, summary=report["summary"] or "change committed", commit_sha=sha,
                                artifacts={"diff.patch": diff, "agent-report.json": json.dumps(report, indent=2)})
 
+    @staticmethod
+    def _accepts_cancel_event(fn: Any) -> bool:
+        try:
+            return "cancel_event" in inspect.signature(fn).parameters
+        except (TypeError, ValueError):
+            return False
+
     def _test(self, iteration: int, done: AEILStageResult) -> AEILStageResult:
-        ran = v.run_checks(self.repo, self.base, done.commit_sha, self.contract, self.c.checks, self.c.timeouts["check"])
+        checks = self.c._checks_for(self.a["project"])
+        ran = v.run_checks(self.repo, self.base, done.commit_sha, self.contract, checks, self.c.timeouts["check"])
         self.c.records.update_run(self.run["run_id"], result={"checks": ran["checks"], "tests_run": ran["tests_run"]})
         output = "\n\n".join(f"$ {r['command']}\n{r['output']}" for r in ran["checks"].values())
         if ran["problems"]:
@@ -803,7 +864,15 @@ class _Attempt:
             if self._cancelled():
                 return self._halt("cancelled", "cancelled")
             with v.fresh_checkout(self.repo, sha) as src:
-                reply = self.reviewer.plan(ask, project=self.a["project"], cwd=str(src), timeout=self.c.timeouts["review"])
+                if self._accepts_cancel_event(self.reviewer.plan):
+                    with self._cancel_event() as cancel:
+                        reply = self.reviewer.plan(
+                            ask, project=self.a["project"], cwd=str(src), timeout=self.c.timeouts["review"], cancel_event=cancel
+                        )
+                else:
+                    reply = self.reviewer.plan(ask, project=self.a["project"], cwd=str(src), timeout=self.c.timeouts["review"])
+            if reply.cancelled or self._cancelled():
+                return self._halt("cancelled", "cancelled")
             review = v.read_review(reply.output if reply.exit_code == 0 else "", sha=sha, criteria=ids)
             if review["usable"]:
                 break

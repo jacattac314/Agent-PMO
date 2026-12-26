@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import html
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -24,12 +26,12 @@ from hermes.mcp_hub import HermesMCPGateway, build_external_mcp_configs
 from hermes.notifications import NotificationDispatcher
 from hermes.ops_brief import build_brief, send_digest
 from hermes.pmo import load_config, make_controller
-from hermes.policy import AGENT_ACTORS, Decision, PolicyEngine, PolicyRequest, State, resolve_project_by_name
+from hermes.policy import AGENT_ACTORS, PolicyEngine, PolicyRequest, State, resolve_project_by_name
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.readiness import run_readiness_audit
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
-from hermes.sandbox import detect_sandbox_runtime
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED, detect_sandbox_runtime
 from hermes.security import (
     PREVIEW_CSP,
     SessionManager,
@@ -135,6 +137,7 @@ def create_hub_app(
     operator_token: str | None = None,
     node_auth_token: str | None = None,
     allowed_origins: list[str] | None = None,
+    allow_unauthenticated: bool = False,
     hub_node_id: str = "mac-studio",
     nodes_config: list[dict[str, Any]] | None = None,
     notifier: NotificationDispatcher | None = None,
@@ -191,8 +194,8 @@ def create_hub_app(
     )
 
     hub_providers = providers or {
-        "claude": SubscriptionCLIProvider(name="claude", binary="claude"),
-        "codex": SubscriptionCLIProvider(name="codex", binary="codex"),
+        "claude": SubscriptionCLIProvider(name="claude", binary="claude", base_args=["-p", *CLAUDE_CONFINED]),
+        "codex": SubscriptionCLIProvider(name="codex", binary="codex", base_args=["exec", *CODEX_CONFINED]),
         "gemini": SubscriptionCLIProvider(name="gemini", binary="gemini"),
         "local": LocalModelProvider(mcp_gateway=mcp_gateway),
         "antigravity": AntigravityAdapter(policy_engine=policy, device_id=hub_node_id, live_enabled=False),
@@ -282,6 +285,20 @@ def create_hub_app(
     ) -> str:
         """Verify HttpOnly session cookie or Bearer token, plus CSRF Origin on writes."""
         if not op_token:
+            if not allow_unauthenticated:
+                raise HTTPException(
+                    status_code=503,
+                    detail="HERMES_ACCESS_TOKEN not configured (fail-closed)",
+                )
+            if state_changing and request.headers.get("origin"):
+                ok_csrf, csrf_reason = check_csrf_origin(
+                    method=request.method,
+                    origin_header=request.headers.get("origin"),
+                    allowed_origins=origins,
+                    has_bearer_auth=False,
+                )
+                if not ok_csrf:
+                    raise HTTPException(status_code=403, detail=csrf_reason)
             return "operator"
         has_bearer = bool(authorization and authorization.lower().startswith("bearer "))
         actor = ""
@@ -328,16 +345,25 @@ def create_hub_app(
 
     # ---- PWA & Static Routes ----
 
+    _HTML_SECURITY_HEADERS = {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+    }
+
     @app.get("/", response_class=HTMLResponse)
     @app.get("/chat", response_class=HTMLResponse)
     def serve_pwa() -> Response:
         html_path = STATIC_DIR / "index.html"
         content = html_path.read_text(encoding="utf-8") if html_path.is_file() else "<h1>Hermes PMO</h1>"
-        return HTMLResponse(content=content, headers={"Cache-Control": "no-store"})
+        return HTMLResponse(content=content, headers=_HTML_SECURITY_HEADERS)
 
     @app.get("/ops", response_class=HTMLResponse)
     def serve_ops() -> Response:
-        return HTMLResponse(content=(STATIC_DIR / "ops.html").read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+        return HTMLResponse(
+            content=(STATIC_DIR / "ops.html").read_text(encoding="utf-8"),
+            headers=_HTML_SECURITY_HEADERS,
+        )
 
     @app.get("/pmo/brief")
     def pmo_brief(request: Request, authorization: str | None = Header(default=None), hermes_session: str | None = Cookie(default=None)) -> dict[str, Any]:
@@ -374,17 +400,28 @@ def create_hub_app(
     def serve_sandboxed_preview(artifact_name: str) -> Response:
         if ".." in artifact_name or "/" in artifact_name or "\\" in artifact_name:
             raise HTTPException(status_code=403, detail="invalid preview artifact name")
-        safe = redact_text(artifact_name)
+        safe = html.escape(redact_text(artifact_name), quote=True)
         body = f"<!doctype html><html><body><pre>Sandboxed preview placeholder: {safe}</pre></body></html>"
-        return HTMLResponse(content=body, headers={"Content-Security-Policy": PREVIEW_CSP, "Cache-Control": "no-store"})
+        return HTMLResponse(
+            content=body,
+            headers={
+                "Content-Security-Policy": PREVIEW_CSP,
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post("/auth/unlock")
     def auth_unlock(req: UnlockRequest, request: Request, response: Response) -> dict[str, Any]:
         if not op_token:
+            if not allow_unauthenticated:
+                raise HTTPException(status_code=503, detail="HERMES_ACCESS_TOKEN not configured (fail-closed)")
             return {"ok": True, "auth_enabled": False}
         client_host = request.client.host if request.client else None
         ts_login = extract_tailscale_identity(request.headers, client_host)
-        effective_actor = ts_login or req.actor
+        effective_actor = (ts_login or req.actor).strip()
+        if not effective_actor or effective_actor.lower() in AGENT_ACTORS:
+            raise HTTPException(status_code=403, detail="model/agent actor cannot unlock operator session")
         cookie_val = sessions.unlock(req.token, actor=effective_actor)
         if not cookie_val:
             raise HTTPException(status_code=401, detail="invalid access token")
@@ -405,13 +442,23 @@ def create_hub_app(
     # ---- Health, Readiness & Instructions ----
 
     @app.get("/hermes/instructions")
-    def get_instructions() -> dict[str, str]:
+    def get_instructions(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, str]:
+        _authenticate(request, authorization, hermes_session)
         inst_path = CONFIG_DIR / "hermes_instructions.md"
         text = inst_path.read_text(encoding="utf-8") if inst_path.is_file() else "Hermes control plane instructions."
         return {"instructions": text}
 
     @app.get("/hermes/readiness")
-    def get_readiness() -> dict[str, Any]:
+    def get_readiness(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return run_readiness_audit(
             store=hub_store,
             policy=policy,
@@ -484,9 +531,13 @@ def create_hub_app(
 
     @app.get("/chat/events")
     def stream_events(
+        request: Request,
         max_events: int | None = Query(default=None, ge=1, le=50),
         last_event_id: str | None = Header(default=None, alias="Last-Event-ID"),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
     ) -> StreamingResponse:
+        _authenticate(request, authorization, hermes_session)
         return StreamingResponse(
             events.subscribe(max_events=max_events, timeout=1.0, last_event_id=last_event_id),
             media_type="text/event-stream",
@@ -576,11 +627,22 @@ def create_hub_app(
     # ---- Nodes & Offline Queue ----
 
     @app.get("/nodes")
-    def list_nodes() -> dict[str, Any]:
+    def list_nodes(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {"nodes": hub_store.list_nodes()}
 
     @app.get("/nodes/{node_id}/health")
-    def node_health(node_id: str) -> dict[str, Any]:
+    def node_health(
+        node_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         try:
             return dispatcher.probe_node_health(node_id)
         except KeyError as exc:
@@ -602,7 +664,13 @@ def create_hub_app(
     # ---- Policy, Jobs & Human Approvals ----
 
     @app.post("/policy/evaluate")
-    def evaluate_policy(req: PolicyEvalRequest) -> dict[str, Any]:
+    def evaluate_policy(
+        req: PolicyEvalRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session, state_changing=True)
         res = policy.evaluate(
             PolicyRequest(action=req.action, project=req.project, device=req.device, project_path=req.project_path)
         )
@@ -683,10 +751,11 @@ def create_hub_app(
         hermes_session: str | None = Cookie(default=None),
     ) -> dict[str, Any]:
         auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
-        if not req.actor.strip() or req.actor.strip().lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
+        req_actor = req.actor.strip()
+        if not req_actor or req_actor.lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
             raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
-        # Prevent session-cookie actor spoofing: bind to authenticated cookie actor when present.
-        effective_actor = auth_actor if (op_token and hermes_session) else req.actor.strip()
+        # Prevent actor spoofing: bind to authenticated identity whenever auth is enabled (Bearer or session cookie).
+        effective_actor = auth_actor if op_token else req_actor
         now = clock() if clock else dt.datetime.now(dt.timezone.utc)
         apr = hub_store.decide_approval(approval_id, decision="approved", actor=effective_actor, reason=req.reason, now=now)
         if not apr:
@@ -715,7 +784,10 @@ def create_hub_app(
         hermes_session: str | None = Cookie(default=None),
     ) -> dict[str, Any]:
         auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
-        effective_actor = auth_actor if (op_token and hermes_session) else (req.actor.strip() or auth_actor)
+        req_actor = req.actor.strip()
+        if not req_actor or req_actor.lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
+            raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
+        effective_actor = auth_actor if op_token else req_actor
         apr = hub_store.decide_approval(approval_id, decision="denied", actor=effective_actor, reason=req.reason)
         if not apr:
             raise HTTPException(status_code=404, detail="approval not found")
@@ -734,7 +806,13 @@ def create_hub_app(
     # ---- Per-Project Checklists & Worktrees ----
 
     @app.get("/projects/{project_name}/checklist")
-    def get_checklist(project_name: str) -> dict[str, Any]:
+    def get_checklist(
+        project_name: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         proj_path = _resolve_project_or_403(project_name)
         return checklists.get_summary(project_name, repo_path=proj_path)
 
@@ -857,7 +935,13 @@ def create_hub_app(
         )
 
     @app.get("/worktrees")
-    def list_worktrees(project: str | None = None) -> dict[str, Any]:
+    def list_worktrees(
+        request: Request,
+        project: str | None = None,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {"worktrees": hub_store.list_worktrees(project=project)}
 
     @app.post("/worktrees/{worktree_id}/merge")
@@ -910,13 +994,25 @@ def create_hub_app(
         return {"worktree": worktrees.discard(worktree_id, repo_path=proj_path, actor=actor)}
 
     @app.get("/aeil/attempts/{job_key}")
-    def get_aeil_attempts(job_key: str) -> dict[str, Any]:
+    def get_aeil_attempts(
+        job_key: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {"job_key": job_key, "attempts": hub_store.list_aeil_attempts(job_key)}
 
     # ---- Heartbeat, GitHub Read-Only, Audit & Traces ----
 
     @app.get("/heartbeat/{project_name}")
-    def get_heartbeat(project_name: str) -> dict[str, Any]:
+    def get_heartbeat(
+        project_name: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {
             "scheduler_enabled": heartbeat.scheduler_enabled,
             "state": hub_store.get_heartbeat_state(project_name),
@@ -945,7 +1041,14 @@ def create_hub_app(
         return heartbeat.tick(project_name, device=hub_node_id, repo_path=proj_path)
 
     @app.get("/github/pr-status")
-    def github_pr_status(repo: str = Query(...), pr: int = Query(..., ge=1)) -> dict[str, Any]:
+    def github_pr_status(
+        request: Request,
+        repo: str = Query(...),
+        pr: int = Query(..., ge=1),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         if github_client is None:
             raise HTTPException(status_code=503, detail="GitHub read-only client not configured")
         try:
@@ -956,16 +1059,33 @@ def create_hub_app(
             raise HTTPException(status_code=502, detail=redact_text(str(exc))) from exc
 
     @app.get("/audit/log")
-    def get_audit_log(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
+    def get_audit_log(
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {"entries": hub_store.list_audit(limit=limit)}
 
     @app.get("/audit/verify")
-    def verify_audit() -> dict[str, Any]:
+    def verify_audit(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         ok, count, errors = hub_store.verify_audit_chain()
         return {"ok": ok, "verified_entries": count, "errors": errors}
 
     @app.get("/traces")
-    def get_traces(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
+    def get_traces(
+        request: Request,
+        limit: int = Query(default=100, ge=1, le=500),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
         return {"traces": hub_store.list_traces(limit=limit), "metrics": tracer.summarize_metrics(limit=limit)}
 
     # ---- Worktree Diff, Conflict-Free DAG Planning & Policy-Gated MCP Gateway ----
@@ -1061,7 +1181,23 @@ def create_hub_app(
     return app
 
 
-def main() -> None:  # pragma: no cover - CLI entrypoint
+def _parse_csv_env(raw: str | None) -> list[str]:
+    return [part.strip() for part in (raw or "").split(",") if part.strip()]
+
+
+def _discover_root_projects(roots: list[str]) -> list[Path]:
+    found: list[Path] = []
+    for r in roots:
+        root_path = Path(r).expanduser()
+        if not root_path.is_dir():
+            continue
+        for p in sorted(root_path.iterdir()):
+            if p.is_dir() and not p.name.startswith("."):
+                found.append(p)
+    return found
+
+
+def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entrypoint
     import uvicorn
 
     parser = argparse.ArgumentParser(description="Run Hermes Agent PMO control plane hub")
@@ -1070,21 +1206,49 @@ def main() -> None:  # pragma: no cover - CLI entrypoint
     parser.add_argument("--db", default=os.environ.get("HERMES_DB_PATH", str(Path.home() / ".overseer" / "hermes.sqlite")))
     parser.add_argument("--root", action="append", default=None)
     parser.add_argument("--demo-fake", action="store_true", help="Use FakeProvider for local demo/testing")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--allow-insecure-no-auth",
+        action="store_true",
+        help="Allow running without HERMES_ACCESS_TOKEN (INSECURE — local development only)",
+    )
+    args = parser.parse_args(argv)
 
-    roots = args.root or [os.environ.get("ALLOWED_PROJECT_ROOTS", str(Path.home() / "Projects"))]
+    if not os.environ.get("HERMES_ACCESS_TOKEN", "").strip() and not args.allow_insecure_no_auth:
+        print(
+            "Refusing to start Hermes Hub without HERMES_ACCESS_TOKEN set. "
+            "Set HERMES_ACCESS_TOKEN or pass --allow-insecure-no-auth for local development only.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
+    if args.root:
+        roots = [r for raw in args.root for r in _parse_csv_env(raw)]
+    else:
+        roots = _parse_csv_env(os.environ.get("ALLOWED_PROJECT_ROOTS")) or [str(Path.home() / "Projects")]
+
+    allowed_origins = [f"http://{h}:{args.port}" for h in ("127.0.0.1", "localhost")]
+    for origin in _parse_csv_env(os.environ.get("HERMES_ALLOWED_ORIGINS")):
+        if origin not in allowed_origins:
+            allowed_origins.append(origin)
+
     providers = (
         {"claude": FakeProvider("claude"), "codex": FakeProvider("codex"), "gemini": FakeProvider("gemini"), "local": FakeProvider("local")}
         if args.demo_fake
         else None
     )
     config = load_config()
-    app = create_hub_app(store=HermesStore(args.db), allowed_roots=roots, providers=providers, pmo_config=config,
-                         allowed_origins=[f"http://{h}:{args.port}" for h in ("127.0.0.1", "localhost")])
+    app = create_hub_app(
+        store=HermesStore(args.db),
+        allowed_roots=roots,
+        providers=providers,
+        pmo_config=config,
+        allowed_origins=allowed_origins,
+        allow_unauthenticated=args.allow_insecure_no_auth,
+    )
     beat = app.state.heartbeat
 
     def projects() -> list[Path]:
-        return [p for r in roots for p in sorted(Path(r).expanduser().iterdir()) if p.is_dir() and not p.name.startswith(".")]
+        return _discover_root_projects(roots)
 
     beat.start(projects, device="mac-studio", interval=float((config or {}).get("heartbeat_seconds", 3600)),
                poll=max(60.0, float((config or {}).get("check_seconds", 300))))

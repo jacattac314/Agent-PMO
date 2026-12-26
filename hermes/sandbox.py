@@ -15,7 +15,7 @@ import os
 import platform
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -26,9 +26,24 @@ DEFAULT_DENY_READ_PATHS: tuple[str, ...] = (
     "~/.aws",
     "~/.gnupg",
     "~/.hermes_node_token",
+    "~/.hermes-pmo",
+    "~/.overseer",
+    "~/.config/gh",
     "**/.env",
     "**/.env.*",
 )
+
+_DENY_READ_FILE_PATHS: frozenset[str] = frozenset({"~/.hermes_node_token"})
+
+
+def _claude_deny_read_rules(paths: tuple[str, ...]) -> list[str]:
+    rules: list[str] = []
+    for p in paths:
+        if "*" in p or p in _DENY_READ_FILE_PATHS:
+            rules.append(f"Read({p})")
+        else:
+            rules.append(f"Read({p}/**)")
+    return rules
 
 
 # Claude Code and Codex start the same OS sandboxes around the commands they run, so they need no wrapper. These
@@ -47,7 +62,7 @@ CLAUDE_CONFINED: tuple[str, ...] = (
                 "allowUnsandboxedCommands": False,
                 "network": {"allowedDomains": []},
             },
-            "permissions": {"deny": [f"Read({p if '*' in p else p + '/**'})" for p in DEFAULT_DENY_READ_PATHS]},
+            "permissions": {"deny": _claude_deny_read_rules(DEFAULT_DENY_READ_PATHS)},
         },
         separators=(",", ":"),
     ),
@@ -66,6 +81,10 @@ CODEX_CONFINED: tuple[str, ...] = (
     "-c",
     "sandbox_workspace_write.writable_roots=[]",
 )
+
+
+# Set for a confined command. No system starts a sandbox inside another, so what that command runs stays in the one it has.
+INSIDE = "HERMES_INSIDE_SANDBOX"
 
 
 class SandboxUnavailableError(RuntimeError):
@@ -133,10 +152,14 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
         "(version 1)",
         "(allow default)",
         "(deny network*)",
+        # Tests start local servers.
+        "(allow network-bind (local ip \"localhost:*\"))",
         "(allow network-inbound (local ip \"localhost:*\"))",
         # `remote ip`, not `local ip`: the latter matches every unconnected socket, so it would allow the whole internet.
         "(allow network-outbound (remote ip \"localhost:*\"))",
         "(deny file-write*)",
+        # Git does not start without it.
+        "(allow file-write* (literal \"/dev/null\"))",
         f'(allow file-write* (subpath "{wt_resolved}"))',
     ]
     if policy.allow_tmp:
@@ -149,11 +172,16 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
     # Later rules win. Hermes's own Git commands follow `.git`, and moving the folder away would allow a new one.
     lines.append(f'(deny file-write* (literal "{wt_resolved}/.git"))')
     lines.append(f'(deny file-write-unlink (literal "{wt_resolved}"))')
+    deny_env = False
     for deny_raw in policy.deny_read_paths:
+        if ".env" in deny_raw:
+            deny_env = True
         if "*" in deny_raw:
             continue
         expanded = _escape_seatbelt_path(str(Path(os.path.expanduser(deny_raw)).resolve(strict=False)))
         lines.append(f'(deny file-read* (subpath "{expanded}"))')
+    if deny_env:
+        lines.append(r'(deny file-read* (regex #"/\.env(\.|$)"))')
     return "\n".join(lines) + "\n"
 
 
@@ -193,6 +221,9 @@ def wrap_command(
     mode = policy.normalized_mode()
     if mode == "off":
         return list(argv), "none", None
+    if os.environ.get(INSIDE) == "1" and which_fn is None:
+        return list(argv), "inherited", None
+    marked = ["/usr/bin/env", f"{INSIDE}=1", *argv]
 
     which = which_fn or shutil.which
     sys_name = (system_name or platform.system()).lower()
@@ -209,13 +240,13 @@ def wrap_command(
         ) as tf:
             json.dump(settings, tf, separators=(",", ":"))
             cfg_path = Path(tf.name)
-        return [str(srt_bin), "--settings", str(cfg_path), "--", *argv], "srt", cfg_path
+        return [str(srt_bin), "--settings", str(cfg_path), "--", *marked], "srt", cfg_path
 
     if sys_name == "darwin" and not policy.allow_network_domains:
         seatbelt_bin = which("sandbox-exec")
         if seatbelt_bin:
             profile = build_macos_seatbelt_profile(policy)
-            return [str(seatbelt_bin), "-p", profile, *argv], "seatbelt", None
+            return [str(seatbelt_bin), "-p", profile, *marked], "seatbelt", None
 
     if mode == "strict":
         raise SandboxUnavailableError(

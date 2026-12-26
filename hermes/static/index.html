@@ -378,7 +378,13 @@
         stream.getTracks().forEach(t => t.stop());
         const blob = new Blob(chunks, { type: "audio/webm" });
         const buf = await blob.arrayBuffer();
-        const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+        const bytes = new Uint8Array(buf);
+        const chunkSize = 8192;
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        const b64 = btoa(binary);
         await fetch("/chat/voice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

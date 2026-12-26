@@ -1,0 +1,22 @@
+{
+  "topic": "hygiene.scans-code",
+  "kind": "fact",
+  "value": "yes",
+  "claim": "scripts/check_repo_hygiene.py now scans .py, .js, .html, .swift, .sh, .rego, and .toml files in addition to docs/config and blocks private.json, .hermes_node_token, and sqlite files.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/c7510cd6197985b18c6f1e0677b50d403dbefa76",
+  "recorded_at": "2026-12-26T22:20:00Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 scripts/check_repo_hygiene.py && python3 -m unittest tests.test_audit_p0_hygiene",
+      "result": "OK: checked 339 files; 9 tests passed",
+      "ref": "c7510cd"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "hygiene.scans-code--claude-0450a65849",
+    "hygiene.scans-code--gemini-297136d621"
+  ]
+}

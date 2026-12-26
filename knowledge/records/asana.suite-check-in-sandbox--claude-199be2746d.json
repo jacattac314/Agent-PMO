@@ -1,0 +1,26 @@
+{
+  "topic": "asana.suite-check-in-sandbox",
+  "kind": "defect",
+  "value": "passes",
+  "claim": "Hermes's own test suite passes as a check inside the sandbox on Linux and macOS. Before, some tests started a second sandbox, and the Mac rules blocked /dev/null and local ports. Pull request #15 fixed all three, and GitHub now runs this check on both systems.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/15",
+  "recorded_at": "2026-12-26T22:28:56Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "GitHub's macOS machine ran the whole suite inside sandbox-exec",
+      "result": "243 tests pass, 2 skipped, in 111 seconds",
+      "ref": "5172377"
+    },
+    {
+      "check": "the same on Linux with srt, after merging main with pull request #14",
+      "result": "291 tests pass, 2 skipped",
+      "ref": "8f4daab"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "asana.suite-check-in-sandbox--claude-525808fed5"
+  ]
+}

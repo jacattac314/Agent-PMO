@@ -10,6 +10,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from hermes.execution.policy import clean_subprocess_env
+
 
 @dataclass
 class WorktreeSpec:
@@ -30,6 +32,7 @@ def _git(cwd: Path, *args: str, timeout: int = 25) -> subprocess.CompletedProces
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
+        env=clean_subprocess_env(),
     )
 
 

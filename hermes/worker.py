@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hmac
 import os
 import platform
 from pathlib import Path
@@ -20,7 +21,9 @@ from pydantic import BaseModel, Field
 
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State, resolve_project_by_name
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
+from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
 from hermes.security import verify_bearer_token
 from hermes.storage import HermesStore
 from hermes.worktree import run_trusted_checks
@@ -78,14 +81,15 @@ def create_worker_app(
     clock: Any = None,
 ) -> FastAPI:
     worker_store = store or HermesStore(":memory:")
+    worker_store.recover_on_startup()
     roots = [Path(r) for r in (allowed_roots or [Path.cwd()])]
     worker_platform = platform_override or detect_platform_name()
     worker_caps = list(capabilities or ["cli", "files", "worktree"])
     checks_map = {k: list(v) for k, v in (project_checks or {}).items()}
     worker_clock = clock or (lambda: dt.datetime.now(dt.timezone.utc))
     worker_providers = providers or {
-        "claude": SubscriptionCLIProvider(name="claude", binary="claude"),
-        "codex": SubscriptionCLIProvider(name="codex", binary="codex"),
+        "claude": SubscriptionCLIProvider(name="claude", binary="claude", base_args=["-p", *CLAUDE_CONFINED]),
+        "codex": SubscriptionCLIProvider(name="codex", binary="codex", base_args=["exec", *CODEX_CONFINED]),
         "gemini": SubscriptionCLIProvider(name="gemini", binary="gemini"),
         "local": LocalModelProvider(),
     }
@@ -209,8 +213,9 @@ def create_worker_app(
         )
         if not created:  # the same job arrived twice at once, and the other request has it
             return _already_known(job)
-        if req.payload_hash:
-            job["payload_hash"] = req.payload_hash
+        if req.payload_hash and not hmac.compare_digest(req.payload_hash, str(job["payload_hash"])):
+            worker_store.update_job(req.job_id, state=State.DENIED.value, error="payload_hash mismatch")
+            raise HTTPException(status_code=403, detail="payload_hash mismatch")
 
         if pol.decision == Decision.REQUIRE_APPROVAL:
             ok_apr, apr_reason = policy.validate_approval(req.approval, job=job, now=worker_clock())
@@ -221,56 +226,77 @@ def create_worker_app(
         worker_store.update_job(req.job_id, state=State.RUNNING.value)
         app.state.side_effect_counter += 1
 
-        if req.action == "run_tests":
-            cmds = checks_map.get(req.project, [])
-            check_ev = run_trusted_checks(proj_path, cmds)
-            passed = bool(check_ev.get("passed"))
-            final_state = State.VERIFIED.value if passed else State.FAILED.value
+        try:
+            if req.action == "run_tests":
+                cmds = checks_map.get(req.project, [])
+                check_ev = run_trusted_checks(proj_path, cmds)
+                passed = bool(check_ev.get("passed"))
+                final_state = State.VERIFIED.value if passed else State.FAILED.value
+                worker_store.update_job(
+                    req.job_id,
+                    state=final_state,
+                    evidence={"device": node_id, "platform": worker_platform, "checks": check_ev},
+                    error="" if passed else "one or more trusted checks failed",
+                )
+                return {
+                    "ok": passed,
+                    "idempotent_replay": False,
+                    "job_id": req.job_id,
+                    "node_id": node_id,
+                    "state": final_state,
+                    "evidence": {"device": node_id, "platform": worker_platform, "checks": check_ev},
+                }
+
+            message = str(req.payload.get("message", f"Execute {req.action} for {req.project}"))
+            try:
+                raw_timeout = int(req.payload.get("timeout", 120))
+            except (TypeError, ValueError):
+                raw_timeout = 120
+            clamped_timeout = max(5, min(raw_timeout, 600))
+            turn = router.dispatch_turn(
+                message=message,
+                project=req.project,
+                cwd=str(proj_path),
+                explicit_agents=req.payload.get("agents"),
+                mode=str(req.payload.get("mode", "coordinate")),
+                timeout=clamped_timeout,
+                sender="worker-job",
+            )
+            final_state = State.UNVERIFIED.value if turn.get("ok") else State.FAILED.value
             worker_store.update_job(
                 req.job_id,
                 state=final_state,
-                evidence={"device": node_id, "platform": worker_platform, "checks": check_ev},
-                error="" if passed else "one or more trusted checks failed",
+                evidence={"device": node_id, "platform": worker_platform, "turn": turn},
+                error="" if turn.get("ok") else turn.get("summary", "execution failed"),
             )
             return {
-                "ok": passed,
+                "ok": bool(turn.get("ok")),
                 "idempotent_replay": False,
                 "job_id": req.job_id,
                 "node_id": node_id,
                 "state": final_state,
-                "evidence": {"device": node_id, "platform": worker_platform, "checks": check_ev},
+                "evidence": {"device": node_id, "platform": worker_platform, "turn": turn},
             }
-
-        message = str(req.payload.get("message", f"Execute {req.action} for {req.project}"))
-        turn = router.dispatch_turn(
-            message=message,
-            project=req.project,
-            cwd=str(proj_path),
-            explicit_agents=req.payload.get("agents"),
-            mode=str(req.payload.get("mode", "coordinate")),
-            timeout=int(req.payload.get("timeout", 120)),
-            sender="worker-job",
-        )
-        final_state = State.UNVERIFIED.value if turn.get("ok") else State.FAILED.value
-        worker_store.update_job(
-            req.job_id,
-            state=final_state,
-            evidence={"device": node_id, "platform": worker_platform, "turn": turn},
-            error="" if turn.get("ok") else turn.get("summary", "execution failed"),
-        )
-        return {
-            "ok": bool(turn.get("ok")),
-            "idempotent_replay": False,
-            "job_id": req.job_id,
-            "node_id": node_id,
-            "state": final_state,
-            "evidence": {"device": node_id, "platform": worker_platform, "turn": turn},
-        }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            err_msg = redact_text(f"{type(exc).__name__}: {exc}")
+            worker_store.update_job(
+                req.job_id,
+                state=State.FAILED.value,
+                evidence={"device": node_id, "platform": worker_platform},
+                error=err_msg,
+            )
+            raise HTTPException(status_code=500, detail=err_msg) from exc
 
     return app
 
 
-def main() -> None:  # pragma: no cover - CLI entrypoint
+def _parse_csv_env(raw: str | None) -> list[str]:
+    return [part.strip() for part in (raw or "").split(",") if part.strip()]
+
+
+def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entrypoint
     import uvicorn
 
     parser = argparse.ArgumentParser(description="Run Hermes cross-platform worker daemon")
@@ -280,9 +306,12 @@ def main() -> None:  # pragma: no cover - CLI entrypoint
     parser.add_argument("--db", default=os.environ.get("HERMES_WORKER_DB", str(Path.home() / ".overseer" / "worker.sqlite")))
     parser.add_argument("--root", action="append", default=None)
     parser.add_argument("--demo-fake", action="store_true", help="Use FakeProvider for local smoke testing")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
-    roots = args.root or [os.environ.get("ALLOWED_PROJECT_ROOTS", str(Path.home() / "Projects"))]
+    if args.root:
+        roots = [r for raw in args.root for r in _parse_csv_env(raw)]
+    else:
+        roots = _parse_csv_env(os.environ.get("ALLOWED_PROJECT_ROOTS")) or [str(Path.home() / "Projects")]
     providers = {"claude": FakeProvider("claude"), "codex": FakeProvider("codex")} if args.demo_fake else None
     app = create_worker_app(
         node_id=args.node_id,

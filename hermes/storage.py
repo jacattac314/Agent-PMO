@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from hermes.policy import State
+from hermes.policy import AGENT_ACTORS, State
 from hermes.redaction import bound_text, redact_structure, redact_text
 
 
@@ -258,6 +258,15 @@ class HermesStore:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 );
+
+                CREATE INDEX IF NOT EXISTS idx_messages_project_id ON messages(project, id);
+                CREATE INDEX IF NOT EXISTS idx_checklists_project_seq ON checklists(project, seq);
+                CREATE INDEX IF NOT EXISTS idx_jobs_state_node_project_created ON jobs(state, node_id, project, created_at);
+                CREATE INDEX IF NOT EXISTS idx_approvals_decision_created ON approvals(decision, created_at);
+                CREATE INDEX IF NOT EXISTS idx_approvals_job_id ON approvals(job_id);
+                CREATE INDEX IF NOT EXISTS idx_traces_started_at ON traces(started_at);
+                CREATE INDEX IF NOT EXISTS idx_aeil_attempts_job_iter ON aeil_attempts(job_key, iteration);
+                CREATE INDEX IF NOT EXISTS idx_worktrees_project_created ON worktrees(project, created_at);
                 """
             )
             self._conn.commit()
@@ -777,6 +786,10 @@ class HermesStore:
             row = self._conn.execute("SELECT * FROM approvals WHERE approval_id=?", (approval_id,)).fetchone()
             if not row:
                 return None
+            if row["decision"] != "pending":
+                return self._row_to_approval(row)
+            if decision == "approved" and (not actor.strip() or actor.strip().lower() in AGENT_ACTORS):
+                return self._row_to_approval(row)
             expires_dt = dt.datetime.strptime(row["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
             effective_decision = decision
             effective_reason = reason
@@ -784,7 +797,7 @@ class HermesStore:
                 effective_decision = "expired"
                 effective_reason = reason or "approval expired before decision"
             self._conn.execute(
-                "UPDATE approvals SET decision=?, actor=?, reason=?, decided_at=? WHERE approval_id=?",
+                "UPDATE approvals SET decision=?, actor=?, reason=?, decided_at=? WHERE approval_id=? AND decision='pending'",
                 (effective_decision, actor, redact_text(effective_reason), now_iso, approval_id),
             )
             self._conn.commit()
@@ -829,10 +842,16 @@ class HermesStore:
     def set_node_status(self, node_id: str, *, online: bool, last_error: str = "") -> dict[str, Any] | None:
         now = utc_now_iso()
         with self._lock:
-            self._conn.execute(
-                "UPDATE nodes SET online=?, last_seen=?, last_error=? WHERE node_id=?",
-                (int(online), now if online else "", redact_text(last_error), node_id),
-            )
+            if online:
+                self._conn.execute(
+                    "UPDATE nodes SET online=1, last_seen=?, last_error=? WHERE node_id=?",
+                    (now, redact_text(last_error), node_id),
+                )
+            else:
+                self._conn.execute(
+                    "UPDATE nodes SET online=0, last_error=? WHERE node_id=?",
+                    (redact_text(last_error), node_id),
+                )
             self._conn.commit()
         return self.get_node(node_id)
 
@@ -924,23 +943,31 @@ class HermesStore:
         job_id: str = "",
         details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        ts = utc_now_iso()
         redacted = redact_structure(details or {}, strip_sensitive_keys=True, max_str_chars=1000)
         details_json = canonical_json(redacted)
         with self._lock:
-            prev = self._conn.execute("SELECT entry_hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
-            prev_hash = prev["entry_hash"] if prev else "0" * 64
-            payload = f"{prev_hash}|{ts}|{event_type}|{actor}|{project}|{node_id}|{job_id}|{details_json}"
-            entry_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-            cur = self._conn.execute(
-                """
-                INSERT INTO audit_log(ts, event_type, actor, project, node_id, job_id, details_json, prev_hash, entry_hash)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (ts, event_type, actor, project, node_id, job_id, details_json, prev_hash, entry_hash),
-            )
-            self._conn.commit()
-            seq = cur.lastrowid
+            if self._conn.in_transaction:
+                self._conn.commit()
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                ts = utc_now_iso()
+                prev = self._conn.execute("SELECT entry_hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
+                prev_hash = prev["entry_hash"] if prev else "0" * 64
+                payload = f"{prev_hash}|{ts}|{event_type}|{actor}|{project}|{node_id}|{job_id}|{details_json}"
+                entry_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+                cur = self._conn.execute(
+                    """
+                    INSERT INTO audit_log(ts, event_type, actor, project, node_id, job_id, details_json, prev_hash, entry_hash)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (ts, event_type, actor, project, node_id, job_id, details_json, prev_hash, entry_hash),
+                )
+                seq = cur.lastrowid
+                self._conn.commit()
+            except Exception:
+                if self._conn.in_transaction:
+                    self._conn.rollback()
+                raise
         return {
             "seq": seq,
             "ts": ts,

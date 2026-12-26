@@ -1,0 +1,21 @@
+{
+  "topic": "execution.stalls-use-budget",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "Fixed. Every stall uses one retry, also when the run never started. With none left, the task goes to the owner.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.ControllerFindings.test_stalls_use_up_the_retry_limit",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "execution.stalls-use-budget--claude-03e6776e72"
+  ]
+}

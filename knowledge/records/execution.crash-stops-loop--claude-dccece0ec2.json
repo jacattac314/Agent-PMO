@@ -1,0 +1,21 @@
+{
+  "topic": "execution.crash-stops-loop",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. An error is recorded on its own task and retried within the limit, and the loop goes on.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.ControllerFindings.test_loop_survives_a_task_that_cannot_run",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "execution.crash-stops-loop--claude-74a34cdb46"
+  ]
+}

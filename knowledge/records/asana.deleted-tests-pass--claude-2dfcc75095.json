@@ -1,0 +1,19 @@
+{
+  "topic": "asana.deleted-tests-pass",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. Before, an agent allowed to edit tests could replace a failing test and have its Asana task delivered if the reviewer missed it. Now the original tests must pass on its code too.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T05:38:17Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_pmo_delivery.FalseCompletionTests.test_weakened_tests_never_pass_even_if_the_reviewer_misses_it",
+      "result": "task was delivered on 80e5ddf, is escalated on 8d42cc6",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51903873797/job/160473378800"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

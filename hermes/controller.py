@@ -34,6 +34,7 @@ MAX_DISTINCT_FAILURES = 2
 MAX_ATTEMPTS = 4  # also stops an agent that keeps submitting the same change
 MAX_INTERRUPTIONS = 3
 OTHER_HUB_HOURS = 6
+WATCH_EVERY = dt.timedelta(hours=1)  # outside automations are judged by whole hours
 CENTRAL = ZoneInfo("America/Chicago")
 
 
@@ -92,6 +93,7 @@ class DeliveryController:
         self.evidence_root.mkdir(parents=True, exist_ok=True)
         self.records = PmoRecords(store, self.clock)
         self._repos: dict[str, Path] = {}
+        self._watched_at: dt.datetime | None = None
 
     # ---- entry points ----
 
@@ -113,7 +115,10 @@ class DeliveryController:
             return
         try:
             self.run_log.attempts(project, [r for a in self.records.assignments(project) for r in self.records.runs(a["task_id"])])
-            missed = [w for w in self.run_log.observe() if w["status"] != "ok"]
+            missed = []
+            if self._watched_at is None or self.clock() - self._watched_at >= WATCH_EVERY:
+                self._watched_at = self.clock()
+                missed = [w for w in self.run_log.observe() if w["status"] != "ok"]
         except Exception as exc:
             missed = [{"workstream": project, "status": "not_saved", "reason": type(exc).__name__}]
         if missed:
@@ -295,6 +300,9 @@ class DeliveryController:
     def _recover(self, project: str) -> None:
         """This process holds the project's lock, so an attempt still marked running belongs to one that died."""
         for a in self.records.assignments(project):
+            if a["state"] == "cancelled" and a["worktree_id"]:  # cancelled by a process that could not remove the copy
+                self._discard(a)
+                self.records.update(a["task_id"], worktree_id="")
             if a["state"] != "running":
                 continue
             for run in self.records.runs(a["task_id"]):
@@ -412,8 +420,11 @@ class DeliveryController:
             self._alert(f"pmo-approval:{approval['approval_id']}", project, f"Approval needed: {task.name}")
         return "waiting for operator approval"
 
-    def _agents(self, contract: Contract) -> tuple[AgentProvider, AgentProvider] | None:
-        """The best available implementer by track record, and an independent reviewer, from another vendor if possible."""
+    def _agents(self, contract: Contract, authors: set[str] = frozenset()) -> tuple[AgentProvider, AgentProvider] | None:
+        """The best available implementer by track record, and an independent reviewer, from another vendor if possible.
+
+        `authors` already worked on the change, so none of them can review it.
+        """
         spent = self.store.exhausted_agents(self.clock())
         able = [p for n, p in self.providers.items() if n not in spent and p.health().get("available")]
         order = {p.name: i for i, p in enumerate(able)}
@@ -424,11 +435,50 @@ class DeliveryController:
 
         workers = sorted((p for p in able if p.capabilities().supports_execute and contract.agent in ("auto", p.name)), key=score)
         for worker in workers:
-            family = self.families.get(worker.name, worker.name)
-            reviewers = [p for p in able if p.name != worker.name]
+            involved = {worker.name, *authors}
+            reviewers = [p for p in able if p.name not in involved]
             if reviewers:
-                return worker, min(reviewers, key=lambda p: (self.families.get(p.name, p.name) == family, order[p.name]))
+                return worker, min(reviewers, key=lambda p: (self._same_vendor(p.name, involved), order[p.name]))
         return None
+
+    def _same_vendor(self, reviewer: str, authors: set[str]) -> bool:
+        return self.families.get(reviewer, reviewer) in {self.families.get(n, n) for n in authors}
+
+    # ---- work kept when an agent runs out ----
+
+    def _kept(self, a: dict[str, Any] | None, digest: str) -> dict[str, Any] | None:
+        """The copy a stopped agent left, if the task and the project are still what it worked from."""
+        wt = self.store.get_worktree(a["worktree_id"]) if a and a["worktree_id"] and a["contract_hash"] == digest else None
+        if not wt or wt["status"] != "active" or not Path(wt["path"]).is_dir():
+            return None
+        bases = {r["base_sha"] for r in self._runs_in(a, wt["worktree_id"])}
+        return wt if bases == {v.git_out(self._repos[a["project"]], "rev-parse", "HEAD")} else None
+
+    def _runs_in(self, a: dict[str, Any], worktree_id: str) -> list[dict[str, Any]]:
+        runs = self.records.runs(a["task_id"], a["contract_hash"], a["round"])
+        return [r for r in runs if (r["result"] or {}).get("worktree_id") == worktree_id]
+
+    def _authors(self, a: dict[str, Any], wt: dict[str, Any]) -> set[str]:
+        return {r["agent"] for r in self._runs_in(a, wt["worktree_id"]) if not r["result"].get("untouched")}
+
+    def _unreviewed(self, a: dict[str, Any], wt: dict[str, Any]) -> dict[str, Any] | None:
+        """The last run, if it passed every check and only lacks a review. Any later edit makes it unfinished work."""
+        last = (self._runs_in(a, wt["worktree_id"]) or [{}])[-1]
+        path = Path(wt["path"])
+        same = last.get("result", {}).get("awaiting_review") and v.git_out(path, "rev-parse", "HEAD") == last["commit_sha"]
+        return last if same and not v.git_out(path, "status", "--porcelain") else None
+
+    def _team(self, a: dict[str, Any] | None, wt: dict[str, Any] | None, contract: Contract) -> tuple[AgentProvider, AgentProvider] | None:
+        """Who goes next. Finished work keeps its author and only needs a reviewer."""
+        if not a or not wt:
+            return self._agents(contract)
+        authors = self._authors(a, wt)
+        done = self._unreviewed(a, wt)
+        if done and done["agent"] in self.providers:
+            spent = self.store.exhausted_agents(self.clock())
+            free = [p for n, p in self.providers.items() if n not in spent and n not in authors and p.health().get("available")]
+            return (self.providers[done["agent"]], min(free, key=lambda p: self._same_vendor(p.name, authors))) if free else None
+        return self._agents(contract, authors)
 
     # ---- delivering one task ----
 
@@ -436,17 +486,22 @@ class DeliveryController:
         digest = contract_hash(task.name, task.notes)
         a = self.records.assignment(task.id)
         if not a or a["state"] != "claiming" or a["contract_hash"] != digest:
-            pair = self._agents(contract)
+            kept = self._kept(a, digest)
+            pair = self._team(a, kept, contract)
+            if pair is None and kept and not self.store.exhausted_agents(self.clock()):
+                kept, pair = None, self._agents(contract)  # everyone left had a hand in it, so start again
             if pair is None:
                 return {"status": "standby", "task_id": task.id, "reason": "no implementer with an independent reviewer is available"}
             if a:
                 self.records.drop_unsent(task.id)
+                if not kept:
+                    self._discard(a)
             if contract.approved_by == STANDING:  # counted before the claim, so a crash can only over-count
                 self.records.standing_start(task_id=task.id, contract_hash=digest, project=project, day=self._today())
             if not self.records.claim(task_id=task.id, project=project, workstream_id=task.parent_id, title=task.name,
                                       contract_hash=digest, paths=list(contract.allowed_paths)):
                 return {"status": "already_assigned", "task_id": task.id}
-            a = self.records.update(task.id, agent=pair[0].name, reviewer=pair[1].name)
+            a = self.records.update(task.id, agent=pair[0].name, reviewer=pair[1].name, worktree_id=kept["worktree_id"] if kept else "")
             self._write_state(a, "CLAIMED", f"claim-{len(self.records.runs(task.id))}")
             self._audit("pmo_claimed", a)
             self._sync()
@@ -457,18 +512,26 @@ class DeliveryController:
             self.records.update(task.id, state="ready")
             return {"status": "already_assigned", "task_id": task.id}
         worker, reviewer = self.providers[a["agent"]], self.providers[a["reviewer"]]
-        base = git_summary(repo)
-        wt = self.worktrees.create_worktree(project=project, repo_path=repo, item_id=task.id, base_branch=base["branch"])
-        base_sha = v.git_out(Path(wt["path"]), "rev-parse", "HEAD")
+        wt = self._kept(a, digest)
+        if wt is None:
+            self._discard(a)
+            wt = self.worktrees.create_worktree(project=project, repo_path=repo, item_id=task.id, base_branch=git_summary(repo)["branch"])
+        base_sha = v.git_out(repo, "rev-parse", "HEAD")
         a = self.records.update(task.id, state="running", worktree_id=wt["worktree_id"])
-        attempt = _Attempt(self, a, task, contract, worker, reviewer, repo, Path(wt["path"]), base_sha)
-        try:
-            outcome = attempt.go()
-        except Exception as exc:
-            # A fault in Hermes is not a failed attempt by the agent. The next heartbeat recovers the task.
-            self._audit("pmo_internal_error", a, error=f"{type(exc).__name__}: {redact_text(str(exc))[:300]}")
-            return {"status": "internal_error", "task_id": task.id, "reason": type(exc).__name__}
-        return self._finish(attempt, outcome, wt)
+        while True:
+            attempt = _Attempt(self, a, task, contract, worker, reviewer, repo, wt, base_sha)
+            try:
+                outcome = attempt.go()
+            except Exception as exc:
+                # A fault in Hermes is not a failed attempt by the agent. The next heartbeat recovers the task.
+                self._audit("pmo_internal_error", a, error=f"{type(exc).__name__}: {redact_text(str(exc))[:300]}")
+                return {"status": "internal_error", "task_id": task.id, "reason": type(exc).__name__}
+            pair = self._team(a, wt, contract) if attempt.stop.startswith("unavailable") else None
+            if pair is None:
+                return self._finish(attempt, outcome, wt)
+            worker, reviewer = pair
+            a = self.records.update(task.id, agent=worker.name, reviewer=reviewer.name)
+            self._audit("pmo_handed_over", a, reason=attempt.stop)
 
     def _finish(self, attempt: _Attempt, outcome: dict[str, Any], wt: dict[str, Any]) -> dict[str, Any]:
         a = self.records.assignment(attempt.a["task_id"]) or {}
@@ -491,10 +554,14 @@ class DeliveryController:
             self._sync()
             a = self.records.assignment(a["task_id"]) or {}
             return {**base, "status": a["state"], "run_id": evidence["run_id"], "commit_sha": evidence["commit_sha"], "blocker": a["blocker"]}
-        self._discard(a)
         if attempt.stop.startswith("unavailable"):
-            self.records.update(a["task_id"], state="ready", next_action="Waiting for an available agent.")
+            keep = bool(self._authors(a, wt))
+            if not keep:
+                self._discard(a)
+            self.records.update(a["task_id"], state="ready", worktree_id=wt["worktree_id"] if keep else "",
+                                next_action="Waiting for an available agent." + (" The work so far is kept." if keep else ""))
             return {**base, "status": "standby", "reason": attempt.stop}
+        self._discard(a)
         last = (attempt.runs() or [{}])[-1]
         self._escalate(a, last.get("cause") or outcome.get("error", "the attempts failed"), last.get("next_action", "").split("\nEvidence:")[0])
         return {**base, "status": "escalated", "blocker": last.get("cause", "")}
@@ -517,7 +584,8 @@ class DeliveryController:
     def _cancelled(self, a: dict[str, Any], reason: str, *, write: bool = True) -> dict[str, Any]:
         self._discard(a)
         self.records.drop_unsent(a["task_id"])
-        a = self.records.update(a["task_id"], state="cancelled", blocker=reason, next_action="", worktree_id="")
+        left = "" if a["project"] in self._repos else a["worktree_id"]
+        a = self.records.update(a["task_id"], state="cancelled", blocker=reason, next_action="", worktree_id=left)
         if write:
             self._write_state(a, "CANCELLED", f"cancelled-{a['round']}-{len(self.records.runs(a['task_id']))}")
         self._audit("pmo_cancelled", a, reason=reason)
@@ -544,11 +612,12 @@ class DeliveryController:
         checks = "\n".join(f"- {n}: exit {c['exit_code']}, {c.get('tests_run', 0)} tests passed" for n, c in ev["checks"].items())
         proven = "\n".join(f"- {c}: {t}" for c, t in ev["review"]["criteria"].items())
         kin = " (same vendor, different model)" if ev["same_vendor_review"] else ""
+        earlier = f", continuing work by {', '.join(ev['earlier_agents'])}" if ev.get("earlier_agents") else ""
         approval = "Started under standing approval.\n" if self._was_standing(a) else ""
         pull = f"Pull request: {self.links[a['project']]}\n" if a["project"] in self.links else ""
         return (
             f"VERIFIED by Hermes\nRun: {ev['run_id']} (attempt {ev['attempt']})\nCommit: {ev['commit_sha']}\n"
-            f"Branch: {wt['branch']}, not merged\n{pull}Implemented by {a['agent']}. Reviewed by {a['reviewer']}{kin}.\n"
+            f"Branch: {wt['branch']}, not merged\n{pull}Implemented by {a['agent']}{earlier}. Reviewed by {a['reviewer']}{kin}.\n"
             f"{approval}Files changed: {', '.join(ev['files'])}\nChecks Hermes ran on a fresh checkout of that commit:\n{checks}\n"
             f"Reviewer's evidence for each criterion:\n{proven}\nOutstanding: {'; '.join(ev['outstanding']) or 'none reported'}\n"
             f"Evidence manifest (SHA-256): {ev['manifest_sha256']}"
@@ -568,9 +637,9 @@ class _Attempt:
     """The three AEIL stages for one assignment. Each AEIL iteration is one recorded run."""
 
     def __init__(self, c: DeliveryController, a: dict[str, Any], task: TrackedTask, contract: Contract,
-                 worker: AgentProvider, reviewer: AgentProvider, repo: Path, path: Path, base: str) -> None:
+                 worker: AgentProvider, reviewer: AgentProvider, repo: Path, wt: dict[str, Any], base: str) -> None:
         self.c, self.a, self.task, self.contract = c, a, task, contract
-        self.worker, self.reviewer, self.repo, self.path, self.base = worker, reviewer, repo, path, base
+        self.worker, self.reviewer, self.repo, self.wt, self.path, self.base = worker, reviewer, repo, wt, Path(wt["path"]), base
         self.run: dict[str, Any] = {}
         self.stop = ""
         self.evidence: dict[str, Any] = {}
@@ -637,25 +706,45 @@ class _Attempt:
         fix = f"\n\nYour last attempt did not pass independent verification.\n{previous[-1]['next_action']}" if previous else ""
         return (
             f"Implement this deliverable in the current folder.\n\nObjective: {self.contract.objective}\n\nAcceptance criteria:\n{criteria}\n\n"
-            f"You may only change: {', '.join(self.contract.allowed_paths)}\nAt least {self.contract.minimum_tests} real tests must pass.\n"
+            f"{self._left_behind()}You may only change: {', '.join(self.contract.allowed_paths)}\nAt least {self.contract.minimum_tests} real tests must pass.\n"
             "Hermes commits your files, runs its own checks on that commit and has another agent review it, so do not commit, push or "
             "install anything.\nFinish with one JSON object and nothing after it: "
             '{"summary": "...", "tests_you_ran": "...", "outstanding": ["..."], "next_action": "..."}' + fix
         )
 
+    def _left_behind(self) -> str:
+        last = (self.c._runs_in(self.a, self.wt["worktree_id"]) or [{}])[-1]
+        files = v.git_out(self.path, "diff", "--cached", "--name-only", self.base).splitlines() if last.get("state") == "unavailable" else []
+        return (f"An agent stopped early and left unfinished changes here: {', '.join(files)}. Read them, keep what is right and fix the rest.\n"
+                if files else "")
+
+    def _tree(self) -> str:
+        """Stage everything the agent left and name its exact content."""
+        for junk in self.path.rglob("__pycache__"):
+            shutil.rmtree(junk, ignore_errors=True)
+        v.git_out(self.path, "add", "-A")
+        return v.git_out(self.path, "write-tree")
+
     def _implement(self, iteration: int, feedback: str) -> AEILStageResult:
         rec = self.c.records
+        done = self.c._unreviewed(self.a, self.wt)
+        before = self._tree()
         prompt = self._prompt()
         self.run = rec.start_run(self.a, agent=self.worker.name, reviewer=self.reviewer.name, base_sha=self.base)
+        rec.update_run(self.run["run_id"], result={"worktree_id": self.wt["worktree_id"]})
         self.a = rec.update(self.a["task_id"], run_id=self.run["run_id"])
         self.c._write_state(self.a, "RUNNING", f"{self.run['run_id']}:running")
         rec.flush(self.c._apply)  # best effort: work in an isolated worktree does not wait for the record
-        with self._cancel_event() as cancel:
-            reply: ProviderResult = self.worker.execute(
-                prompt, project=self.a["project"], cwd=str(self.path), timeout=self.c.timeouts["implement"], cancel_event=cancel)
+        if done:  # only the review is missing, so check the same commit again without paying an agent to rebuild it
+            reply = ProviderResult(self.worker.name, True, 0, json.dumps({**done["result"]["agent_report"], "tests_you_ran": done["result"]["agent_report"]["tests_claimed"]}))
+        else:
+            with self._cancel_event() as cancel:
+                reply = self.worker.execute(
+                    prompt, project=self.a["project"], cwd=str(self.path), timeout=self.c.timeouts["implement"], cancel_event=cancel)
         if reply.cancelled or self._cancelled():
             return self._halt("cancelled", "cancelled")
         if reply.exit_code != 0 and (reply.quota_exhausted or reply.exit_code == 127):
+            rec.update_run(self.run["run_id"], result={"untouched": self._tree() == before})
             self.c.store.mark_agent_exhausted(self.worker.name, reason="limit reached or not installed", now=self.c.clock())
             return self._halt("unavailable", f"unavailable: {self.worker.name} reached a limit or is not installed")
         claim = v.last_json(reply.output, "summary") or {}
@@ -663,9 +752,7 @@ class _Attempt:
         report = {"summary": str(claim.get("summary", ""))[:600], "tests_claimed": str(claim.get("tests_you_ran", ""))[:300],
                   "outstanding": [str(x)[:300] for x in outstanding][:10], "next_action": str(claim.get("next_action", ""))[:300]}
         rec.update_run(self.run["run_id"], result={"agent_report": report, "exit_code": reply.exit_code, "duration_ms": reply.duration_ms})
-        for junk in self.path.rglob("__pycache__"):
-            shutil.rmtree(junk, ignore_errors=True)
-        v.git_out(self.path, "add", "-A")
+        self._tree()
         if v.git_out(self.path, "status", "--porcelain"):
             message = f"{self.task.name}\n\nHermes run {self.run['run_id']}, attempt {self.run['attempt']}\n{self.c.commit_trailers}".strip()
             v.git_out(self.path, "-c", "user.name=Hermes", "-c", "user.email=hermes@localhost", "commit", "--no-verify", "-m", message)
@@ -677,11 +764,12 @@ class _Attempt:
         rec.update_run(self.run["run_id"], commit_sha=sha, tree_sha=seen["tree"], result={"files": seen["files"], "stat": seen["stat"]})
         if seen["problems"]:
             return self._fail("out_of_scope", "; ".join(seen["problems"]))
+        authors = self.c._authors(self.a, self.wt)
         self.evidence = {
             "run_id": self.run["run_id"], "attempt": self.run["attempt"], "contract_hash": self.a["contract_hash"], "base_sha": self.base,
             "commit_sha": sha, "files": seen["files"], "stat": seen["stat"], "agent": self.worker.name, "reviewer": self.reviewer.name,
             "outstanding": report["outstanding"], "agent_next_action": report["next_action"],
-            "same_vendor_review": self.c.families.get(self.worker.name, self.worker.name) == self.c.families.get(self.reviewer.name, self.reviewer.name),
+            "earlier_agents": sorted(authors - {self.worker.name}), "same_vendor_review": self.c._same_vendor(self.reviewer.name, authors),
         }
         diff = v.git_out(self.repo, "diff", self.base, sha)
         return AEILStageResult(ok=True, summary=report["summary"] or "change committed", commit_sha=sha,
@@ -721,6 +809,7 @@ class _Attempt:
         review["reviewed_sha"] = sha if review["usable"] else ""
         self.c.records.update_run(self.run["run_id"], result={"review": review})
         if not review["usable"]:
+            self.c.records.update_run(self.run["run_id"], result={"awaiting_review": True})
             self.c.store.mark_agent_exhausted(self.reviewer.name, reason="no usable review", cooldown_seconds=1800, now=self.c.clock())
             return self._halt("unavailable", f"unavailable: {self.reviewer.name} gave no usable review ({review['problems'][0]})")
         if not review["approved"]:

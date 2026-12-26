@@ -53,4 +53,4 @@ These are earlier versions of the same router. Nothing in them is needed by `her
 
 ## Tests
 
-`python3 -m unittest discover -s tests -p "test_*.py"` runs 197 tests. Without FastAPI installed, the modules that import `hermes.hub` cannot load. The agent sandbox tests skip any program that is not installed. CI installs everything and runs all of them, and it repeats the sandbox tests on macOS.
+`python3 -m unittest discover -s tests -p "test_*.py"` runs 214 tests. Without FastAPI installed, the modules that import `hermes.hub` cannot load. The agent sandbox tests skip any program that is not installed. CI installs everything and runs all of them, and it repeats the sandbox tests on macOS.

@@ -57,7 +57,7 @@ def choose_agents(found: Callable[[str], Any] = shutil.which) -> dict[str, Any]:
 
 def make_config(project_id: str, stream_id: str, link: str, agents: dict[str, Any], project: str = REPO.name) -> dict[str, Any]:
     return {
-        "tracker": "asana", "project_id": project_id, "owner": "mac", "heartbeat_seconds": 3600,
+        "tracker": "asana", "project_id": project_id, "owner": "mac", "check_seconds": 300,
         "workstreams": {stream_id: project}, "links": {project: link} if link else {},
         "acceptance_folder": "acceptance",
         "checks": {"suite": {"argv": ["{python}", "-W", "ignore", "-m", "unittest", "discover", "-s", "tests"], "protects": []}},

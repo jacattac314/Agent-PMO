@@ -1086,5 +1086,6 @@ def main() -> None:  # pragma: no cover - CLI entrypoint
     def projects() -> list[Path]:
         return [p for r in roots for p in sorted(Path(r).expanduser().iterdir()) if p.is_dir() and not p.name.startswith(".")]
 
-    beat.start(projects, device="mac-studio", interval=float((config or {}).get("heartbeat_seconds", 3600)))
+    beat.start(projects, device="mac-studio", interval=float((config or {}).get("heartbeat_seconds", 3600)),
+               poll=max(60.0, float((config or {}).get("check_seconds", 300))))
     uvicorn.run(app, host=args.host, port=args.port)

@@ -47,18 +47,26 @@ class HeartbeatScheduler:
         self.digest_fn = digest_fn
         self._running: dict[str, threading.Thread] = {}
 
-    def start(self, projects: Callable[[], list[Path]], *, device: str, interval: float = 3600.0) -> threading.Event:
-        """Tick every enabled project now and then every `interval` seconds, until the returned event is set."""
+    def start(self, projects: Callable[[], list[Path]], *, device: str, interval: float = 3600.0, poll: float = 300.0) -> threading.Event:
+        """Tick every enabled project now and then every `interval` seconds, until the returned event is set.
+
+        A project run from the system of record is checked every `poll` seconds instead. That check only reads the
+        record: no agent starts unless a task is ready.
+        """
         stop = threading.Event()
 
         def one(path: Path) -> None:
             try:
-                self.tick(path.name, device=device, repo_path=path)
+                while not stop.is_set():
+                    result = self.tick(path.name, device=device, repo_path=path)
+                    # Every pass here finished a task, so this ends when nothing more can start.
+                    if result["status"] != "delivered" or not result.get("next"):
+                        break
             except Exception as exc:
                 self.store.append_audit(event_type="heartbeat_error", actor="hermes", project=path.name, details={"error": type(exc).__name__})
 
         def loop() -> None:
-            due = 0.0
+            due: dict[bool, float] = {True: 0.0, False: 0.0}  # by whether the project has a system of record
             while not stop.is_set():
                 if self.digest_fn is not None:
                     try:
@@ -66,14 +74,16 @@ class HeartbeatScheduler:
                     except Exception as exc:
                         self.store.append_audit(event_type="digest_error", actor="hermes", details={"error": type(exc).__name__})
                 now = time.monotonic()
-                ready = projects() if now >= due else []
-                due = now + interval if now >= due else due
-                for path in ready:
+                now_due = {kind for kind, at in due.items() if now >= at}
+                due.update({kind: now + (poll if kind else interval) for kind in now_due})
+                for path in projects() if now_due else []:
+                    if (self.delivery is not None and self.delivery.handles(path.name)) not in now_due:
+                        continue
                     busy = self._running.get(path.name)
                     if self.store.get_heartbeat_state(path.name)["enabled"] and not (busy and busy.is_alive()):
                         self._running[path.name] = threading.Thread(target=one, args=(path,), daemon=True)
                         self._running[path.name].start()
-                stop.wait(min(interval, 60.0))  # wakes each minute so the 08:00 digest is on time
+                stop.wait(min(interval, poll, 60.0))  # wakes each minute so the 08:00 digest is on time
 
         if self.scheduler_enabled:
             threading.Thread(target=loop, daemon=True, name="hermes-heartbeat").start()

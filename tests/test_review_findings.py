@@ -121,15 +121,25 @@ class ControllerFindings(TempCase):
 
     def test_stalls_use_up_the_retry_limit(self) -> None:
         ctrl = self.controller()
-        task = self.submit(ctrl, max_corrective_attempts=2)
-        runs, now = 0, time.time()
-        while self.db.claim_next_queued_task(task_id=task["id"]) and runs < 10:
-            runs += 1
-            self.db.create_execution(task_id=task["id"], attempt_no=runs, agent="codex", strategy="x")
-            now += 10_000
-            ctrl.watchdog.sweep(now_ts=now)
-        self.assertEqual(runs, 3)  # the first try and two retries
-        self.assertEqual(self.db.get_task(task["id"])["status"], "escalated")
+        for started in (True, False):  # False: the controller died before the run began
+            with self.subTest(started=started):
+                task = self.submit(ctrl, max_corrective_attempts=2)
+                runs, now = 0, time.time()
+                while self.db.claim_next_queued_task(task_id=task["id"]) and runs < 10:
+                    runs += 1
+                    if started:
+                        self.db.create_execution(task_id=task["id"], attempt_no=runs, agent="codex", strategy="x")
+                    now += 10_000
+                    ctrl.watchdog.sweep(now_ts=now)
+                self.assertEqual(runs, 3)  # the first try and two retries
+                self.assertEqual(self.db.get_task(task["id"])["status"], "escalated")
+
+    def test_task_claimed_a_moment_ago_is_left_alone(self) -> None:
+        ctrl = self.controller()
+        task = self.submit(ctrl)
+        self.db.claim_next_queued_task(task_id=task["id"])
+        self.assertEqual(ctrl.watchdog.sweep()["reclaimed"], [])
+        self.assertEqual(self.db.get_task(task["id"])["status"], "running")
 
     # 3. A second controller took a healthy task while its tests were running.
 

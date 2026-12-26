@@ -73,7 +73,7 @@ footer{padding-block:24px 56px;border-top:1px solid var(--rule);color:var(--soft
   const $ = (id) => document.getElementById(id), { DURATION, SCENES, W, H, draw } = window.Film;
   const canvas = $('film'), ctx = canvas.getContext('2d'), seek = $('seek');
   const PLAY = 'M7 4l13 8-13 8z', PAUSE = 'M6 4h4v16H6zM14 4h4v16h-4z', AGAIN = 'M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z';
-  let t = 0, playing = false, last = 0;
+  let t = 0, playing = false, last = 0, next = 0;
 
   const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const rows = [...document.querySelectorAll('[data-scene]')].map((li) => {
@@ -99,17 +99,18 @@ footer{padding-block:24px 56px;border-top:1px solid var(--rule);color:var(--soft
   function play(on) {
     if (on && t >= DURATION) t = 0;
     playing = on; last = 0;
+    cancelAnimationFrame(next); // one loop at a time, even when a scene button is pressed mid-play
     const b = $('play'), ended = !on && t >= DURATION;
     b.querySelector('path').setAttribute('d', on ? PAUSE : ended ? AGAIN : PLAY);
     b.setAttribute('aria-label', on ? 'Pause' : ended ? 'Play again' : 'Play');
-    if (on) { $('big').hidden = true; requestAnimationFrame(frame); }
+    if (on) { $('big').hidden = true; next = requestAnimationFrame(frame); }
   }
   function frame(now) {
     if (!playing) return;
     if (last) t = Math.min(DURATION, t + Math.min(0.1, (now - last) / 1000));
     last = now;
     show();
-    if (t >= DURATION) play(false); else requestAnimationFrame(frame);
+    if (t >= DURATION) play(false); else next = requestAnimationFrame(frame);
   }
 
   const sized = new ResizeObserver(() => {

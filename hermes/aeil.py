@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import json
 import os
 import uuid
@@ -43,11 +44,19 @@ def write_manifest(evidence_dir: Path, filenames: list[str], manifest_name: str 
     return manifest_path, sha256_file(manifest_path)
 
 
-def verify_manifest(evidence_dir: Path, manifest_name: str = "manifest.sha256") -> int:
+def verify_manifest(
+    evidence_dir: Path,
+    manifest_name: str = "manifest.sha256",
+    expected_manifest_sha256: str | None = None,
+) -> int:
     """Verify every file hash in manifest.sha256; raises ValueError on any tamper or missing file."""
     manifest_path = evidence_dir / manifest_name
     if not manifest_path.is_file():
         raise ValueError(f"Manifest missing: {manifest_path}")
+    if expected_manifest_sha256 is not None:
+        actual_manifest_sha = sha256_file(manifest_path)
+        if not hmac.compare_digest(actual_manifest_sha.encode("utf-8"), str(expected_manifest_sha256).encode("utf-8")):
+            raise ValueError("Manifest root hash mismatch")
     entries = [line.strip() for line in manifest_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     if not entries:
         raise ValueError("Empty evidence manifest")
@@ -173,7 +182,10 @@ class AEILGate:
             if verified_prev:
                 ev_dir = self.evidence_root / verified_prev["attempt_id"]
                 try:
-                    file_count = verify_manifest(ev_dir)
+                    file_count = verify_manifest(
+                        ev_dir,
+                        expected_manifest_sha256=verified_prev.get("manifest_sha256") or None,
+                    )
                 except ValueError as exc:
                     self._notify_once(
                         f"aeil-tamper:{verified_prev['attempt_id']}",
@@ -297,7 +309,7 @@ class AEILGate:
                 (ev_dir / "summary.json").write_text(json.dumps(summary_payload, indent=2, sort_keys=True), encoding="utf-8")
                 artifact_names.append("summary.json")
                 _, manifest_sha = write_manifest(ev_dir, artifact_names)
-                verified_files = verify_manifest(ev_dir)
+                verified_files = verify_manifest(ev_dir, expected_manifest_sha256=manifest_sha)
 
                 self.store.record_aeil_attempt(
                     attempt_id=attempt_id,

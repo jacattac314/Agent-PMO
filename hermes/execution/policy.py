@@ -5,13 +5,9 @@ import os
 import re
 from pathlib import Path
 
-STRIP_ENV_KEYS = {
-    "ANTHROPIC_API_KEY",
-    "OPENAI_API_KEY",
-    "GEMINI_API_KEY",
-    "GOOGLE_API_KEY",
-    "CLAUDE_API_KEY",
-}
+from hermes.providers import HERMES_SECRET_VARS, STRIPPED_API_KEY_VARS
+
+STRIP_ENV_KEYS = set((*STRIPPED_API_KEY_VARS, *HERMES_SECRET_VARS))
 
 FORBIDDEN_CLI_FLAGS = {
     "--dangerously-skip-permissions",
@@ -75,13 +71,11 @@ def check_task_authorization(
 
     combined = "\n".join([title, description, acceptance_criteria, test_command])
     for pat, reason in _UNAUTHORIZED_PATTERNS:
-        m = pat.search(combined)
-        if not m:
-            continue
-        prefix = combined[max(0, m.start() - 24) : m.start()]
-        if _NEGATION_RE.search(prefix):
-            continue
-        return f"unauthorized action requires operator approval: {reason}"
+        for m in pat.finditer(combined):
+            prefix = combined[max(0, m.start() - 24) : m.start()]
+            if _NEGATION_RE.search(prefix):
+                continue
+            return f"unauthorized action requires operator approval: {reason}"
     return None
 
 

@@ -509,7 +509,7 @@ class Wave3DAGDurableVoiceSSETelemetryTests(unittest.TestCase):
             # 6. SSE Last-Event-ID replay over HTTP.
             app.state.events.publish("job_updated", {"seq": 1})
             app.state.events.publish("job_updated", {"seq": 2})
-            sse = client.get("/chat/events?max_events=1", headers={"Last-Event-ID": "1"})
+            sse = client.get("/chat/events?max_events=1", headers={**auth, "Last-Event-ID": "1"})
             self.assertEqual(sse.status_code, 200)
             self.assertIn("id: 2", sse.text)
 

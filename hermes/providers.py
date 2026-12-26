@@ -326,7 +326,7 @@ class SubscriptionCLIProvider(AgentProvider):
         combined = f"{stdout}\n{stderr}".strip()
         redacted_out = bound_text(redact_text(stdout.strip()), self.max_output_chars)
         redacted_err = bound_text(redact_text(stderr.strip()), 1000)
-        exhausted = detect_quota_exhaustion(combined)
+        exhausted = (code != 0 or not redacted_out) and detect_quota_exhaustion(combined)
         cancelled = code == 130 or ev.is_set()
         ok = code == 0 and bool(redacted_out) and not exhausted and not cancelled
         return ProviderResult(

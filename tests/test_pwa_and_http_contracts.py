@@ -72,9 +72,9 @@ class PWAAndHTTPContractTests(unittest.TestCase):
             headers = {"Authorization": "Bearer op-tok"}
             with _LiveASGI(app) as srv:
                 # 1. Path traversal / unknown project rejected cleanly
-                st_trav, _, _ = _http_json("GET", f"{srv.url}/projects/..%2Fetc/checklist")
+                st_trav, _, _ = _http_json("GET", f"{srv.url}/projects/..%2Fetc/checklist", headers=headers)
                 self.assertIn(st_trav, (403, 404))
-                st_missing, _, _ = _http_json("GET", f"{srv.url}/projects/NotARealRepo/checklist")
+                st_missing, _, _ = _http_json("GET", f"{srv.url}/projects/NotARealRepo/checklist", headers=headers)
                 self.assertEqual(st_missing, 404)
 
                 # 2. Batch add checklist items + run them in parallel in isolated git worktrees over HTTP
@@ -103,13 +103,13 @@ class PWAAndHTTPContractTests(unittest.TestCase):
                 self.assertEqual(par_body["verified"], 2)
 
                 # Verify checklist summary reports 100% completion and git metadata
-                st_sum, sum_body, _ = _http_json("GET", f"{srv.url}/projects/Demo/checklist")
+                st_sum, sum_body, _ = _http_json("GET", f"{srv.url}/projects/Demo/checklist", headers=headers)
                 self.assertEqual(st_sum, 200)
                 self.assertEqual(sum_body["progress"]["completed"], 2)
                 self.assertTrue(sum_body["git"]["is_git"])
 
                 # 3. Verify worktree listing and Discard over HTTP
-                st_wt, wt_body, _ = _http_json("GET", f"{srv.url}/worktrees?project=Demo")
+                st_wt, wt_body, _ = _http_json("GET", f"{srv.url}/worktrees?project=Demo", headers=headers)
                 self.assertEqual(st_wt, 200)
                 self.assertEqual(len(wt_body["worktrees"]), 2)
                 wt_id = wt_body["worktrees"][0]["worktree_id"]
@@ -121,7 +121,8 @@ class PWAAndHTTPContractTests(unittest.TestCase):
                 received_sse: list[str] = []
 
                 def read_sse() -> None:
-                    with urllib.request.urlopen(f"{srv.url}/chat/events?max_events=1", timeout=5) as resp:
+                    req = urllib.request.Request(f"{srv.url}/chat/events?max_events=1", headers=headers)
+                    with urllib.request.urlopen(req, timeout=5) as resp:
                         received_sse.append(resp.read().decode("utf-8", errors="replace"))
 
                 t = threading.Thread(target=read_sse, daemon=True)
@@ -133,7 +134,7 @@ class PWAAndHTTPContractTests(unittest.TestCase):
                 self.assertIn("event: chat_turn", received_sse[0])
 
                 # 5. Traces & metrics endpoint reflects recorded spans
-                st_tr, tr_body, _ = _http_json("GET", f"{srv.url}/traces")
+                st_tr, tr_body, _ = _http_json("GET", f"{srv.url}/traces", headers=headers)
                 self.assertEqual(st_tr, 200)
                 self.assertGreaterEqual(tr_body["metrics"]["span_count"], 1)
 

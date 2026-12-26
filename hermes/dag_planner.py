@@ -16,11 +16,13 @@ from __future__ import annotations
 
 import ast
 import graphlib
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+_SKIP_DIRS = frozenset({".git", ".venv", "venv", "node_modules", "__pycache__", ".pytest_cache", "dist", "build"})
 _FILE_TOKEN_RE = re.compile(r"(?:^|[\s`('\"])([A-Za-z0-9_./\-]+\.(?:py|js|ts|tsx|jsx|html|css|json|yaml|yml|md|rego|sh|go|rs|lua))\b")
 _JS_IMPORT_RE = re.compile(r"""(?:import\s+.*?\s+from\s+|require\()\s*['"](\.[^'"]+)['"]""")
 
@@ -56,12 +58,20 @@ class PlannedTask:
     synthetic_dependencies: list[str] = field(default_factory=list)
 
 
+def _normalize_rel_path(path_str: str) -> str:
+    """Strip only leading './' segments (and leading '/') without mangling dotfiles like '.github/...'."""
+    raw = str(path_str).strip()
+    while raw.startswith("./"):
+        raw = raw[2:]
+    return raw.lstrip("/")
+
+
 def extract_mentioned_files(text: str) -> list[str]:
     """Extract normalized relative file paths referenced in a task title or spec line."""
     found: list[str] = []
     seen: set[str] = set()
     for match in _FILE_TOKEN_RE.finditer(text or ""):
-        raw = match.group(1).lstrip("./")
+        raw = _normalize_rel_path(match.group(1))
         if raw and ".." not in raw.split("/") and raw not in seen:
             seen.add(raw)
             found.append(raw)
@@ -76,25 +86,24 @@ def build_repo_import_graph(repo_path: Path) -> dict[str, set[str]]:
         return graph
 
     all_rel: dict[str, str] = {}
-    for p in root.rglob("*"):
-        if not p.is_file():
-            continue
-        rel = p.relative_to(root).as_posix()
-        if any(part in {".git", ".venv", "venv", "node_modules", "__pycache__"} for part in p.relative_to(root).parts):
-            continue
-        if p.suffix == ".py":
-            mod_name = rel[:-3].replace("/", ".")
-            if mod_name.endswith(".__init__"):
-                mod_name = mod_name[:-9]
-            all_rel[mod_name] = rel
-        all_rel[rel] = rel
+    scanned_files: list[tuple[Path, str]] = []
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
+        cur_dir = Path(dirpath)
+        for fname in sorted(filenames):
+            p = cur_dir / fname
+            if not p.is_file():
+                continue
+            rel = p.relative_to(root).as_posix()
+            scanned_files.append((p, rel))
+            if p.suffix == ".py":
+                mod_name = rel[:-3].replace("/", ".")
+                if mod_name.endswith(".__init__"):
+                    mod_name = mod_name[:-9]
+                all_rel[mod_name] = rel
+            all_rel[rel] = rel
 
-    for p in root.rglob("*"):
-        if not p.is_file():
-            continue
-        if any(part in {".git", ".venv", "venv", "node_modules", "__pycache__"} for part in p.relative_to(root).parts):
-            continue
-        rel = p.relative_to(root).as_posix()
+    for p, rel in scanned_files:
         if p.suffix == ".py":
             deps: set[str] = set()
             try:
@@ -146,7 +155,10 @@ def plan_conflict_free_waves(
         tid = str(raw.get("id") or f"task-{idx + 1}").strip()
         title = str(raw.get("title", "")).strip()
         agent = str(raw.get("agent", "auto")).strip().lower() or "auto"
-        explicit_files = [str(f).lstrip("./") for f in (raw.get("target_files") or []) if str(f).strip()]
+        explicit_files = [
+            norm for f in (raw.get("target_files") or [])
+            if (norm := _normalize_rel_path(str(f)))
+        ]
         inferred_files = extract_mentioned_files(title)
         merged_files = list(dict.fromkeys([*explicit_files, *inferred_files]))
         explicit_deps = [str(d).strip() for d in (raw.get("depends_on") or []) if str(d).strip()]

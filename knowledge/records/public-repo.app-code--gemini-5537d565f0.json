@@ -1,0 +1,13 @@
+{
+  "topic": "public-repo.app-code",
+  "kind": "defect",
+  "value": "contradicts the README",
+  "claim": "README.md and SECURITY.md say hermes_v2 lives only in a private repository, but main contains part of it.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/MEMORY.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

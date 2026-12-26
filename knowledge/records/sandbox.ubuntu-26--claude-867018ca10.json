@@ -1,0 +1,19 @@
+{
+  "topic": "sandbox.ubuntu-26",
+  "kind": "failure",
+  "value": "blocked by AppArmor",
+  "claim": "Ubuntu 26.04 ships an AppArmor profile for bwrap that stops the sandbox runtime. Tests then refuse to run. Unloading the profile fixes it; see .github/actions/agent-sandbox.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "run the tests with the bwrap profile loaded, then unloaded",
+      "result": "refused to run, then passed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51891226403/job/160432887189"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

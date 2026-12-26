@@ -1,0 +1,15 @@
+{
+  "topic": "task.one-shared-memory",
+  "kind": "task",
+  "value": "active",
+  "claim": "Keep one shared memory instead of two. The owner chooses which. Suggested: keep the record files as the source, and have the MCP server on PR 3 read them.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T03:25:57Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": [
+    "task.one-shared-memory--claude-56715f16b7"
+  ]
+}

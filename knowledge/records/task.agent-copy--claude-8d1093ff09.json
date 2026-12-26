@@ -1,0 +1,21 @@
+{
+  "topic": "task.agent-copy",
+  "kind": "task",
+  "value": "done",
+  "claim": "Keep agents and their tests inside their own copy, with tests that attack the real programs.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_agent_confinement",
+      "result": "passed on macOS and Ubuntu",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51891226403/job/160432887606"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.agent-copy--claude-2624ee98de"
+  ]
+}

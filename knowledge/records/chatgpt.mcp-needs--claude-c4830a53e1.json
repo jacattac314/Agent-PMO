@@ -1,0 +1,13 @@
+{
+  "topic": "chatgpt.mcp-needs",
+  "kind": "research",
+  "value": "public HTTPS server",
+  "claim": "ChatGPT connects to remote MCP servers over the public internet, so it cannot reach a service that is only on the private tailnet. Which plans allow it is unclear.",
+  "agent": "claude",
+  "source": "https://help.boomi.com/docs/Atomsphere/Platform/Connect_chatgpt_setup",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

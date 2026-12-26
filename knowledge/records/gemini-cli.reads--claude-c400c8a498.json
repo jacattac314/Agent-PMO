@@ -1,0 +1,13 @@
+{
+  "topic": "gemini-cli.reads",
+  "kind": "research",
+  "value": "GEMINI.md",
+  "claim": "Gemini CLI loads GEMINI.md by default and can import other files with @, so GEMINI.md here imports AGENTS.md.",
+  "agent": "claude",
+  "source": "https://geminicli.com/docs/cli/gemini-md/",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

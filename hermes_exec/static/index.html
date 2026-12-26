@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Hermes">
+<title>Hermes</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <h1>HERMES</h1>
+
+  <section id="locked" hidden>
+    <p>Unlock with the passkey on this device.</p>
+    <button id="unlock" class="go">Unlock with Face ID</button>
+    <details>
+      <summary>Add this phone</summary>
+      <form id="enroll">
+        <label for="code">One-time code shown on your computer</label>
+        <input id="code" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="xxxxx-xxxxx">
+        <button>Add this phone</button>
+      </form>
+    </details>
+  </section>
+
+  <form id="ask" hidden>
+    <label for="text">What should I run?</label>
+    <input id="text" autocomplete="off" enterkeyhint="go" placeholder="git status on Agent-PMO">
+    <button class="go">Ask</button>
+  </form>
+
+  <section id="card" aria-labelledby="card-title" hidden>
+    <h2 id="card-title">Approve this command?</h2>
+    <p id="note"></p>
+    <pre id="cmd"></pre>
+    <dl>
+      <dt>Device</dt><dd id="device"></dd>
+      <dt>Folder</dt><dd id="cwd"></dd>
+      <dt>Expires</dt><dd id="expires"></dd>
+    </dl>
+    <button id="approve" class="go">Approve with Face ID</button>
+    <button id="deny">Deny</button>
+    <details><summary>Everything this approval covers</summary><pre id="raw"></pre></details>
+  </section>
+
+  <figure id="preview" hidden>
+    <img id="frame" alt="">
+    <figcaption id="live"></figcaption>
+  </figure>
+
+  <section id="result" hidden>
+    <p id="say" role="status"></p>
+    <pre id="output"></pre>
+    <button id="again">Speak again</button>
+    <p id="voice"></p>
+  </section>
+
+  <p id="error" role="alert"></p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

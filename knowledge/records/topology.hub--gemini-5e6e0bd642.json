@@ -1,0 +1,13 @@
+{
+  "topic": "topology.hub",
+  "kind": "decision",
+  "value": "Mac Studio",
+  "claim": "The Mac Studio is the hub and holds the one SQLite database. Workers connect over the private tailnet, and the iPhone only controls. See ADR 0003.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/MEMORY.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

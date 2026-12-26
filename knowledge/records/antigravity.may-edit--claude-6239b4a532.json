@@ -1,0 +1,21 @@
+{
+  "topic": "antigravity.may-edit",
+  "kind": "decision",
+  "value": "not yet",
+  "claim": "Hermes lets Antigravity and Gemini plan and review but refuses to let them edit, until someone shows that they stay in their copy.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "start agy and gemini in an editing mode",
+      "result": "refused before the program starts",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51891226403/job/160432887606"
+    }
+  ],
+  "depends_on": [
+    "agent-copy.enforced"
+  ],
+  "supersedes": []
+}

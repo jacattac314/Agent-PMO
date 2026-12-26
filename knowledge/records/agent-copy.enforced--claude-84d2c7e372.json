@@ -1,0 +1,26 @@
+{
+  "topic": "agent-copy.enforced",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "On claude/one-hermes, Claude Code, Codex and the tests they write cannot write, push or use the network outside their copy. No real task has run with a signed-in account yet.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_agent_confinement on macOS, against the real programs",
+      "result": "all attacks blocked, normal work succeeded",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51891226403/job/160432887606"
+    },
+    {
+      "check": "python3 -m unittest tests.test_agent_confinement on Ubuntu 26.04",
+      "result": "all attacks blocked, normal work succeeded",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51891226403/job/160432887189"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "agent-copy.enforced--claude-d57e26951f"
+  ]
+}

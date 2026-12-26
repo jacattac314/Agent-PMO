@@ -1,0 +1,21 @@
+{
+  "topic": "execution.dead-pid-reclaimed",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. The agent's process is forgotten once it exits, so a healthy task is not taken while its tests run.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.ControllerFindings.test_healthy_task_is_not_taken_while_its_tests_run",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "execution.dead-pid-reclaimed--claude-e108c10386"
+  ]
+}

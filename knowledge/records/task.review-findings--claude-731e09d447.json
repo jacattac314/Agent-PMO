@@ -1,0 +1,26 @@
+{
+  "topic": "task.review-findings",
+  "kind": "task",
+  "value": "done",
+  "claim": "All seven review findings are fixed on claude/one-hermes, with a test for each.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T05:27:03Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest on every module in tests/",
+      "result": "197 passed",
+      "ref": "80e5ddf"
+    },
+    {
+      "check": "controller acceptance tests on a real Mac",
+      "result": "passed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51902592609/job/160469284222"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.review-findings--claude-28bd0e1e85"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "topic": "worker.same-job-twice",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed on the worker and on the hub, which had the same problem.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.HubFindings.test_worker_runs_a_job_sent_twice_only_once",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "worker.same-job-twice--claude-ec5c5f4efb"
+  ]
+}

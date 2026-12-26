@@ -1,0 +1,13 @@
+{
+  "topic": "tool.opentelemetry",
+  "kind": "research",
+  "value": "candidate",
+  "claim": "OpenTelemetry can time each request, approval and run locally, without exporting prompts.",
+  "agent": "gemini",
+  "source": "https://opentelemetry.io/docs/languages/python/",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

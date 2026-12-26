@@ -25,6 +25,11 @@ jobs:
       - name: Run repo hygiene and ADR/Runbook index checks
         run: python3 scripts/check_repo_hygiene.py
 
+      - name: Check shared project memory
+        run: |
+          python3 -m unittest tests.test_knowledge tests.test_knowledge_mcp
+          python3 scripts/knowledge.py check --base origin/main
+
       - name: Secret scan (gitleaks)
         uses: gitleaks/gitleaks-action@v2
         env:
@@ -49,6 +54,19 @@ jobs:
         with:
           args: --verbose --no-progress '**/*.md'
           fail: true
+
+  hermes-exec-tests:
+    name: Hermes Exec Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python3 -m pip install --no-cache-dir -r hermes_exec/requirements.txt pytest httpx
+      - name: Run approval and execution tests
+        run: python3 -m pytest hermes_exec/tests -q
 
   schema-validation:
     name: OpenAPI & JSON Schema Validation

@@ -1,0 +1,13 @@
+{
+  "topic": "tool.temporal",
+  "kind": "research",
+  "value": "pattern only",
+  "claim": "Temporal shows how to retry safely and recover from crashes. It is not a dependency.",
+  "agent": "gemini",
+  "source": "https://docs.temporal.io/",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

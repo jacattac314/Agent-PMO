@@ -1,0 +1,19 @@
+{
+  "topic": "sandbox.mac-blocks-network",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "The macOS rules in hermes/sandbox.py allowed all outgoing traffic, because a local ip rule matches every unconnected socket. They now use remote ip.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "connect to github.com and 1.1.1.1 from a sandboxed test on macOS",
+      "result": "blocked",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51891226403/job/160432887606"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

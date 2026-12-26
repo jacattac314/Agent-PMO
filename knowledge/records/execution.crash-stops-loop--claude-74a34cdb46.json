@@ -1,0 +1,19 @@
+{
+  "topic": "execution.crash-stops-loop",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "One task with a bad folder stops the whole loop and stays marked as running. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/4#discussion_r5010436603",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "run the loop on a folder that is not a Git repository",
+      "result": "loop stopped with ValueError, task left running",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -1,0 +1,13 @@
+{
+  "topic": "run-ledger",
+  "kind": "decision",
+  "value": "assurance/run_ledger.py",
+  "claim": "The owner chose PR 6's ledger over run_history.py, which was removed from PR 3 on 2026-12-23.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/MEMORY.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

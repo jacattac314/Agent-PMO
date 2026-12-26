@@ -1,0 +1,21 @@
+{
+  "topic": "task.review-findings",
+  "kind": "task",
+  "value": "active",
+  "claim": "Six of the seven review findings are fixed in PR 11. The merge fix needs PR 12 combined with it, which waits for the owner.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/12",
+  "recorded_at": "2026-12-26T04:22:08Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest on every module in tests/",
+      "result": "192 passed on PR 11",
+      "ref": "46cfd9f"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.review-findings--claude-828fc75cb0"
+  ]
+}

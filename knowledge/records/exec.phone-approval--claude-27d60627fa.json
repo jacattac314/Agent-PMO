@@ -1,0 +1,19 @@
+{
+  "topic": "exec.phone-approval",
+  "kind": "fact",
+  "value": "yes",
+  "claim": "A command asked for on the phone runs only after a passkey signature over that exact command, once, and the real result comes back. The owner ran git status this way from an iPhone to a Mac Studio.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m pytest hermes_exec/tests",
+      "result": "59 passed",
+      "ref": "6495dd9"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

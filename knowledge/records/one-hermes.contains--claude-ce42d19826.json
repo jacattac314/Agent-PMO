@@ -1,0 +1,21 @@
+{
+  "topic": "one-hermes.contains",
+  "kind": "fact",
+  "value": "PRs 4 5 6 7 8",
+  "claim": "These pull requests are fully contained in claude/one-hermes. PR 3 gained two commits on 2026-12-25 that are not. PRs 1, 2, 9 and 10 and the branch claude/pr5-jobs-auth are not either.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "git log origin/claude/one-hermes..origin/architecture/antigravity-v1-2",
+      "result": "two commits, 9a54740 and 7da3244",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "one-hermes.contains--claude-e591e97707"
+  ]
+}

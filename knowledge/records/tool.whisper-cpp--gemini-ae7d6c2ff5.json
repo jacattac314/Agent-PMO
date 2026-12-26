@@ -1,0 +1,13 @@
+{
+  "topic": "tool.whisper-cpp",
+  "kind": "research",
+  "value": "candidate",
+  "claim": "whisper.cpp could transcribe speech on the Mac. Nobody has compared it with mlx-whisper yet.",
+  "agent": "gemini",
+  "source": "https://github.com/ggml-org/whisper.cpp",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

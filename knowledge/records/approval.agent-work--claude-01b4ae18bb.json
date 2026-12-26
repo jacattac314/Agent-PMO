@@ -1,0 +1,13 @@
+{
+  "topic": "approval.agent-work",
+  "kind": "decision",
+  "value": "free in own copy",
+  "claim": "Agents work freely in their own copy of the repository. The owner approves pushes, merges and anything outside the copy.",
+  "agent": "claude",
+  "source": "Owner, in a Claude Code session on 2026-12-25",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

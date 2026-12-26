@@ -1,0 +1,15 @@
+{
+  "topic": "task.live-view-on-mac",
+  "kind": "task",
+  "value": "blocked",
+  "claim": "Try the live view of an opened app on the real Mac. It needs the owner to update the Mac and allow Screen Recording.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "exec.phone-approval"
+  ],
+  "supersedes": []
+}

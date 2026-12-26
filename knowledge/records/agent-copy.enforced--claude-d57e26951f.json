@@ -1,0 +1,21 @@
+{
+  "topic": "agent-copy.enforced",
+  "kind": "defect",
+  "value": "no",
+  "claim": "hermes/execution lets agents run any Python or Node script, so a script can write or push outside its copy. hermes/sandbox.py can confine writes, but hermes/execution never calls it.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/claude/one-hermes",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read hermes/execution/agents.py lines 72 to 87 and searched hermes/execution for uses of hermes.sandbox",
+      "result": "Bash(python3 *) and Bash(node *) allowed, no use of hermes.sandbox",
+      "ref": "17b9f28"
+    }
+  ],
+  "depends_on": [
+    "approval.agent-work"
+  ],
+  "supersedes": []
+}

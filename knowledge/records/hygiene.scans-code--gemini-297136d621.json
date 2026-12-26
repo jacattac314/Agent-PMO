@@ -1,0 +1,13 @@
+{
+  "topic": "hygiene.scans-code",
+  "kind": "defect",
+  "value": "no",
+  "claim": "scripts/check_repo_hygiene.py reads documents and settings but not .py or .swift files, so it missed the private hostname in the code.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/FAILURES.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

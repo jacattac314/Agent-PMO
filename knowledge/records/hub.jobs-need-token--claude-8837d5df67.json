@@ -1,0 +1,24 @@
+{
+  "topic": "hub.jobs-need-token",
+  "kind": "defect",
+  "value": "no",
+  "claim": "On claude/one-hermes, GET /jobs and GET /approvals answer without the operator token. Merging claude/pr5-jobs-auth fixes it without conflicts.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/claude/one-hermes",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "GET /jobs and /approvals with a token configured",
+      "result": "200 and 200",
+      "ref": "17b9f28"
+    },
+    {
+      "check": "The same requests with the fix merged in",
+      "result": "401 and 401",
+      "ref": "0b2ec28"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

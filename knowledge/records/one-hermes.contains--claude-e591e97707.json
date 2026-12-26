@@ -1,0 +1,19 @@
+{
+  "topic": "one-hermes.contains",
+  "kind": "fact",
+  "value": "PRs 3 4 5 6 7 8",
+  "claim": "These pull requests are fully contained in claude/one-hermes. PRs 1, 2, 9 and 10 and the branch claude/pr5-jobs-auth are not.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/claude/one-hermes/docs/one-hermes.md",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "git merge-base --is-ancestor for every branch on origin",
+      "result": "six pull request heads contained, five branches outside",
+      "ref": "17b9f28"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

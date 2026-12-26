@@ -1,0 +1,13 @@
+{
+  "topic": "agents.uncoordinated-work",
+  "kind": "failure",
+  "value": "two run ledgers",
+  "claim": "Two agents built the same ledger at the same time because neither could see the other's task.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/FAILURES.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

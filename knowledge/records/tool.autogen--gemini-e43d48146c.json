@@ -1,0 +1,13 @@
+{
+  "topic": "tool.autogen",
+  "kind": "research",
+  "value": "pattern only",
+  "claim": "AutoGen shows independent review and challenge between agents. It is not a dependency.",
+  "agent": "gemini",
+  "source": "https://github.com/microsoft/autogen",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

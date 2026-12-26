@@ -1,0 +1,13 @@
+{
+  "topic": "main.app-runs",
+  "kind": "fact",
+  "value": "no",
+  "claim": "Part of hermes_v2 was committed to main without modules it needs, such as chat_engine, so its test suite cannot run from this repository.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/MEMORY.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

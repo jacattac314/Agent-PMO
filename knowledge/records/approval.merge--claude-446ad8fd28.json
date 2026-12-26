@@ -1,0 +1,13 @@
+{
+  "topic": "approval.merge",
+  "kind": "requirement",
+  "value": "owner only",
+  "claim": "No agent merges, spends money or installs software without the owner's approval.",
+  "agent": "claude",
+  "source": "Owner, in a Claude Code session on 2026-12-25",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

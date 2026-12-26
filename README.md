@@ -101,6 +101,8 @@ Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installabl
 
 | Path | What's there |
 | --- | --- |
+| [`AGENTS.md`](AGENTS.md), [`MEMORY.md`](MEMORY.md) | Shared instructions and project memory for Claude, Gemini and ChatGPT; records are in `knowledge/` |
+| [`hermes_exec/`](hermes_exec/README.md) | Runnable: dictate a command, approve it with Face ID, hear the result |
 | [`hermes/`](docs/one-hermes.md) | The one Hermes package: control plane, delivery controller, execution controller (`hermes/execution/`) and the Mission Control UI waiting to be ported |
 | [`apps/ios/`](apps/ios/HermesApp/README.md) | SwiftUI shell for the iPhone |
 | [`archive/`](archive/hermes_v2_snapshot/README.md) | Reference copy of the private `hermes_v2` app, kept only for porting |

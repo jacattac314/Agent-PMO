@@ -1,0 +1,21 @@
+{
+  "topic": "dispatcher.wrong-folder",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. Hub jobs run in their project's folder, and a job for an unknown project is denied.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.HubFindings.test_hub_job_runs_in_its_project_folder",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "dispatcher.wrong-folder--claude-9746c4109d"
+  ]
+}

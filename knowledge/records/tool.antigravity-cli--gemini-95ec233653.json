@@ -1,0 +1,13 @@
+{
+  "topic": "tool.antigravity-cli",
+  "kind": "research",
+  "value": "unverified",
+  "claim": "Antigravity has a headless command line. Its sign-in, limits and sandbox have not been tried with Hermes.",
+  "agent": "gemini",
+  "source": "https://antigravity.google/docs/cli/headless/",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

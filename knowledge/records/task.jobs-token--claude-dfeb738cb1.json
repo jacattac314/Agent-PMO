@@ -1,0 +1,21 @@
+{
+  "topic": "task.jobs-token",
+  "kind": "task",
+  "value": "done",
+  "claim": "Merge the branch claude/pr5-jobs-auth into claude/one-hermes.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "GET /jobs without a token",
+      "result": "401",
+      "ref": "8d4d418"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.jobs-token--claude-66aac144d1"
+  ]
+}

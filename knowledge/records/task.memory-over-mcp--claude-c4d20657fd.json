@@ -1,0 +1,18 @@
+{
+  "topic": "task.memory-over-mcp",
+  "kind": "task",
+  "value": "open",
+  "claim": "Serve STATE.json through the existing Hermes MCP hub for agents on the tailnet.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/4d4a92547cb5fdbfdece5da90e2fe3e762cafb03",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [
+    "task.one-hermes",
+    "chatgpt.mcp-needs"
+  ],
+  "recorded_at": "2026-12-26T18:14:35Z",
+  "supersedes": [
+    "task.memory-over-mcp--claude-75900be1fd"
+  ]
+}

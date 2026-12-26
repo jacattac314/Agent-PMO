@@ -1,0 +1,13 @@
+{
+  "topic": "approval.merge",
+  "kind": "requirement",
+  "value": "owner only",
+  "claim": "Policy checks run outside the model. A model's reply or review is never the owner's approval, and every merge needs that approval. See ADR 0004.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/7da3244a7d317fbfffee855ac2c28eaf35c3ab20/MEMORY.md",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

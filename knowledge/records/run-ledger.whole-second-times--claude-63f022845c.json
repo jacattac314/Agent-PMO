@@ -1,0 +1,13 @@
+{
+  "topic": "run-ledger.whole-second-times",
+  "kind": "failure",
+  "value": "too coarse",
+  "claim": "Storing run times in whole seconds let an older failure outrank a newer pass and raise a false escalation. The ledger now keeps microseconds.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

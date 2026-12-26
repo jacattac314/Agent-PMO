@@ -1,0 +1,19 @@
+{
+  "topic": "hygiene.scans-code",
+  "kind": "defect",
+  "value": "no",
+  "claim": "scripts/check_repo_hygiene.py opens only documents and settings files, so it cannot see a private hostname in code.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "read the list of file types in scripts/check_repo_hygiene.py",
+      "result": "no .py or .swift",
+      "ref": "0d06a22"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

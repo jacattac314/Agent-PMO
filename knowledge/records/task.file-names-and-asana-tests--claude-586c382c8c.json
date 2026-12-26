@@ -1,0 +1,26 @@
+{
+  "topic": "task.file-names-and-asana-tests",
+  "kind": "task",
+  "value": "done",
+  "claim": "Fix accented file names in commits, and check whether an agent can pass an Asana task by deleting its tests. Both were real and are fixed.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T05:38:17Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest on every module in tests/",
+      "result": "204 passed",
+      "ref": "8d42cc6"
+    },
+    {
+      "check": "each of 11 new safeguards disabled in turn",
+      "result": "a test failed every time",
+      "ref": "8d42cc6"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.file-names-and-asana-tests--claude-7b36e4dad7"
+  ]
+}

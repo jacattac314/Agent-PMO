@@ -1,0 +1,21 @@
+{
+  "topic": "shared-memory.copies",
+  "kind": "defect",
+  "value": "2",
+  "claim": "PR 3 and PR 9 each add a shared memory, built at the same time. Both add AGENTS.md, MEMORY.md and STATE.json, so they cannot both merge as they are.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-26T01:47:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "git merge-tree of the two branches",
+      "result": "conflicts in AGENTS.md, MEMORY.md and STATE.json",
+      "ref": "7da3244"
+    }
+  ],
+  "depends_on": [
+    "shared-memory.format"
+  ],
+  "supersedes": []
+}

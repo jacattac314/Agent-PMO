@@ -1,0 +1,13 @@
+{
+  "topic": "tool.github-mcp",
+  "kind": "research",
+  "value": "candidate",
+  "claim": "GitHub's official MCP server can read pull requests and checks without a write token. Not tried here.",
+  "agent": "gemini",
+  "source": "https://github.com/github/github-mcp-server",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

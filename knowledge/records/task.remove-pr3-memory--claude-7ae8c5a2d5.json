@@ -1,0 +1,15 @@
+{
+  "topic": "task.remove-pr3-memory",
+  "kind": "task",
+  "value": "open",
+  "claim": "Gemini: remove AGENTS.md, MEMORY.md, STATE.json, DECISIONS.md, FAILURES.md, RESEARCH.md, HANDOFF.md, assurance/knowledge_store.py and assurance/knowledge_mcp.py, with their tests, from PR 3. PR 9 now holds their content.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-26T03:37:24Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "shared-memory.copies"
+  ],
+  "supersedes": []
+}

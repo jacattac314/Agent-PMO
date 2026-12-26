@@ -1,0 +1,13 @@
+{
+  "topic": "tool.dbos",
+  "kind": "research",
+  "value": "candidate",
+  "claim": "DBOS offers durable queues and recovery on SQLite. PR 7 has a prototype in hermes/durable.py.",
+  "agent": "gemini",
+  "source": "https://docs.dbos.dev/python/programming-guide",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

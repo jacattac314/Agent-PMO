@@ -1,0 +1,21 @@
+{
+  "topic": "worktree.failed-commit-deletes-work",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. The merge stops with the reason, and the copy with the work is kept.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.HubFindings.test_failed_commit_keeps_the_work",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "worktree.failed-commit-deletes-work--claude-bcf351f0ec"
+  ]
+}

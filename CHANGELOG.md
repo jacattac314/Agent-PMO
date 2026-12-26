@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
+- **Shared project memory (`AGENTS.md`, `knowledge/`):** Claude, Gemini and ChatGPT add one file per finding, with its source and evidence. A script generates `STATE.json` and `MEMORY.md`, shows disagreements, and refuses duplicate findings, tasks another agent holds, and private information.
+- **Project memory as tools (`scripts/knowledge_mcp.py`):** Claude Code, Codex and Gemini CLI can read and add to the shared memory over MCP. It is based on Gemini's server in PR #3 and uses the same record files. Gemini's findings from PR #3 are now in the records.
 - **Asana delivery controller:** Hermes takes approved tasks from one Asana project, delegates them, checks the commit itself, and saves the evidence back. See the [findings](docs/asana-delivery-findings.md) and [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
 - **Standing approval:** an operator can approve one kind of safe, reversible work in advance, with a daily limit and an automatic pause.
 - **Mac setup:** `python3 -m hermes.connect` asks a few questions and installs the background service. Not yet run on a Mac.

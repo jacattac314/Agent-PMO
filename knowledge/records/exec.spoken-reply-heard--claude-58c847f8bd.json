@@ -1,0 +1,13 @@
+{
+  "topic": "exec.spoken-reply-heard",
+  "kind": "defect",
+  "value": "unknown",
+  "claim": "Nobody has confirmed hearing the spoken reply on the iPhone. The page reports whether speech started.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/9",
+  "recorded_at": "2026-12-25T20:58:34Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

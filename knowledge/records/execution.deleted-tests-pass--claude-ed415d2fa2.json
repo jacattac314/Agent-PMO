@@ -1,0 +1,21 @@
+{
+  "topic": "execution.deleted-tests-pass",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. If an agent touches a test file, the tests it was given run again on its code and must pass.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T04:19:44Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "tests.test_review_findings.ControllerFindings.test_weakened_tests_are_never_verified",
+      "result": "failed on 5a7bdf0, passes on macOS and Ubuntu now",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51895677304/job/160447164215"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "execution.deleted-tests-pass--claude-e79c6d86b9"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "topic": "hermes.package",
+  "kind": "decision",
+  "value": "hermes/",
+  "claim": "The branch claude/one-hermes makes hermes/ the only Hermes package and lists where every other copy went.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/4d4a92547cb5fdbfdece5da90e2fe3e762cafb03/docs/one-hermes.md",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest discover -s tests, in a clean copy with FastAPI installed",
+      "result": "167 tests passed",
+      "ref": "17b9f28"
+    }
+  ],
+  "depends_on": [],
+  "recorded_at": "2026-12-26T18:14:35Z",
+  "supersedes": [
+    "hermes.package--claude-9f2ef2d36d"
+  ]
+}

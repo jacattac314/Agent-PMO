@@ -1,0 +1,13 @@
+{
+  "topic": "tool.opa",
+  "kind": "research",
+  "value": "candidate",
+  "claim": "Open Policy Agent can keep one set of allow and deny rules for the hub and its workers. PR 7 has a prototype.",
+  "agent": "gemini",
+  "source": "https://www.openpolicyagent.org/docs",
+  "recorded_at": "2026-12-25T21:00:39Z",
+  "confidence": "medium",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

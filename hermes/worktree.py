@@ -29,14 +29,6 @@ def _run_git(cwd: Path, *args: str, timeout: int = 30) -> subprocess.CompletedPr
     )
 
 
-def _git_or_stop(cwd: Path, *args: str) -> str:
-    """Run a git step the merge depends on. A failure stops the merge while the agent's copy still exists."""
-    proc = _run_git(cwd, *args)
-    if proc.returncode != 0:
-        raise RuntimeError(f"Merge stopped, the work is kept: git {args[0]} failed: {redact_text((proc.stderr or proc.stdout).strip())}")
-    return proc.stdout.strip()
-
-
 def git_summary(repo_path: Path) -> dict[str, Any]:
     """Return branch, HEAD SHA, and dirty status for a git repository."""
     if not (repo_path / ".git").exists():
@@ -174,6 +166,19 @@ def unified_diff_text(wt_path: Path, base_branch: str, *, max_chars: int = 32000
     return raw[:max_chars] + f"\n... [diff truncated {len(raw) - max_chars} chars]"
 
 
+def _commit_all(wt_path: Path, message: str) -> str:
+    """Commit everything in the copy. Returns why that failed, or an empty string."""
+    for args in (("status", "--porcelain"), ("add", "-A"), ("commit", "-m", message), ("status", "--porcelain")):
+        proc = _run_git(wt_path, *args)
+        if proc.returncode != 0:
+            return redact_text((proc.stderr or proc.stdout).strip())[:400] or f"git {args[0]} failed"
+        if args[0] == "status":
+            left = proc.stdout.strip()
+            if not left:
+                return ""
+    return f"some changes were left out: {redact_text(left)[:400]}"
+
+
 class WorktreeManager:
     """Creates isolated git worktrees per change and enforces Approve & Merge or Discard."""
 
@@ -237,11 +242,7 @@ class WorktreeManager:
         if not wt:
             raise KeyError(f"Unknown worktree_id: {worktree_id}")
         wt_path = Path(wt["path"])
-        if commit_message:
-            _run_git(wt_path, "add", "-A")
-            st = _run_git(wt_path, "status", "--porcelain")
-            if st.stdout.strip():
-                _run_git(wt_path, "commit", "-m", commit_message)
+        commit_error = _commit_all(wt_path, commit_message) if commit_message else ""
 
         diff_proc = _run_git(wt_path, "diff", "--stat", wt["base_branch"])
         status_proc = _run_git(wt_path, "status", "--short")
@@ -262,6 +263,10 @@ class WorktreeManager:
         if not preflight["clean"]:
             evidence["passed"] = False
             evidence["reason"] = "merge preflight detected conflicts against base branch"
+
+        if commit_error:
+            evidence["passed"] = False
+            evidence["reason"] = f"the changes could not be committed: {commit_error}"
 
         wt["diff_summary"] = diff_text or "no changes"
         wt["check_evidence"] = evidence
@@ -321,14 +326,15 @@ class WorktreeManager:
                 raise ValueError("Merge blocked: the branch changed after it was verified")
         # Ensure any unstaged worktree changes are committed on the worktree branch first.
         if wt_path.exists():
-            if _git_or_stop(wt_path, "status", "--porcelain"):
-                _git_or_stop(wt_path, "add", "-A")
-                _git_or_stop(wt_path, "commit", "-m", f"Hermes verified worktree {worktree_id}")
-                if _git_or_stop(wt_path, "status", "--porcelain"):
-                    raise RuntimeError("Merge stopped, the work is kept: some changes were not committed")
+            commit_error = _commit_all(wt_path, f"Hermes verified worktree {worktree_id}")
+            if commit_error:
+                raise ValueError(f"Merge blocked: the last changes could not be committed, so the copy was kept: {commit_error}")
 
         # Guard against dirty live repo_path and run conflict preflight before modifying base checkout.
-        if _git_or_stop(repo_path, "status", "--porcelain"):
+        repo_status = _run_git(repo_path, "status", "--porcelain")
+        if repo_status.returncode != 0:
+            raise RuntimeError(f"Merge stopped, the work is kept: {redact_text(repo_status.stderr.strip())}")
+        if repo_status.stdout.strip():
             raise RuntimeError("Merge blocked: base repository has uncommitted changes; commit or stash them first")
 
         preflight = merge_preflight(repo_path, wt["base_branch"], wt["branch"])

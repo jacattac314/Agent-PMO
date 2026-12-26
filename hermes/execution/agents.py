@@ -406,8 +406,12 @@ def invoke_cli_agent(
         text=True,
         bufsize=1,
     )
-    if on_heartbeat:
-        on_heartbeat(proc.pid)
+
+    def _beat() -> None:
+        if on_heartbeat:
+            on_heartbeat(proc.pid if proc.poll() is None else None)
+
+    _beat()
 
     stdout_lines: list[str] = []
     stderr_lines: list[str] = []
@@ -423,8 +427,7 @@ def invoke_cli_agent(
                 if ev:
                     if len(trace_events) < 120:
                         trace_events.append(ev)
-                    if on_heartbeat:
-                        on_heartbeat(proc.pid)
+                    _beat()
                     if on_event:
                         on_event(ev)
 
@@ -455,13 +458,13 @@ def invoke_cli_agent(
                     duration_ms=int((time.monotonic() - started) * 1000),
                     trace_events=trace_events,
                 )
-            if on_heartbeat:
-                on_heartbeat(proc.pid)
+            _beat()
             try:
                 proc.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
                 continue
 
+        _beat()
         t_out.join(timeout=2)
         t_err.join(timeout=2)
     finally:

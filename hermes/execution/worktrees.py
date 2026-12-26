@@ -1,8 +1,13 @@
 """Isolated Git worktree manager preventing conflicting edits and protecting main branches."""
 from __future__ import annotations
 
+import os
+import re
+import shlex
 import shutil
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -99,6 +104,48 @@ def inspect_worktree_diff(spec: WorktreeSpec) -> tuple[list[str], str]:
         extra = f"Untracked files ({len(untracked)}): " + ", ".join(untracked[:10])
         diff_stat = f"{diff_stat}\n{extra}".strip() if diff_stat else extra
     return changed_files, diff_stat
+
+
+_TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
+_TEST_NAME = re.compile(r"(test_.+|.+_test|.+\.(test|spec))\.\w+|conftest\.py", re.I)
+
+
+def _is_test_file(rel_path: str, test_command: str) -> bool:
+    p = Path(rel_path)
+    in_test_dir = any(part.lower() in _TEST_DIRS for part in p.parts[:-1])
+    in_command = rel_path in {os.path.normpath(word) for word in shlex.split(test_command)}
+    return in_test_dir or in_command or bool(_TEST_NAME.fullmatch(p.name))
+
+
+def _names(worktree_dir: Path, *args: str) -> set[str]:
+    proc = _git(worktree_dir, *args)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {args[0]} failed: {(proc.stderr or proc.stdout).strip()}")
+    return {name for name in proc.stdout.split("\0") if name}
+
+
+@contextmanager
+def original_tests(spec: WorktreeSpec, commit_sha: str, test_command: str) -> Iterator[bool]:
+    """Swap the agent's tests for the ones it was given, then put its commit back. Yields False if there is no need."""
+    copy = spec.worktree_dir
+    given = {f for f in _names(copy, "ls-tree", "-rz", "--name-only", spec.base_commit) if _is_test_file(f, test_command)}
+    changed = {
+        f for f in _names(copy, "diff", "-z", "--name-only", "--no-renames", spec.base_commit, commit_sha)
+        if _is_test_file(f, test_command)
+    }
+    if not changed or all(Path(f).name in ("__init__.py", "conftest.py") for f in given):
+        yield False
+        return
+    try:
+        for rel in changed - given:
+            (copy / rel).unlink(missing_ok=True)
+        if changed & given:
+            _names(copy, "checkout", spec.base_commit, "--", *sorted(changed & given))
+        for rel in changed:  # Python could otherwise run a cached copy of the agent's version
+            shutil.rmtree((copy / rel).parent / "__pycache__", ignore_errors=True)
+        yield True
+    finally:
+        _names(copy, "reset", "--hard", commit_sha)
 
 
 def commit_worktree_changes(spec: WorktreeSpec, message: str) -> str:

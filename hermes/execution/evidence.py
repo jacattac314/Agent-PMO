@@ -233,6 +233,7 @@ def evaluate_evidence_gate(
     commit_sha: str | None,
     test_result: TestExecutionResult | None,
     baseline_test_count: int = 0,
+    original_test_result: TestExecutionResult | None = None,
     review_fn: Callable[..., IndependentReviewResult] | None = None,
     claimed_evidence: dict[str, Any] | None = None,
 ) -> EvidenceVerdict:
@@ -267,6 +268,12 @@ def evaluate_evidence_gate(
     elif baseline_test_count > 0 and test_result.test_count < baseline_test_count:
         reasons.append(
             f"Test suite weakened: executed {test_result.test_count} tests vs baseline {baseline_test_count}."
+        )
+
+    if original_test_result is not None and not original_test_result.passed:
+        reasons.append(
+            f"The agent changed the tests, and the original ones do not pass ({original_test_result.summary}). "
+            "Leave existing tests as they are and add new ones."
         )
 
     # 3. Verified git commit in isolated worktree

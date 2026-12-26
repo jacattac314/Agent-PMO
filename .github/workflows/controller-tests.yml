@@ -24,4 +24,4 @@ jobs:
       - name: Run Hermes Execution Controller Acceptance Suite
         env:
           HERMES_DISABLE_LOCAL_PROBE: "1"
-        run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_oss_plugin_upgrades -v
+        run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_review_findings tests.test_oss_plugin_upgrades -v

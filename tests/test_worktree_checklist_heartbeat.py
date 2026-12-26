@@ -121,7 +121,7 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
         hook.parent.mkdir(exist_ok=True)
         hook.write_text("#!/bin/sh\necho lint failed >&2\nexit 1\n", encoding="utf-8")
         hook.chmod(0o755)
-        with self.assertRaisesRegex(RuntimeError, "lint failed"):
+        with self.assertRaisesRegex(ValueError, "lint failed"):
             merge()
         self._assert_nothing_lost(repo, store, wt, work)
         hook.unlink()  # once the cause is fixed, the same approval still works
@@ -144,7 +144,7 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
                         return subprocess.CompletedProcess(args, 128, "", "fatal: broken")
                     return real(cwd, *args, **kw)
 
-                with mock.patch.object(worktree_module, "_run_git", flaky), self.assertRaisesRegex(RuntimeError, "fatal: broken"):
+                with mock.patch.object(worktree_module, "_run_git", flaky), self.assertRaisesRegex((RuntimeError, ValueError), "fatal: broken"):
                     merge()
                 self._assert_nothing_lost(repo, store, wt, work)
 
@@ -154,7 +154,7 @@ class WorktreeChecklistHeartbeatTests(unittest.TestCase):
         hook.parent.mkdir(exist_ok=True)
         hook.write_text("#!/bin/sh\necho other > other.txt\ngit add other.txt\ngit rm -q --cached feature.txt\n", encoding="utf-8")
         hook.chmod(0o755)
-        with self.assertRaisesRegex(RuntimeError, "not committed"):
+        with self.assertRaisesRegex(ValueError, "left out"):
             merge()
         self._assert_nothing_lost(repo, store, wt, work)
 

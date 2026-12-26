@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from hermes.policy import State
 from hermes.redaction import bound_text, redact_structure, redact_text
 
 
@@ -646,6 +647,17 @@ class HermesStore:
         with self._lock:
             rows = self._conn.execute(sql, params).fetchall()
         return [self._row_to_job(r) for r in rows]
+
+    def start_job(self, job_id: str) -> bool:
+        """Mark a job as running. Returns False if it is already running or finished, so only one caller runs it."""
+        busy = (State.RUNNING, State.VERIFIED, State.UNVERIFIED, State.DENIED, State.EXPIRED)
+        with self._lock:
+            cur = self._conn.execute(
+                f"UPDATE jobs SET state=?, updated_at=? WHERE job_id=? AND state NOT IN ({','.join('?' * len(busy))})",
+                (State.RUNNING.value, utc_now_iso(), job_id, *(state.value for state in busy)),
+            )
+            self._conn.commit()
+        return cur.rowcount == 1
 
     def update_job(
         self,

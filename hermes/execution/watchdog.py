@@ -1,6 +1,7 @@
 """Independent Watchdog: detects stalled agents, terminates hung workers, recovers restarts, and queues corrective actions."""
 from __future__ import annotations
 
+import datetime as dt
 import os
 import signal
 import time
@@ -9,6 +10,7 @@ from typing import Any
 from .db import ControllerDB
 
 DEFAULT_STALL_TIMEOUT_SECONDS = 300.0
+DEAD_WORKER_SECONDS = 5.0  # an agent that just finished gets this long to report it
 
 
 def _pid_alive(pid: int | None) -> bool:
@@ -50,7 +52,7 @@ class ExecutionWatchdog:
         for ex in running_execs:
             age = now - float(ex["heartbeat_at"])
             pid = ex.get("worker_pid")
-            pid_dead = pid is not None and not _pid_alive(pid)
+            pid_dead = pid is not None and age > DEAD_WORKER_SECONDS and not _pid_alive(pid)
             if age <= self.stall_timeout_seconds and not pid_dead:
                 continue
 
@@ -70,31 +72,8 @@ class ExecutionWatchdog:
             )
 
             task = self.db.get_task(ex["task_id"])
-            if task and task["status"] == "running":
-                used = int(task["corrective_attempts"])
-                max_corr = int(task["max_corrective_attempts"])
-                if used < max_corr:
-                    strategy = f"watchdog_recovery_attempt_{used + 1}"
-                    self.db.add_corrective_action(
-                        task_id=task["id"],
-                        source_run_id=ex["run_id"],
-                        root_cause=reason,
-                        strategy=strategy,
-                    )
-                    self.db.update_task(
-                        task["id"],
-                        status="queued",
-                        last_error=reason,
-                        next_corrective_action=f"Re-dispatch with bounded timeout after stall ({strategy}).",
-                    )
-                else:
-                    self.db.update_task(
-                        task["id"],
-                        status="escalated",
-                        last_error=reason,
-                        next_corrective_action="Escalate to operator: worker repeatedly stalled across retry budget.",
-                    )
-                    escalated.append(task["id"])
+            if task and task["status"] == "running" and not self._requeue(task, ex["run_id"], reason):
+                escalated.append(task["id"])
 
             reclaimed.append(
                 {
@@ -108,20 +87,12 @@ class ExecutionWatchdog:
         # Also check orphaned tasks marked 'running' with no active 'running' execution record
         active_task_ids = {ex["task_id"] for ex in self.db.list_executions(status="running", limit=100)}
         for task in self.db.list_tasks(status="running", limit=100):
-            if task["id"] not in active_task_ids:
+            claimed_at = dt.datetime.fromisoformat(task["updated_at"]).timestamp()
+            # Another controller may have claimed it a moment ago and be about to start.
+            if task["id"] not in active_task_ids and now - claimed_at > self.stall_timeout_seconds:
                 reason = "Task left in 'running' state after controller interruption with no active execution."
-                self.db.add_corrective_action(
-                    task_id=task["id"],
-                    source_run_id=None,
-                    root_cause=reason,
-                    strategy="restart_checkpoint_recovery",
-                )
-                self.db.update_task(
-                    task["id"],
-                    status="queued",
-                    last_error=reason,
-                    next_corrective_action="Resume cleanly in fresh isolated worktree from persisted task state.",
-                )
+                if not self._requeue(task, None, reason):
+                    escalated.append(task["id"])
                 reclaimed.append({"run_id": None, "task_id": task["id"], "reason": reason, "terminated_pid": False})
 
         self.db.record_controller_heartbeat(
@@ -131,6 +102,28 @@ class ExecutionWatchdog:
             now_ts=now,
         )
         return {"reclaimed": reclaimed, "escalated": escalated, "checked_at": now}
+
+    def _requeue(self, task: dict[str, Any], run_id: str | None, reason: str) -> bool:
+        """Queue a stalled task again. Each time uses up one retry, and with none left the task goes to the owner."""
+        used = int(task["corrective_attempts"])
+        if used >= int(task["max_corrective_attempts"]):
+            self.db.update_task(
+                task["id"],
+                status="escalated",
+                last_error=reason,
+                next_corrective_action="Escalate to operator: worker repeatedly stalled across retry budget.",
+            )
+            return False
+        strategy = f"watchdog_recovery_attempt_{used + 1}"
+        self.db.add_corrective_action(task_id=task["id"], source_run_id=run_id, root_cause=reason, strategy=strategy)
+        self.db.update_task(
+            task["id"],
+            status="queued",
+            corrective_attempts=used + 1,
+            last_error=reason,
+            next_corrective_action=f"Re-dispatch with bounded timeout after stall ({strategy}).",
+        )
+        return True
 
     def recover_on_restart(self, *, now_ts: float | None = None) -> dict[str, Any]:
         """Recover interrupted executions/tasks immediately upon controller restart."""

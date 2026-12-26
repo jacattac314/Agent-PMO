@@ -171,8 +171,7 @@ def create_worker_app(
         _require_auth(authorization)
 
         # Verification Gate #3: Duplicate job_id NEVER causes a second side effect.
-        existing = worker_store.get_job(req.job_id)
-        if existing is not None:
+        def _already_known(existing: dict[str, Any]) -> dict[str, Any]:
             return {
                 "ok": existing["state"] in (State.VERIFIED.value, State.UNVERIFIED.value),
                 "idempotent_replay": True,
@@ -182,6 +181,10 @@ def create_worker_app(
                 "evidence": existing["evidence"],
                 "error": existing["error"],
             }
+
+        existing = worker_store.get_job(req.job_id)
+        if existing is not None:
+            return _already_known(existing)
 
         ok_proj, proj_path, reason = resolve_project_by_name(req.project, roots)
         if not ok_proj or proj_path is None:
@@ -194,7 +197,7 @@ def create_worker_app(
         if pol.decision == Decision.DENY:
             raise HTTPException(status_code=403, detail=f"worker policy denied: {pol.reason}")
 
-        job, _ = worker_store.create_or_get_job(
+        job, created = worker_store.create_or_get_job(
             job_id=req.job_id,
             idempotency_key=req.job_id,
             project=req.project,
@@ -204,6 +207,8 @@ def create_worker_app(
             sensitive=pol.sensitive,
             state=State.READY.value,
         )
+        if not created:  # the same job arrived twice at once, and the other request has it
+            return _already_known(job)
         if req.payload_hash:
             job["payload_hash"] = req.payload_hash
 

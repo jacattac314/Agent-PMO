@@ -17,7 +17,7 @@ Zero-dependency (Python 3 stdlib) execution control plane that fixes the recurri
 3. **Hard Evidence Gate (`hermes/execution/evidence.py`)**
    - A task can **only** transition to `verified` when all four checks pass against real disk/git state:
      1. Actual functional code changes in an isolated worktree (rejects no-op, cache-only, or doc-only progress claims).
-     2. Executed automated tests with exit code `0`, `test_count > 0`, and no weakening below `baseline_test_count`.
+     2. Executed automated tests with exit code `0`, `test_count > 0`, and no weakening below `baseline_test_count`. If the agent touched any test file, the tests it was given are run again on its code and must pass too.
      3. Verified git commit SHA (`git cat-file`, ancestry of `base_commit`, clean working tree).
      4. Independent reviewer verdict (explicit self-review where `reviewer == worker` is rejected).
    - Rejects fabricated commit SHAs and fabricated test-pass claims.
@@ -26,7 +26,8 @@ Zero-dependency (Python 3 stdlib) execution control plane that fixes the recurri
    - Before retrying, the controller retrieves pending corrective actions, injects them into the next prompt, and selects a **distinct strategy** (`direct_implementation` -> `root_cause_targeted_fix` -> `alternative_refactor_strategy`).
    - Escalates cleanly after 2 distinct corrective attempts rather than looping indefinitely.
 5. **Independent Watchdog & Restart Recovery (`hermes/execution/watchdog.py`)**
-   - Detects stale heartbeats and dead worker PIDs, marks runs `stalled`, records mandatory corrective actions, cleans up orphaned worktrees, and re-queues or escalates tasks.
+   - Detects stale heartbeats and dead worker PIDs, marks runs `stalled`, records mandatory corrective actions, cleans up orphaned worktrees, and re-queues or escalates tasks. Each stall uses up one retry.
+   - An error inside one attempt is recorded on that task and retried within the same limit, so it does not stop the loop.
    - `recover_on_restart()` restores interrupted runs on controller restart without losing task state.
 6. **Isolated Git Worktrees (`hermes/execution/worktrees.py`)**
    - Each attempt executes in `<repo_parent>/.hermes-controller-worktrees/<repo>-<task>-a<attempt>` on branch `hermes/exec-<task>-a<attempt>`, protecting `main` and preventing conflicting edits.

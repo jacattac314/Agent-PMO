@@ -1,0 +1,19 @@
+{
+  "topic": "dispatcher.wrong-folder",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "A job on the hub runs in Hermes's own folder instead of the project's folder. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/5#discussion_r5010604866",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "dispatch a job to the hub and read the folder it passes on",
+      "result": "no folder was passed",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

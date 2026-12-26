@@ -1,0 +1,19 @@
+{
+  "topic": "execution.dead-pid-reclaimed",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "A second tick while tests run takes a healthy task and queues it again. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/4#discussion_r5010436595",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "run the watchdog while a healthy task is testing",
+      "result": "task was queued again",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

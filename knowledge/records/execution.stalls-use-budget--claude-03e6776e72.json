@@ -1,0 +1,19 @@
+{
+  "topic": "execution.stalls-use-budget",
+  "kind": "defect",
+  "value": "no",
+  "claim": "A task that keeps stalling is retried forever, because stalls don't use up its retry limit. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/4#discussion_r5010436589",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "stall one task 12 times with a limit of 2",
+      "result": "0 retries counted, task queued again",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

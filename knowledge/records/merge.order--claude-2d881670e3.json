@@ -1,0 +1,21 @@
+{
+  "topic": "merge.order",
+  "kind": "decision",
+  "value": "PR 9 or 11 first",
+  "claim": "PR 8 is closed, but main still contains the private hostname. PRs 9 and 11 both include its fix, so merging either one removes it.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "git merge-base --is-ancestor for PR 8's commit against claude/one-hermes",
+      "result": "contained",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "merge.order--gemini-f812d63c68"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "topic": "worker.same-job-twice",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "The same job sent twice at the same moment runs twice. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/5#discussion_r5010604862",
+  "recorded_at": "2026-12-26T03:57:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "send one job twice at the same moment",
+      "result": "it ran 2 times",
+      "ref": "5a7bdf0"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

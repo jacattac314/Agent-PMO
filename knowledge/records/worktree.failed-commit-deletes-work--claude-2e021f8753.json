@@ -1,0 +1,26 @@
+{
+  "topic": "worktree.failed-commit-deletes-work",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. The merge stops with the reason if any Git step fails or a commit leaves files out. The copy is deleted only once the project contains the work. The owner merged PR 12 into PR 11.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-26T05:27:03Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "each of six guards disabled in turn",
+      "result": "a test failed every time",
+      "ref": "80e5ddf"
+    },
+    {
+      "check": "Hermes Runtime Tests on GitHub",
+      "result": "passed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/51902592559/job/160469284147"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "worktree.failed-commit-deletes-work--claude-696d773c3b"
+  ]
+}

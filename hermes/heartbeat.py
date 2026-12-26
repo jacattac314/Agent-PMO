@@ -81,8 +81,9 @@ class HeartbeatScheduler:
                         continue
                     busy = self._running.get(path.name)
                     if self.store.get_heartbeat_state(path.name)["enabled"] and not (busy and busy.is_alive()):
-                        self._running[path.name] = threading.Thread(target=one, args=(path,), daemon=True)
-                        self._running[path.name].start()
+                        worker = threading.Thread(target=one, args=(path,), daemon=True)
+                        worker.start()  # before it is listed, so nobody finds a thread that has not started
+                        self._running[path.name] = worker
                 stop.wait(min(interval, poll, 60.0))  # wakes each minute so the 08:00 digest is on time
 
         if self.scheduler_enabled:

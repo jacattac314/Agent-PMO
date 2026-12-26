@@ -51,6 +51,8 @@ Open `http://127.0.0.1:8790/ops` and enter the key shown by `.venv/bin/python -m
    Approved by:
    ```
 
+   If the agent changes or deletes existing tests, Hermes also runs the original ones on its code, and they must pass. A task that is meant to change what those tests expect will therefore come back to you.
+
 4. Read the contract, then write your own name after `Approved by:`. Only a person may do this. Hermes will not start the task before then. It rejects known agent names, but it cannot tell who typed the line, so limit who can edit the project.
 
    To skip this step for safe work, add a `standing_approval` grant to the config. It covers a task only when the task is reversible, stays inside the granted folders, deletes nothing and has a check the agent cannot edit. Leave `Approved by:` empty for those tasks. Write `no` there to hold one.

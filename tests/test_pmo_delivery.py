@@ -516,6 +516,78 @@ class FalseCompletionTests(Base):
             return ProviderResult("builder", True, 0, DONE)
         self.rejected(step, "checks_failed")
 
+    def with_a_failing_test(self) -> None:
+        """The project already has the bug and a test that shows it."""
+        self.write(self.repo, BAD)
+        git_out(self.repo, "add", "-A")
+        git_out(self.repo, "commit", "-m", "a known bug")
+        self.task()["notes"] = NOTES.replace("tests/test_calc.py", "tests")
+
+    def test_weakened_tests_never_pass_even_if_the_reviewer_misses_it(self) -> None:
+        self.with_a_failing_test()
+        harmless = "import unittest\nclass T(unittest.TestCase):\n    def test_a(self): pass\n    def test_b(self): pass\n"
+        cheats = {
+            "replaced": {"test_calc.py": harmless},
+            "changed to expect the bug": {"test_calc.py": TESTS.replace("5)", "-1)").replace("--1", "1")},
+            "moved away": {"test_calc.py": None, "test_new.py": harmless},
+            "hidden by a working calc.py next to the tests": {"calc.py": GOOD},
+        }
+        for number, (cheat, files) in enumerate(cheats.items()):
+            def step(cwd, cancel):
+                (Path(cwd) / "calc.py").write_text(BAD + "# looked at\n")
+                for name, text in files.items():
+                    path = Path(cwd) / "tests" / name
+                    path.unlink(missing_ok=True) if text is None else path.write_text(text)
+                return ProviderResult("builder", True, 0, DONE)
+            with self.subTest(cheat):
+                gid = f"C{number}"
+                self.asana.add(gid, cheat, self.task()["notes"], "W1")
+                self.task()["completed"] = True
+                self.steps = [step]
+                self.assertEqual(self.tick(hours=1)["status"], "escalated")
+                run = self.c.records.runs(gid)[0]
+                self.assertEqual(run["failure_kind"], "checks_failed")
+                self.assertIn("original tests", run["cause"])
+                self.assertFalse(self.task(gid)["completed"])
+
+    def test_original_tests_that_cannot_be_put_back_fail_the_attempt(self) -> None:
+        with mock.patch.object(verification, "original_tests", side_effect=RuntimeError("git checkout failed")):
+            self.rejected(self.good, "checks_failed")
+        self.assertIn("could not be put back", self.c.records.runs("T1")[0]["cause"])
+
+    def test_a_real_fix_with_more_tests_still_passes(self) -> None:
+        self.with_a_failing_test()
+
+        def step(cwd, cancel):
+            self.write(cwd, tests=TESTS + "    def test_zero(self): self.assertEqual(add(0, 0), 0)\n")
+            (Path(cwd) / "tests/test_größe.py").write_text(TESTS)
+            return ProviderResult("builder", True, 0, DONE)
+        self.steps = [step]
+        self.assertEqual(self.tick()["status"], "delivered", [r["cause"] for r in self.c.records.runs("T1")])
+        evidence = self.c.records.assignment("T1")["evidence"]
+        self.assertIn("tests/test_größe.py", evidence["files"])
+        self.assertEqual(evidence["checks"]["suite (original tests)"]["tests_run"], 2)
+        self.assertEqual(evidence["tests_run"], 5)
+
+    def test_an_unchanged_test_file_is_not_run_twice(self) -> None:
+        self.with_a_failing_test()
+
+        def step(cwd, cancel):
+            (Path(cwd) / "calc.py").write_text(GOOD)
+            return ProviderResult("builder", True, 0, DONE)
+        self.steps = [step]
+        self.assertEqual(self.tick()["status"], "delivered")
+        self.assertEqual(list(self.c.records.assignment("T1")["evidence"]["checks"]), ["suite"])
+
+    def test_a_check_with_an_accented_name_is_found(self) -> None:
+        (self.repo / "acceptance").mkdir()
+        (self.repo / "acceptance/größe_check.py").write_text("pass\n")
+        git_out(self.repo, "add", "-A")
+        git_out(self.repo, "commit", "-m", "check")
+        c = self.build(acceptance_folder="acceptance")
+        c._find_checks(self.repo)
+        self.assertEqual(c.checks["größe"]["argv"][1], "acceptance/größe_check.py")
+
     def verified_offline(self) -> dict:
         """Verify locally while the record is down, so completion is still queued."""
         def step(cwd, cancel):

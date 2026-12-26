@@ -106,16 +106,47 @@ class ControllerFindings(TempCase):
 
     def test_first_tests_of_a_project_can_be_verified(self) -> None:
         git = ["git", "-c", "user.name=T", "-c", "user.email=t@local"]
-        subprocess.run([*git, "rm", "-rq", "tests"], cwd=self.repo, check=True)
-        subprocess.run([*git, "commit", "-qm", "No tests yet"], cwd=self.repo, check=True)
 
         def edit(copy: Path, ctx: dict) -> None:
             (copy / "calc.py").write_text(FIXED, encoding="utf-8")
-            (copy / "tests").mkdir()
+            (copy / "tests").mkdir(exist_ok=True)
             (copy / "tests/test_more.py").write_text(EXTRA_TEST, encoding="utf-8")
+
+        for placeholder in ("", ".gitkeep", "README.md"):
+            with self.subTest(placeholder=placeholder):
+                subprocess.run([*git, "rm", "-rq", "tests"], cwd=self.repo, check=True)
+                (self.repo / "tests").mkdir(exist_ok=True)
+                (self.repo / "tests" / (placeholder or "__init__.py")).write_text("", encoding="utf-8")
+                subprocess.run([*git, "add", "-A"], cwd=self.repo, check=True)
+                subprocess.run([*git, "commit", "-qm", "No tests yet"], cwd=self.repo, check=True)
+                self.db = ControllerDB(self.base / f"first{placeholder}.sqlite3")
+                task = self.outcome(edit)
+                self.assertEqual(task["status"], "verified", task["last_error"])
+
+    def test_files_moved_or_removed_with_git_can_be_committed(self) -> None:
+        def edit(copy: Path, ctx: dict) -> None:
+            (copy / "calc.py").write_text(FIXED, encoding="utf-8")
+            subprocess.run(["git", "mv", "README.md", "GUIDE.md"], cwd=copy, check=True)
+
+        (self.repo / "README.md").write_text("read me\n", encoding="utf-8")
+        for command in (["add", "-A"], ["-c", "user.name=T", "-c", "user.email=t@local", "commit", "-qm", "docs", "--allow-empty"]):
+            subprocess.run(["git", *command], cwd=self.repo, check=True)
+        task = self.outcome(edit)
+        self.assertEqual(task["status"], "verified", task["last_error"])
+        self.assertEqual([(Path(task["worktree_path"]) / name).exists() for name in ("README.md", "GUIDE.md")], [False, True])
+
+    def test_any_file_name_can_be_committed(self) -> None:
+        names = ["größe.py", "日本語.py", "with space.py", 'a "quote".py', "[id].py", ":colon.py", "tests/test_größe.py"]
+
+        def edit(copy: Path, ctx: dict) -> None:
+            (copy / "calc.py").write_text(FIXED, encoding="utf-8")
+            for name in names:
+                (copy / name).write_text(EXTRA_TEST if name.startswith("tests/") else "x = 1\n", encoding="utf-8")
 
         task = self.outcome(edit)
         self.assertEqual(task["status"], "verified", task["last_error"])
+        listed = subprocess.run(["git", "ls-tree", "-rz", "--name-only", "HEAD"], cwd=task["worktree_path"], capture_output=True, text=True, check=True)
+        self.assertLessEqual(set(names), set(listed.stdout.split("\0")))
 
     # 2. A task that kept stalling was retried forever.
 

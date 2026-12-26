@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - run: python3 -m pip install fastapi uvicorn httpx
       - name: Run Hermes Execution Controller Acceptance Suite
         env:
           HERMES_DISABLE_LOCAL_PROBE: "1"

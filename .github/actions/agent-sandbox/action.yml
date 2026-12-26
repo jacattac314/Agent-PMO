@@ -8,8 +8,12 @@ runs:
       run: |
         sudo apt-get update -q
         sudo apt-get install -yq bubblewrap socat ripgrep
-        # Ubuntu 24.04 blocks the user namespaces that bubblewrap needs
+        # Ubuntu restricts the user namespaces that the sandbox needs: everywhere since 24.04, and inside bwrap since 26.04
         sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        sudo grep -i bwrap /sys/kernel/security/apparmor/profiles || true
+        for profile in $(grep -rlE 'profile [a-z_]*bwrap' /etc/apparmor.d --include='*' || true); do
+          sudo apparmor_parser -R "$profile"
+        done
         npm install -g @anthropic-ai/sandbox-runtime@0.0.84
     - shell: bash
       run: |

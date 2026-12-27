@@ -1,0 +1,13 @@
+{
+  "topic": "task.watch-app",
+  "kind": "task",
+  "value": "active",
+  "claim": "Give every agent a tool that launches the program and takes a picture every second, and make it the first way to troubleshoot.",
+  "agent": "claude",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-27T01:06:25Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

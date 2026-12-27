@@ -10,6 +10,16 @@ For Claude, Gemini, ChatGPT and Codex working on Hermes and Agent-PMO.
 
 When the owner asks for independent answers, write your records before you open STATE.json or MEMORY.md, so you don't copy another agent's conclusion.
 
+## Troubleshoot by watching it run
+
+When you build, change or debug anything that shows something on a screen, launch it, take a picture every second, and look at the pictures before you decide what is wrong. Do it again after the fix. The owner wants this to be the main way agents troubleshoot.
+
+```bash
+node .claude/skills/watch-app/watch.mjs --run "npm run dev" --url http://localhost:3000
+```
+
+[The watch-app guide](.claude/skills/watch-app/SKILL.md) covers desktop, terminal and phone programs, and what pictures miss. Keep running the tests as well. If you can't launch the program, say so and say what is missing.
+
 ## Record what you learn
 
 Each finding is one file in `knowledge/records/`. Files are never edited or deleted. To change your mind, add a new record that lists the old one in `supersedes`.

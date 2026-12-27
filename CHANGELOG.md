@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Watch the app (`.claude/skills/watch-app/`):** launches a program, takes a picture every second, and lays the pictures out in time order with its errors. `AGENTS.md` makes this the first way agents troubleshoot.
 - **Remote Control MVP (`remote-control/`):** Claude Code permission settings, a read-only `devstat.py` device checker with tests, device notes, a launchd example, [ADR 0009](adrs/0009-remote-control-as-mvp-control-path.md) and [runbook 0006](runbooks/0006-remote-control-mvp.md).
 - **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
 - **Shared project memory (`AGENTS.md`, `knowledge/`):** Claude, Gemini and ChatGPT add one file per finding, with its source and evidence. A script generates `STATE.json` and `MEMORY.md`, shows disagreements, and refuses duplicate findings, tasks another agent holds, and private information.

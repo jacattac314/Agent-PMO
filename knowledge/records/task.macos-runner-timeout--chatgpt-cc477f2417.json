@@ -1,0 +1,13 @@
+{
+  "topic": "task.macos-runner-timeout",
+  "kind": "task",
+  "value": "active",
+  "claim": "Allow the controller suite to wait for a macOS runner while keeping both platforms required.",
+  "agent": "chatgpt",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-27T14:58:13Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

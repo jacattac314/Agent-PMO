@@ -6,6 +6,7 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
+- [ ] `[hermes]` **First application: private patent-intelligence and invention workflow** — prioritize source intake, evidence-backed extraction and autonomous verification; detailed requirements, experiments, milestones and invention records remain in the authorized private Hermes workstream. Preserve approval gates and the existing heartbeat; do not publish confidential discoveries.
 - [ ] `[pmo]` Complete **Hermes Multi-Agent Knowledge Consolidation** across Claude, Gemini, and ChatGPT on PR #3 (`architecture/antigravity-v1-2`)
 - [ ] `[hermes]` Review 1 week of `hermes-digest` Heartbeat pilot runs (`local_first=1`, escalation rate, `ntfy` alerts)
 - [ ] `[pmo]` Walk through [runbooks 0001–0004](runbooks/README.md) end-to-end and record `Last Verified` dates

@@ -1,0 +1,26 @@
+{
+  "topic": "task.macos-runner-timeout",
+  "kind": "task",
+  "value": "done",
+  "claim": "Extended the controller job timeout to 45 minutes on macOS after a 15-minute cancellation before runner assignment. Ubuntu and the acceptance test step retain 15-minute limits.",
+  "agent": "chatgpt",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/6ba9c7ad880a1dba6291b0505ef8bed1d3cb0bd8",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Inspect Actions job 160842981558",
+      "result": "Cancelled after 900 seconds with runner ID 0 and zero steps. Ubuntu passed.",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/52020338596"
+    },
+    {
+      "check": "Parse the workflow and compare it with 41af019",
+      "result": "The macOS budget covers the observed wait plus a prior successful test duration. Both platforms and test commands are unchanged. Hosted validation pending.",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/6ba9c7ad880a1dba6291b0505ef8bed1d3cb0bd8"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.macos-runner-timeout--chatgpt-cc477f2417"
+  ],
+  "recorded_at": "2026-12-27T14:59:17Z"
+}

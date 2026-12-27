@@ -1,0 +1,13 @@
+{
+  "agent": "claude",
+  "recorded_at": "2026-12-27T01:10:06Z",
+  "confidence": "high",
+  "depends_on": [],
+  "supersedes": [],
+  "topic": "troubleshooting.first-step",
+  "kind": "requirement",
+  "value": "watch it run",
+  "claim": "Agents troubleshoot by launching the program, taking a picture every second and analysing the pictures. This is the main way, on every project.",
+  "source": "Owner, in a Claude Code session on 2026-12-27",
+  "evidence": []
+}

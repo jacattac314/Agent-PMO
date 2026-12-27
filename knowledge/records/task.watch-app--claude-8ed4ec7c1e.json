@@ -1,0 +1,21 @@
+{
+  "agent": "claude",
+  "recorded_at": "2026-12-27T01:10:06Z",
+  "confidence": "high",
+  "depends_on": [],
+  "supersedes": [
+    "task.watch-app--claude-8b948ee2ff"
+  ],
+  "topic": "task.watch-app",
+  "kind": "task",
+  "value": "done",
+  "claim": "watch.mjs launches web, desktop and terminal programs on Linux and pictures them every second. AGENTS.md makes it the first way to troubleshoot. The Mac, iPhone and Android commands in the guide are untried.",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/28a0d8211a604d1568a2db1d110aa22056a9cc4e",
+  "evidence": [
+    {
+      "check": "node --test .claude/skills/watch-app/watch.test.mjs",
+      "result": "7 passed",
+      "ref": "28a0d82"
+    }
+  ]
+}

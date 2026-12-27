@@ -1,0 +1,19 @@
+{
+  "topic": "build-agents.can-watch-app",
+  "kind": "fact",
+  "value": "no",
+  "claim": "When Hermes starts Claude to build, Claude may run only Python unit tests, so it cannot launch a program or picture it. Codex may run commands with network access off, and watch-app has not been tried there.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/28a0d8211a604d1568a2db1d110aa22056a9cc4e",
+  "recorded_at": "2026-12-27T01:10:28Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read _EDIT in hermes/connect.py and CODEX_CONFINED in hermes/sandbox.py",
+      "result": "Claude's Bash rule allows only python3 -m unittest. Codex has network_access=false",
+      "ref": "28a0d82"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

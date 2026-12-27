@@ -1,0 +1,19 @@
+{
+  "agent": "claude",
+  "recorded_at": "2026-12-27T01:10:06Z",
+  "confidence": "high",
+  "depends_on": [],
+  "supersedes": [],
+  "topic": "troubleshooting.pictures-are-enough",
+  "kind": "fact",
+  "value": "no",
+  "claim": "Pictures miss faults that look right on screen, so logs and tests are still needed. The showcase page that ran seven animation loops at once looked normal in every picture.",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/28a0d8211a604d1568a2db1d110aa22056a9cc4e",
+  "evidence": [
+    {
+      "check": "watch.mjs on docs/showcase at 4b10ee0 for 11 s, pressing all six scene buttons",
+      "result": "12 pictures looked right and no errors were reported",
+      "ref": "28a0d82"
+    }
+  ]
+}

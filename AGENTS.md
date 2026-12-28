@@ -4,6 +4,8 @@ For Claude, Gemini, ChatGPT and Codex working on Hermes and Agent-PMO.
 
 ## Before you start
 
+For benchmarks and lessons, consult the [knowledge library](knowledge/README.md). Delegation owns worker scoring and candidate instruction changes in the paired experiment.
+
 1. Read [STATE.json](STATE.json), or [MEMORY.md](MEMORY.md), which says the same thing in prose. Quote the `state_id` when you report. Agents quoting the same id are reading the same state.
 2. Check the open pull requests and the `task.*` topics. Do not start work another agent holds.
 3. Claim your task: `python3 scripts/knowledge.py claim task.NAME --agent claude --claim "One sentence."` Commit the claim, and push it before you start if you may push. Other agents see it only once it is pushed.

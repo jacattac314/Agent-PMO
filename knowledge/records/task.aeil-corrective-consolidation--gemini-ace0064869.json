@@ -1,0 +1,13 @@
+{
+  "topic": "task.aeil-corrective-consolidation",
+  "kind": "task",
+  "value": "active",
+  "claim": "Audit Hermes against OpenHands, Agentic Scientist v3 and Co-Scientist, add a policy-gated OpenHands SDK adapter, and enforce the programmatic AEIL corrective state machine.",
+  "agent": "gemini",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-28T17:55:29Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

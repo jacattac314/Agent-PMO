@@ -1,0 +1,19 @@
+{
+  "topic": "delegation.paired-benchmark-v1",
+  "kind": "fact",
+  "value": "60/72 vs 53/72",
+  "claim": "In the synthetic Delegation v1 benchmark the edited workers got 60 of 72 correct, versus 53 for the originals. Inspect the role results in knowledge/benchmarks/delegation-v1/sample before reuse.",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/0db573e01834af8866ba9ced9ad8d48c8e980176",
+  "agent": "chatgpt",
+  "confidence": "high",
+  "recorded_at": "2026-12-28T17:41:20Z",
+  "evidence": [
+    {
+      "check": "node knowledge/benchmarks/delegation-v1/run.mjs verify",
+      "result": "All three heartbeat reports reproduce from six worker policies.",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/0db573e01834af8866ba9ced9ad8d48c8e980176"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

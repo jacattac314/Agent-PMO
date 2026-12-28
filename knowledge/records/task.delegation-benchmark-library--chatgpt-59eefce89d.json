@@ -1,0 +1,21 @@
+{
+  "topic": "task.delegation-benchmark-library",
+  "kind": "task",
+  "value": "done",
+  "claim": "Added a read-only catalog, evidence for each synthetic worker pair and the operator guide. Live model integration and private run publication remain separate.",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/0db573e01834af8866ba9ced9ad8d48c8e980176",
+  "agent": "chatgpt",
+  "confidence": "high",
+  "recorded_at": "2026-12-28T17:41:20Z",
+  "evidence": [
+    {
+      "check": "python3 scripts/library.py Atlas",
+      "result": "Returned the matching index and per-role regressions.",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/0db573e01834af8866ba9ced9ad8d48c8e980176"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.delegation-benchmark-library--chatgpt-d9be9d584e"
+  ]
+}

@@ -2,7 +2,7 @@
 
 ## Scope
 
-`jacattac314/Agent-PMO` is a public architecture, decision record, runbook, and contract repository for **Agent PMO · Hermes**. The runtime implementation (`overseer/hermes_v2/`) is maintained in a private repository and runs exclusively on private hardware over a Tailscale tailnet.
+`jacattac314/Agent-PMO` holds the **Agent PMO · Hermes** package (`hermes/`), the phone command service (`hermes_exec/`), and their architecture, decisions, runbooks and contracts. An earlier private app (`overseer/hermes_v2/`) still serves the Mission Control screen. It is not maintained here, apart from a partial copy in `archive/` that cannot run. Everything is meant to run on private hardware over a Tailscale tailnet.
 
 ## Public-Repository Hygiene Policy
 
@@ -18,7 +18,7 @@ Every pull request and push to `main` is scanned automatically via `.github/work
 
 ## Reporting a Vulnerability
 
-If you discover a security issue in the architecture, schemas, or operational procedures documented here:
+If you discover a security issue in the code, architecture, schemas, or operational procedures here:
 
 1. **Do not** open a public GitHub issue with exploit details.
 2. Report it privately using **GitHub Security Advisories** (`Security` → `Advisories` → `Report a vulnerability` on `jacattac314/Agent-PMO`).

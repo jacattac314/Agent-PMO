@@ -1,0 +1,21 @@
+{
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/a7d3192ca36ba0815c70115216ecfb4efc81d37f",
+  "recorded_at": "2026-12-28T18:19:32Z",
+  "confidence": "high",
+  "topic": "public-repo.app-code",
+  "kind": "defect",
+  "value": "corrected in README and SECURITY.md",
+  "claim": "README.md and SECURITY.md now say the hermes package is public here, and that only the older Mission Control app is private.",
+  "evidence": [
+    {
+      "check": "Compared both files with the contents of hermes/, hermes_exec/ and archive/",
+      "result": "They agree",
+      "ref": "bef1df4"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "public-repo.app-code--gemini-5537d565f0"
+  ]
+}

@@ -18,6 +18,8 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] `[hermes]` Parse explicit `dependencies` and file overlaps (`hermes/dag_planner.py`) so parallel worktrees never touch the same file
 - [x] `[hermes]` Worktree OS sandboxing (`srt`/Seatbelt), offline pre-merge secret scanning (`kingfisher`/`betterleaks`), `git merge-tree` preflight, and policy-gated MCP gateway (`hermes/mcp_hub.py`)
 - [x] `[hermes]` **One Hermes:** the execution controller now lives at `hermes/execution`; older copies are listed in [One Hermes](docs/one-hermes.md)
+- [x] `[hermes]` **Mandatory Autonomous Corrective AEIL & Consolidation Register:** programmatic state machine (`hermes/corrective.py`), opt-in policy-gated `OpenHandsAdapter` (`hermes/openhands_adapter.py`), 30-task synthetic A/B/C pilot harness (`hermes/experiment_harness.py`), [ADR 0010](adrs/0010-reuse-before-build-and-corrective-aeil.md), and [68-module migration register](docs/architecture/CONSOLIDATION-AND-MIGRATION-REGISTER.md)
+- [ ] `[hermes]` Live Python `>=3.12` hardware binding for `hermes-pmo[openhands]`, live multi-model blind proposal runs, and outcome-based recalibration of `35/25/20/10/10` scoring weights (pilot only; long-term target >=90% verified hourly success)
 - [x] `[pmo]` Worker-node bootstrap and token-rotation runbook for the MacBook ([runbook 0002](runbooks/0002-worker-node-bootstrap.md))
 
 ## Later

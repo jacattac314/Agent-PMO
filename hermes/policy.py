@@ -59,9 +59,94 @@ SENSITIVE_ACTIONS = frozenset(
     }
 )
 
+AGENT_ALIASES: dict[str, str] = {
+    "chatgpt": "codex",
+    "gpt": "codex",
+    "openai": "codex",
+    "agy": "gemini",
+    "ag": "antigravity",
+    "google": "gemini",
+    "anthropic": "claude",
+    "xai": "grok",
+    "meta": "muse",
+    "ollama": "local",
+    "lmstudio": "local",
+    "oh": "openhands",
+    "openhands-sdk": "openhands",
+}
+
+AGENT_FAMILY_MAP: dict[str, str] = {
+    "gpt": "openai",
+    "chatgpt": "openai",
+    "o1": "openai",
+    "o3": "openai",
+    "o4": "openai",
+    "codex": "openai",
+    "openai": "openai",
+    "gemini": "google",
+    "agy": "google",
+    "ag": "google",
+    "antigravity": "google",
+    "google": "google",
+    "claude": "anthropic",
+    "anthropic": "anthropic",
+    "openhands": "openhands",
+    "oh": "openhands",
+    "openhands-sdk": "openhands",
+    "grok": "xai",
+    "xai": "xai",
+    "muse": "meta",
+    "meta": "meta",
+    "local": "local",
+    "ollama": "local",
+    "lmstudio": "local",
+}
+
 AGENT_ACTORS = frozenset(
-    {"claude", "codex", "gpt", "chatgpt", "gemini", "agy", "grok", "muse", "local", "antigravity", "model", "agent"}
+    set(AGENT_FAMILY_MAP.keys()) | {"hermes", "model", "agent", "assistant", "system", "bot"}
 )
+
+
+def normalize_agent_family(agent: str) -> str:
+    """Normalize agent names, aliases, and versioned model IDs (e.g. gpt-5, claude-3-7-sonnet) to a canonical family."""
+    low = (agent or "").strip().lower().lstrip("@")
+    if not low:
+        return ""
+    if low in AGENT_FAMILY_MAP:
+        return AGENT_FAMILY_MAP[low]
+    for prefix, family in (
+        ("gpt-", "openai"),
+        ("o1-", "openai"),
+        ("o3-", "openai"),
+        ("o4-", "openai"),
+        ("codex-", "openai"),
+        ("openai/", "openai"),
+        ("claude-", "anthropic"),
+        ("anthropic/", "anthropic"),
+        ("gemini-", "google"),
+        ("gemini/", "google"),
+        ("google/", "google"),
+        ("antigravity-", "google"),
+        ("antigravity/", "google"),
+        ("openhands-", "openhands"),
+        ("openhands/", "openhands"),
+        ("grok-", "xai"),
+        ("xai/", "xai"),
+    ):
+        if low.startswith(prefix):
+            return family
+    return low
+
+
+def is_agent_actor(actor: str) -> bool:
+    """Return True when actor matches any known agent, alias, orchestrator name, or model-version prefix."""
+    low = (actor or "").strip().lower().lstrip("@")
+    if not low:
+        return False
+    if low in AGENT_ACTORS:
+        return True
+    fam = normalize_agent_family(low)
+    return fam in AGENT_ACTORS or fam in set(AGENT_FAMILY_MAP.values())
 
 
 @dataclass(frozen=True)
@@ -226,7 +311,7 @@ class PolicyEngine:
         if not approval:
             return False, "missing approval"
         actor = str(approval.get("actor", "")).strip().lower()
-        if not actor or actor in AGENT_ACTORS:
+        if not actor or is_agent_actor(actor):
             return False, "model/agent actor cannot authorize approval"
         decision = approval.get("decision")
         if decision != "approved":
@@ -280,7 +365,7 @@ class Job:
     ) -> None:
         if self.state != State.APPROVAL:
             raise ValueError("No pending approval")
-        if not actor or actor.strip().lower() in AGENT_ACTORS:
+        if not actor or not actor.strip() or is_agent_actor(actor):
             raise ValueError("Model reply cannot authorize approval")
         now_dt = now or dt.datetime.now(dt.timezone.utc)
         if expires_at is not None and now_dt > expires_at:

@@ -16,16 +16,18 @@ from .worktrees import WorktreeSpec, inspect_worktree_diff, verify_commit_exists
 
 _NON_FUNCTIONAL_SUFFIXES = {".md", ".txt", ".rst", ".log", ".png", ".jpg", ".jpeg", ".gif"}
 _PASSED_PATTERNS = [
-    re.compile(r"\b(\d+)\s+passed\b", re.I),
+    re.compile(r"(?:^|\n)[= ]*(\d+)\s+passed(?:\s+in\b|\s*,|\s*$)", re.I),
+    re.compile(r"(?:^|\n)Ran\s+(\d+)\s+tests?\s+in\s+\d", re.I),
     re.compile(r"\bRan\s+(\d+)\s+tests?\b", re.I),
     re.compile(r"ℹ\s+pass\s+(\d+)", re.I),
-    re.compile(r"\b(\d+)\s+tests?\s+passed\b", re.I),
+    re.compile(r"(?:^|\n)(\d+)\s+tests?\s+passed\b", re.I),
 ]
 _FAILED_PATTERNS = [
-    re.compile(r"\b(\d+)\s+failed\b", re.I),
-    re.compile(r"\bFAILED\s*\((?:failures|errors)=(\d+)", re.I),
+    re.compile(r"\b([1-9]\d*)\s+failed\b", re.I),
+    re.compile(r"\b(?:failures|errors)\s*=\s*([1-9]\d*)", re.I),
     re.compile(r"ℹ\s+fail\s+([1-9]\d*)", re.I),
 ]
+_SKIPPED_PATTERN = re.compile(r"\bskipped\s*=\s*(\d+)|\b(\d+)\s+skipped\b", re.I)
 
 
 @dataclass
@@ -61,16 +63,25 @@ class EvidenceVerdict:
 
 def parse_test_count(output: str) -> tuple[int, int]:
     """Return (passed_or_ran_count, failed_count) parsed from real test runner output."""
+    text = output or ""
     passed = 0
     failed = 0
     for pat in _PASSED_PATTERNS:
-        m = pat.search(output or "")
+        m = pat.search(text)
         if m:
             passed = max(passed, int(m.group(1)))
     for pat in _FAILED_PATTERNS:
-        m = pat.search(output or "")
-        if m:
+        for m in pat.finditer(text):
             failed = max(failed, int(m.group(1)))
+    # Treat skipped-only unittest runs (e.g. Ran 3 tests ... OK (skipped=3)) as 0 executed passes.
+    if passed > 0 and failed == 0:
+        skip_m = _SKIPPED_PATTERN.search(text)
+        if skip_m:
+            skipped = int(skip_m.group(1) or skip_m.group(2) or 0)
+            if skipped >= passed and not any(
+                p.search(text) for p in (_PASSED_PATTERNS[0], _PASSED_PATTERNS[3], _PASSED_PATTERNS[4])
+            ):
+                passed = 0
     return passed, failed
 
 

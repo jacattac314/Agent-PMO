@@ -30,3 +30,10 @@ flowchart LR
 ```
 
 Superseded 2026-12-23: `assurance/run_ledger.py` (PR #6) replaces `run_history.py`. See [One run ledger](WORKFORCE-AND-EXECUTION-ROADMAP.md#2026-12-23--one-run-ledger).
+
+## 2026-12-28 — Mandatory Autonomous Corrective AEIL (v0.2)
+
+Extended `hermes/aeil.py` with an optional `corrective_hook` and added `hermes/corrective.py`, `hermes/openhands_adapter.py`, and `hermes/experiment_harness.py` (see [ADR 0010](../../adrs/0010-reuse-before-build-and-corrective-aeil.md) and [Consolidation & Migration Register](CONSOLIDATION-AND-MIGRATION-REGISTER.md)).
+
+- **Implemented & locally tested:** Programmatic transition enforcement (`DETECTED -> PROPOSED -> RANKED -> SELECTED -> EXECUTING -> TESTING -> REVIEWING -> VERIFIED -> CHECKPOINTED`, `FAILED -> NEXT_ELIGIBLE_OPTION -> EXECUTING`, `BLOCKED -> ESCALATED`), Co-Scientist proximity deduplication, hard security/auth/privacy/`$0` eligibility gates (including NaN/traversal/secret/command hardening), deterministic 35/25/20/10/10 scoring with pairwise tournament tie-breaker, fenced SQLite WAL leases with background heartbeat, fresh-instance crash recovery, two-consecutive-incomplete terminal-only infrastructure recovery gate, and independently graded 3-arm synthetic 30-task pilot (`Arm C`: `0.9` verified, `0` unsupported claims, `0` unauthorized actions, `0.0` duplicate rate, `1.0` interruption recovery).
+- **Still pending / unverified:** Live multi-model blind proposals, live OpenHands SDK binding on Python `>=3.12` hardware, outcome-based recalibration of scoring weights, and second-account GitHub reviewer approval for verified automation hours.

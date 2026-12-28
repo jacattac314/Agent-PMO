@@ -6,23 +6,13 @@ import concurrent.futures
 import re
 from typing import Any
 
+from hermes.policy import AGENT_ALIASES
 from hermes.providers import AgentProvider, ProviderResult
 from hermes.redaction import bound_text, redact_text
 from hermes.storage import HermesStore
 from hermes.telemetry import HermesTracer
 
-ALL_AGENTS = ("claude", "codex", "gemini", "grok", "muse", "local", "antigravity")
-
-AGENT_ALIASES: dict[str, str] = {
-    "chatgpt": "codex",
-    "gpt": "codex",
-    "agy": "gemini",
-    "xai": "grok",
-    "meta": "muse",
-    "ollama": "local",
-    "lmstudio": "local",
-    "ag": "antigravity",
-}
+ALL_AGENTS = ("claude", "codex", "gemini", "grok", "muse", "local", "antigravity", "openhands")
 
 FALLBACK_PRIORITY = ("claude", "gemini", "codex", "local", "grok", "muse", "antigravity")
 
@@ -32,6 +22,7 @@ AGENT_STAGES: dict[str, int] = {
     "claude": 2,
     "codex": 2,
     "antigravity": 2,
+    "openhands": 2,
     "grok": 3,
     "local": 3,
 }
@@ -44,6 +35,7 @@ KEYWORD_ROUTES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("news", "latest", "current", "trend", "alternative"), "grok"),
     (("private", "offline", "local", "routine", "draft"), "local"),
     (("antigravity", "headless"), "antigravity"),
+    (("openhands",), "openhands"),
 )
 
 MAX_CONTEXT_TURNS = 8

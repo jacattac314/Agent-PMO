@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from hermes.policy import AGENT_ACTORS, State
+from hermes.policy import AGENT_ACTORS, State, is_agent_actor
 from hermes.redaction import bound_text, redact_structure, redact_text
 
 
@@ -788,7 +788,7 @@ class HermesStore:
                 return None
             if row["decision"] != "pending":
                 return self._row_to_approval(row)
-            if decision == "approved" and (not actor.strip() or actor.strip().lower() in AGENT_ACTORS):
+            if decision == "approved" and (not actor.strip() or is_agent_actor(actor)):
                 return self._row_to_approval(row)
             expires_dt = dt.datetime.strptime(row["expires_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
             effective_decision = decision

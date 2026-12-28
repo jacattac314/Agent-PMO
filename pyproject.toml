@@ -25,6 +25,9 @@ mcp = [
 durable = [
     "dbos>=3.0",
 ]
+openhands = [
+    "openhands-sdk==1.73.1; python_version >= '3.12'",
+]
 voice = [
     "mlx-audio",
 ]

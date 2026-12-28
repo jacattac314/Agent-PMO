@@ -51,6 +51,8 @@ These are earlier versions of the same router. Nothing in them is needed by `her
    The unique parts worth keeping are the stall watchdog, Antigravity stream-json heartbeats with conversation continuity, the read-only JSON-schema auditor, and the radar and Project Exodus intakes.
 3. **Switch the Mac Studio from the private `hermes_v2` app to `hermes/`** once Mission Control is ported, then delete `archive/hermes_v2_snapshot/`.
 
+For the complete 68-module `KEEP` / `REPLACE` / `ADAPT` / `CONSOLIDATE` / `DEPRECATE` disposition register and upstream audit (`OpenHands`, `AI-Scientist-v3`, `AI-Scientist-v2`, `co-scientist`), see [Consolidation & Migration Register](architecture/CONSOLIDATION-AND-MIGRATION-REGISTER.md) and [ADR 0010](../adrs/0010-reuse-before-build-and-corrective-aeil.md).
+
 ## Tests
 
-`python3 -m unittest discover -s tests -p "test_*.py"` runs 301 tests. Without FastAPI installed, the modules that import `hermes.hub` cannot load. The agent sandbox tests skip any program that is not installed. CI installs everything and runs all of them, and it repeats the sandbox tests on macOS.
+`python3 -m unittest discover -s tests -p "test_*.py"` runs 301 tests (before the 2026-12-28 additions: `test_openhands_adapter.py`, `test_corrective_execution.py`, `test_experiment_harness.py`). Without FastAPI installed, the modules that import `hermes.hub` cannot load. The agent sandbox tests skip any program that is not installed. CI installs everything and runs all of them, and it repeats the sandbox tests on macOS.

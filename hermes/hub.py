@@ -26,7 +26,7 @@ from hermes.mcp_hub import HermesMCPGateway, build_external_mcp_configs
 from hermes.notifications import NotificationDispatcher
 from hermes.ops_brief import build_brief, send_digest
 from hermes.pmo import load_config, make_controller
-from hermes.policy import AGENT_ACTORS, PolicyEngine, PolicyRequest, State, resolve_project_by_name
+from hermes.policy import AGENT_ACTORS, PolicyEngine, PolicyRequest, State, is_agent_actor, resolve_project_by_name
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.readiness import run_readiness_audit
 from hermes.redaction import redact_text
@@ -420,7 +420,7 @@ def create_hub_app(
         client_host = request.client.host if request.client else None
         ts_login = extract_tailscale_identity(request.headers, client_host)
         effective_actor = (ts_login or req.actor).strip()
-        if not effective_actor or effective_actor.lower() in AGENT_ACTORS:
+        if not effective_actor or is_agent_actor(effective_actor):
             raise HTTPException(status_code=403, detail="model/agent actor cannot unlock operator session")
         cookie_val = sessions.unlock(req.token, actor=effective_actor)
         if not cookie_val:
@@ -752,7 +752,7 @@ def create_hub_app(
     ) -> dict[str, Any]:
         auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
         req_actor = req.actor.strip()
-        if not req_actor or req_actor.lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
+        if not req_actor or is_agent_actor(req_actor) or is_agent_actor(auth_actor):
             raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
         # Prevent actor spoofing: bind to authenticated identity whenever auth is enabled (Bearer or session cookie).
         effective_actor = auth_actor if op_token else req_actor
@@ -785,7 +785,7 @@ def create_hub_app(
     ) -> dict[str, Any]:
         auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
         req_actor = req.actor.strip()
-        if not req_actor or req_actor.lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
+        if not req_actor or is_agent_actor(req_actor) or is_agent_actor(auth_actor):
             raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
         effective_actor = auth_actor if op_token else req_actor
         apr = hub_store.decide_approval(approval_id, decision="denied", actor=effective_actor, reason=req.reason)

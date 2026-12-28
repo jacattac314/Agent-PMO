@@ -13,5 +13,6 @@ Why the system is shaped the way it is. Each record captures the context, the de
 | [0007](0007-vendor-neutral-provider-and-antigravity-adapter.md) | Vendor-neutral provider interface and fail-closed Antigravity adapter | Accepted | 2026-12-21 |
 | [0008](0008-sandboxed-execution-and-oss-integrations.md) | Sandboxed worktree execution and pluggable open-source integrations | Accepted | 2026-12-24 |
 | [0009](0009-remote-control-as-mvp-control-path.md) | Claude Code Remote Control and SSH as the MVP control path | Proposed | 2026-12-25 |
+| [0010](0010-reuse-before-build-and-corrective-aeil.md) | Reuse before build and mandatory autonomous corrective AEIL | Proposed | 2026-12-28 |
 
 To add one, copy [0000-template.md](0000-template.md) to `NNNN-short-kebab-title.md`, fill it in, and add a row above.

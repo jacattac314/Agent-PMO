@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from hermes.policy import normalize_agent_family
 from hermes.redaction import bound_text, redact_text
 
 
@@ -120,7 +121,7 @@ class EACSession:
             raise KeyError(f"Unknown proposal_id: {proposal_id}")
         challenger = challenger_agent.strip().lower()
         proposal = self._proposals[proposal_id]
-        if not challenger or challenger == proposal.author_agent:
+        if not challenger or normalize_agent_family(challenger) == normalize_agent_family(proposal.author_agent):
             raise ValueError("Independent challenger must be distinct from the implementing/proposing agent")
         if verdict not in ("support", "challenge", "reject"):
             raise ValueError(f"Unsupported challenge verdict: {verdict}")
@@ -153,7 +154,12 @@ class EACSession:
                 errors.append("no passing deterministic check evidence")
 
         # Require independent review from a distinct agent with no unresolved reject.
-        related = [c for c in self._challenges if c.proposal_id == proposal_id and c.challenger_agent != prop.author_agent]
+        author_family = normalize_agent_family(prop.author_agent)
+        related = [
+            c
+            for c in self._challenges
+            if c.proposal_id == proposal_id and normalize_agent_family(c.challenger_agent) != author_family
+        ]
         if not related:
             errors.append("independent challenge/review missing")
         if any(c.verdict == "reject" for c in related):

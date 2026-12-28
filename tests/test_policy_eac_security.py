@@ -105,9 +105,68 @@ class PolicyEACSecurityTests(unittest.TestCase):
         }
         self.assertTrue(PolicyEngine.validate_approval(good, job=job, now=now)[0])
         self.assertFalse(PolicyEngine.validate_approval({**good, "actor": "codex"}, job=job, now=now)[0])
+        self.assertFalse(PolicyEngine.validate_approval({**good, "actor": "gpt-5"}, job=job, now=now)[0])
+        self.assertTrue(PolicyEngine.validate_approval({**good, "actor": "o1iver"}, job=job, now=now)[0])
         self.assertFalse(PolicyEngine.validate_approval({**good, "device": "surface"}, job=job, now=now)[0])
         self.assertFalse(PolicyEngine.validate_approval({**good, "payload_hash": "tampered"}, job=job, now=now)[0])
         self.assertFalse(PolicyEngine.validate_approval(good, job=job, now=now + dt.timedelta(minutes=20))[0])
+
+        # Verify Job.approve, HermesStore.decide_approval, parse_contract, and is_agent_actor share the same rules
+        from hermes.contract import parse_contract
+        from hermes.policy import is_agent_actor
+        from hermes.storage import HermesStore
+
+        self.assertFalse(is_agent_actor("o1iver"))
+        self.assertTrue(is_agent_actor("o1"))
+        self.assertTrue(is_agent_actor("o1-mini"))
+        self.assertTrue(is_agent_actor("gpt-5"))
+        j_model = Job(project="Agent-PMO", device="mac-studio", sensitive=True)
+        j_model.route(online=True, allowed=True)
+        with self.assertRaises(ValueError):
+            j_model.approve(actor="gpt-5", now=now)
+        j_model.approve(actor="o1iver", expires_at=now + dt.timedelta(minutes=5), now=now)
+        self.assertEqual(j_model.state, State.READY)
+
+        st = HermesStore(":memory:")
+        try:
+            st.upsert_node({"node_id": "mac-studio", "hostname": "mac", "os": "darwin"})
+            created_job, _ = st.create_or_get_job(
+                job_id="j-apr",
+                project="Agent-PMO",
+                node_id="mac-studio",
+                action="worktree_merge",
+                payload={"x": 1},
+                sensitive=True,
+                idempotency_key="ik-apr",
+                state=State.APPROVAL.value,
+            )
+            apr = st.create_approval(
+                job_id=created_job["job_id"],
+                action="worktree_merge",
+                project="Agent-PMO",
+                device="mac-studio",
+                payload_hash=created_job["payload_hash"],
+                ttl_seconds=900,
+                now=now,
+            )
+            res_apr = st.decide_approval(apr["approval_id"], decision="approved", actor="claude-3-7-sonnet", now=now)
+            self.assertEqual(res_apr["decision"], "pending")
+        finally:
+            st.close()
+
+        contract = parse_contract(
+            "Objective: x\n"
+            "Acceptance criteria:\n- AC1 [check:tests] pass\n"
+            "Expected evidence: log\n"
+            "Depends on: none\n"
+            "Allowed paths: hermes/policy.py\n"
+            "Minimum tests: 1\n"
+            "Value: 10\n"
+            "Risk: reversible\n"
+            "Approved by: gpt-5\n",
+            {"tests": {"protects": []}},
+        )
+        self.assertIn("an agent cannot approve a deliverable", contract.problems)
 
     def test_eac_blind_proposals_challenge_and_verdict(self) -> None:
         eac = EACSession(task_id="t1", project="Agent-PMO", sensitive=True)
@@ -125,9 +184,11 @@ class PolicyEACSecurityTests(unittest.TestCase):
 
         eac.reveal()
         self.assertEqual(len(eac.visible_proposals(requesting_agent="codex")), 2)
-        # Self-challenge rejected
+        # Self-challenge rejected (exact name and same-family versioned model ID)
         with self.assertRaises(ValueError):
             eac.submit_challenge(challenger_agent="codex", proposal_id=p1.proposal_id, verdict="support")
+        with self.assertRaises(ValueError):
+            eac.submit_challenge(challenger_agent="gpt-5", proposal_id=p1.proposal_id, verdict="support")
 
         # Proposal without evidence rejected even if supported
         eac.submit_challenge(challenger_agent="codex", proposal_id=p2.proposal_id, verdict="support")

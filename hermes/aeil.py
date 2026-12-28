@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from hermes.eac import EACSession, EvidenceRecord
+from hermes.policy import normalize_agent_family
 from hermes.redaction import bound_text, redact_structure, redact_text
 from hermes.storage import HermesStore, canonical_json, utc_now_iso
 
@@ -141,8 +142,9 @@ class AEILGate:
         max_attempts: int = 3,
         notify_fn: Callable[[str, dict[str, Any]], bool] | None = None,
         stop_fn: Callable[[], str] | None = None,
+        corrective_hook: Callable[[str, int, str], str] | None = None,
     ) -> None:
-        if implementer_agent.strip().lower() == auditor_agent.strip().lower():
+        if normalize_agent_family(implementer_agent) == normalize_agent_family(auditor_agent):
             raise ValueError("AEIL independent auditor must be distinct from the implementing agent")
         self.store = store
         self.evidence_root = Path(evidence_root)
@@ -155,6 +157,7 @@ class AEILGate:
         self.max_attempts = max(1, max_attempts)
         self.notify_fn = notify_fn
         self.stop_fn = stop_fn or (lambda: "")
+        self.corrective_hook = corrective_hook
 
     def _notify_once(self, event_key: str, payload: dict[str, Any]) -> bool:
         if not self.store.record_notification_once(event_key, "aeil", payload):
@@ -387,6 +390,13 @@ class AEILGate:
         ev_dir: Path,
     ) -> None:
         redacted = redact_text(err)
+        if self.corrective_hook is not None:
+            try:
+                handoff = bound_text(redact_text(str(self.corrective_hook(job_key, iteration, redacted) or "")).strip(), 600)
+                if handoff:
+                    redacted = f"{redacted}\ncorrective_handoff: {handoff}"
+            except Exception as hook_exc:
+                redacted = f"{redacted}\ncorrective_hook_error: {type(hook_exc).__name__}"
         (ev_dir / "failure.txt").write_text(redacted, encoding="utf-8")
         self.store.record_aeil_attempt(
             attempt_id=attempt_id,

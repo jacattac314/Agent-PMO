@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from hermes.policy import AGENT_ACTORS
+from hermes.policy import is_agent_actor
 
 BLOCK_START = "--- HERMES STATE (written by Hermes, do not edit) ---"
 BLOCK_END = "--- END HERMES STATE ---"
@@ -165,7 +165,7 @@ def parse_contract(notes: str, checks: dict[str, Any]) -> Contract:
     elif approver.strip(" .").lower() in _REFUSED:
         approver = ""
         problems.append("held by the operator")
-    elif approver.strip().lower() in AGENT_ACTORS | {"hermes"}:
+    elif is_agent_actor(approver):
         problems.append("an agent cannot approve a deliverable")
     return Contract(
         objective=raw.get("objective", ""),

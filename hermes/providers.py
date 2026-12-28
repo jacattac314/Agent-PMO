@@ -19,19 +19,48 @@ from typing import Any, Callable
 
 from hermes.redaction import bound_text, redact_text
 
-# ADR 0002: Strip API keys before launching subscription CLIs to prevent unintended metered billing.
+# ADR 0002: Strip API keys and base-URL overrides before launching CLIs/SDKs to prevent metered billing or redirection.
 STRIPPED_API_KEY_VARS = (
     "ANTHROPIC_API_KEY",
+    "ANTHROPIC_BASE_URL",
     "OPENAI_API_KEY",
+    "OPENAI_BASE_URL",
+    "OPENAI_API_BASE",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
     "CLAUDE_API_KEY",
     "XAI_API_KEY",
+    "LITELLM_API_KEY",
+    "LITELLM_MASTER_KEY",
+    "LITELLM_PROXY_API_KEY",
+    "LLM_API_KEY",
+    "OPENHANDS_API_KEY",
+    "AZURE_API_KEY",
+    "AZURE_OPENAI_API_KEY",
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY",
+    "COHERE_API_KEY",
+    "MISTRAL_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "GROQ_API_KEY",
+    "OPENROUTER_API_KEY",
+    "TOGETHER_API_KEY",
+    "HF_TOKEN",
+    "OLLAMA_API_KEY",
+    "OLLAMA_HOST",
 )
 
 # Agents never need these, so they never see them.
-HERMES_SECRET_VARS = ("ASANA_ACCESS_TOKEN", "HERMES_ACCESS_TOKEN", "NODE_AUTH_TOKEN", "NTFY_AUTH_TOKEN", "GH_TOKEN", "GITHUB_TOKEN",
-                      "HERMES_GITHUB_READONLY_TOKEN")
+HERMES_SECRET_VARS = (
+    "ASANA_ACCESS_TOKEN",
+    "HERMES_ACCESS_TOKEN",
+    "NODE_AUTH_TOKEN",
+    "NTFY_AUTH_TOKEN",
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "HERMES_GITHUB_READONLY_TOKEN",
+)
 
 LIMIT_MARKERS = (
     "rate limit",

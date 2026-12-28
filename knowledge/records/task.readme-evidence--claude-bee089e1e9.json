@@ -1,0 +1,13 @@
+{
+  "topic": "task.readme-evidence",
+  "kind": "task",
+  "value": "active",
+  "claim": "Rewrite the README around what the code in this repository proves, and correct what it and SECURITY.md say about where the app lives.",
+  "agent": "claude",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-28T18:11:29Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

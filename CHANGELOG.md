@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `GET /jobs` and `GET /approvals` need the operator token.
 - A merge also stops and keeps the work if a commit leaves changes out, if Git cannot read the project, or if the project does not contain the work afterwards. The hub answers 409 with the reason.
 - Hermes no longer hangs when it starts Codex with an open pipe as its input.
+- **README and SECURITY.md describe the code that is here:** both said the application lived only in a private repository. The README now opens with the check that stops agents passing by changing tests, with commands anyone can run, and lists the known gaps.
 
 ## [0.3.0] - 2026-12-22
 

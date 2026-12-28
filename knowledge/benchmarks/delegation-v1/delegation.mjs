@@ -24,7 +24,7 @@ export function cases(id,set){
  return data[id][set].split(' ').map((v,i)=>({key:specs[id].name+'-'+set+'-'+(i+1),input:v.slice(0,4),expected:v[4]==='1'}))
 }
 export function policy(s){
- return ['# '+s.name,'',s.job+' when the number of matching cues meets the minimum.','','## Cues',...s.cues.map(c=>'- '+c),'','Minimum: '+s.base,''].join('\n')
+ return ['# '+s.name,'',s.job+' when the number of matching cues meets the minimum.','','## Cues','',...s.cues.map(c=>'- '+c),'','Minimum: '+s.base,''].join('\n')
 }
 export function minimum(md){
  const lines=md.split('\n').filter(l=>l.startsWith('Minimum:'))

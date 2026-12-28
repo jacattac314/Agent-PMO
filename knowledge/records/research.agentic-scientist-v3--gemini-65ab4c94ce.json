@@ -1,0 +1,13 @@
+{
+  "topic": "research.agentic-scientist-v3",
+  "kind": "research",
+  "value": "experiment pattern only",
+  "claim": "SakanaAI/AI-Scientist-v3 (Apache-2.0, agentic-scientist==0.1.0, docs use --allow yolo with inherited API keys) and razor-ai/co-scientist (Apache-2.0, metered deps, arXiv:2502.18864) are adapted for methodology only (hypothesis distinctness, deterministic ranking, iterative evaluation). SakanaAI/AI-Scientist-v2 (NOASSERTION / Responsible AI Source Code License v1.1 Sec 3.2) is excluded from vendoring and dependencies.",
+  "agent": "gemini",
+  "source": "https://github.com/SakanaAI/AI-Scientist-v3/tree/6cb3a076d0e56f2e16339cf85f8ea8a9ecc8b742",
+  "recorded_at": "2026-12-28T18:22:29Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

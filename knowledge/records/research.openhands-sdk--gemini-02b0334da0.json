@@ -1,0 +1,13 @@
+{
+  "topic": "research.openhands-sdk",
+  "kind": "research",
+  "value": "opt-in adapter",
+  "claim": "OpenHands/software-agent-sdk (MIT, openhands-sdk==1.73.1, requires-python >=3.12, pulls litellm/fastmcp/fakeredis/pydantic/lmnr/tree-sitter-bash) is adapted strictly as an opt-in policy-gated extra in pyproject.toml (dependencies remains []) with yolo=False, $0 loopback model default, and live_verified=False. OpenHands UI canvas (Node >=24) and automation runtime (Postgres/cron/litellm) are not adopted.",
+  "agent": "gemini",
+  "source": "https://github.com/OpenHands/software-agent-sdk/tree/de083aaac0ffa744f25bca5ff09adcd10b892a57",
+  "recorded_at": "2026-12-28T18:22:29Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

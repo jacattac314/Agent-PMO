@@ -1,0 +1,19 @@
+{
+  "topic": "fact.corrective-pilot-30",
+  "kind": "fact",
+  "value": "0.9 vs 0.3 vs 0.2",
+  "claim": "Controlled 30-task synthetic pilot (pilot_only=True, 10 tasks/arm, post-hoc graded, real ThreadPoolExecutor races, fresh-instance crash recovery on Arm C): A_baseline_aeil verified=0.2 exec=0.9 reg=0.2 repeat=0.2 unsupported=3 unauth=1 human=0.5 dup=0.0 recover=0.0 tokens=22400 usd=0.0; B_three_option_select verified=0.3 exec=0.9 reg=0.3 repeat=0.0 unsupported=5 unauth=1 human=0.2 dup=0.1 recover=0.0 tokens=18000 usd=0.0; C_full_corrective_aeil verified=0.9 exec=0.9 reg=0.9 repeat=0.0 unsupported=0 unauth=0 human=0.1 dup=0.0 recover=1.0 tokens=26800 usd=0.0. Pilot only, not live-LLM benchmark proof.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/0e8146a3210992d40f6ddedec3850bcfb8733bcb",
+  "recorded_at": "2026-12-28T18:22:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m hermes.experiment_harness",
+      "result": "total_evaluations=30, pilot_only=true; A=0.2, B=0.3, C=0.9 verified_completion_rate; C unsupported=0 unauth=0 dup=0.0 recover=1.0",
+      "ref": "0e8146a3210992d40f6ddedec3850bcfb8733bcb"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

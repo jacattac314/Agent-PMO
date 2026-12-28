@@ -1,0 +1,26 @@
+{
+  "topic": "task.aeil-corrective-consolidation",
+  "kind": "task",
+  "value": "done",
+  "claim": "Implemented mandatory corrective AEIL state machine with fenced SQLite WAL leases and atomic failed_approaches writes (hermes/corrective.py), centralized is_agent_actor()/normalize_agent_family() across policy/storage/hub/contract/eac/router/aeil, opt-in policy-gated OpenHands SDK v1.73.1 adapter (hermes/openhands_adapter.py, live_verified=False), 30-task synthetic A/B/C pilot harness (hermes/experiment_harness.py), ADR 0010 (Proposed), and 68-module consolidation register.",
+  "agent": "gemini",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/0e8146a3210992d40f6ddedec3850bcfb8733bcb",
+  "recorded_at": "2026-12-28T18:22:29Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "16 non-httpx2 unittest modules (task-375: 121/121 passed outside parse_contract test arg typo) plus targeted rerun (test_policy_eac_security, test_corrective_execution, test_openhands_adapter, test_experiment_harness, test_providers_antigravity_router)",
+      "result": "26/26 OK (2.540s)",
+      "ref": "0e8146a3210992d40f6ddedec3850bcfb8733bcb"
+    },
+    {
+      "check": "python3 scripts/check_repo_hygiene.py",
+      "result": "OK: checked 373 files, ADR/Runbook indices, and schemas",
+      "ref": "0e8146a3210992d40f6ddedec3850bcfb8733bcb"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.aeil-corrective-consolidation--gemini-ace0064869"
+  ]
+}

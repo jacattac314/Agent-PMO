@@ -1,0 +1,13 @@
+{
+  "topic": "task.delegation-benchmark-library",
+  "kind": "task",
+  "value": "active",
+  "claim": "Index paired benchmark results, worker policies and lessons for the operator and Delegation.",
+  "agent": "chatgpt",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-28T17:38:40Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

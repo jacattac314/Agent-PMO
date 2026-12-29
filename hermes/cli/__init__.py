@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Sequence
 
+from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.run_cmd import run_task_command
 from hermes.cli.status_cmd import run_status_command
 from hermes.cli.verify_cmd import run_verify_command
@@ -27,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--approve", choices=("prompt", "yes", "no"), default="prompt")
     run_p.add_argument("--timeout", type=int, default=300)
     run_p.add_argument("--ledger", default=None, help="Optional JSONL ledger path to record run outcomes")
+    run_p.add_argument("--ontology", default=None, help="Optional JSONL operational ontology graph path")
     run_p.add_argument("--keep-worktree", action="store_true", help="Keep unmerged worktree on disk for inspection")
     run_p.add_argument("--json", dest="as_json", action="store_true")
 
@@ -38,6 +40,11 @@ def build_parser() -> argparse.ArgumentParser:
     ver_p.add_argument("--timeout", type=int, default=120)
     ver_p.add_argument("--no-secret-scan", action="store_true")
     ver_p.add_argument("--json", dest="as_json", action="store_true")
+
+    lin_p = sub.add_parser("lineage", help="Inspect operational ontology objects and Task -> Commit lineage graphs.")
+    lin_p.add_argument("target_id", nargs="?", default=None, help="Optional object ID (e.g. task:run-1234abcd)")
+    lin_p.add_argument("--ontology", default=".hermes/ontology.jsonl", help="Ontology JSONL file path")
+    lin_p.add_argument("--json", dest="as_json", action="store_true")
 
     st_p = sub.add_parser("status", help="Show sandbox runtime availability, installed agent CLIs, and repo state.")
     st_p.add_argument("--repo", default=".")
@@ -71,7 +78,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             approve_mode=args.approve,
             timeout=args.timeout,
             ledger_file=args.ledger,
+            ontology_file=args.ontology,
             keep_worktree=args.keep_worktree,
             as_json=args.as_json,
         )
+    if args.command == "lineage":
+        return run_lineage_command(target_id=args.target_id, ontology_file=args.ontology, as_json=args.as_json)
     return run_status_command(repo=args.repo, ledger_file=args.ledger, as_json=args.as_json)

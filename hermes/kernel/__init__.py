@@ -2,6 +2,7 @@
 
 from hermes.kernel.env import HERMES_SECRET_VARS, STRIP_ENV_KEYS, STRIPPED_API_KEY_VARS, clean_env, clean_subprocess_env
 from hermes.kernel.ledger import ESCALATE_AFTER, OUTCOMES, record_run
+from hermes.kernel.ontology import LINK_TYPES, OBJECT_TYPES, OntologyLink, OntologyObject, OntologyStore
 from hermes.kernel.redaction import bound_text, redact_text
 from hermes.kernel.sandbox import (
     CLAUDE_CONFINED,
@@ -33,7 +34,12 @@ __all__ = [
     "CODEX_CONFINED",
     "ESCALATE_AFTER",
     "HERMES_SECRET_VARS",
+    "LINK_TYPES",
+    "OBJECT_TYPES",
     "OUTCOMES",
+    "OntologyLink",
+    "OntologyObject",
+    "OntologyStore",
     "STRIPPED_API_KEY_VARS",
     "STRIP_ENV_KEYS",
     "SandboxPolicy",

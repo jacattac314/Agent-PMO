@@ -7,3 +7,8 @@
 5. **Independent audit.** A reviewing agent must never be the implementing agent. Review comments inform the operator; review is not operator approval.
 6. **Fail closed.** Unsupported actions, path traversal, expired or missing approvals, policy errors, timeouts, and missing evidence are treated as `denied` or `failed`.
 7. **Single notification per state change.** Stay silent during idle cycles or unchanged blockers; emit one redacted notification when work is verified, blocked, or requires human approval.
+8. **Claude–Codex collaboration.** The official plugin is an opt-in interactive
+   route, not an unattended worker capability. See [the handoff runbook](../runbooks/0007-claude-codex-plugin.md).
+   Use the pinned task snapshot, retain independent review and approval gates,
+   and record real plugin results in the shared project memory. Never enable
+   unconfined nested dispatch or count a generated plan as execution evidence.

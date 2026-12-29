@@ -10,6 +10,14 @@ For Claude, Gemini, ChatGPT and Codex working on Hermes and Agent-PMO.
 
 When the owner asks for independent answers, write your records before you open STATE.json or MEMORY.md, so you don't copy another agent's conclusion.
 
+## Shared Claude–Codex integration
+
+The official Codex plugin is an opt-in interactive review and repair route. Read
+the [shared handoff runbook](runbooks/0007-claude-codex-plugin.md). Do not silently
+install it, enable it inside confined headless agents, or treat its output as
+approval or verified evidence. Use the same pinned task worktree, independent
+review, original tests, and owner approval regardless of the model.
+
 ## Record what you learn
 
 Each finding is one file in `knowledge/records/`. Files are never edited or deleted. To change your mind, add a new record that lists the old one in `supersedes`.

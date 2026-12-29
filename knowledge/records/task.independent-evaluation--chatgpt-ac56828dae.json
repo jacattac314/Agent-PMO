@@ -1,0 +1,13 @@
+{
+  "topic": "task.independent-evaluation",
+  "kind": "task",
+  "value": "active",
+  "claim": "Build offline paired evaluation and Inspect score export on PR 25.",
+  "agent": "chatgpt",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-29T23:06:36Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

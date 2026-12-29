@@ -122,23 +122,46 @@ def build_coordination_plan(agents: list[str]) -> list[list[str]]:
     return [group for _, group in sorted(stages.items()) if group]
 
 
-def verify_deliverables(results: list[ProviderResult]) -> dict[str, Any]:
-    """Verify non-empty outputs and exit status across worker replies."""
+def verify_deliverables(results: list[ProviderResult], *, checks_passed: bool | None = None) -> dict[str, Any]:
+    """Summarize worker replies without mistaking unverified prose for passing checks."""
     succeeded = [r.agent for r in results if r.ok and r.output.strip()]
     failed = [{"agent": r.agent, "exit_code": r.exit_code, "error": r.error} for r in results if not (r.ok and r.output.strip())]
+    completed = bool(succeeded) and not failed
+    if checks_passed is None:
+        has_check_proof = completed and all(
+            isinstance(r.evidence, dict) and r.evidence.get("checks_passed") is True
+            for r in results
+            if r.ok and r.output.strip()
+        )
+    else:
+        has_check_proof = completed and bool(checks_passed)
     return {
-        "verified": bool(succeeded) and not failed,
+        "verified": has_check_proof,
+        "completed": completed,
         "partial": bool(succeeded) and bool(failed),
         "succeeded": succeeded,
         "failed": failed,
     }
 
 
-def consolidate_response(results: list[ProviderResult], *, node_id: str, project: str) -> dict[str, Any]:
+def consolidate_response(
+    results: list[ProviderResult],
+    *,
+    node_id: str,
+    project: str,
+    checks_passed: bool | None = None,
+) -> dict[str, Any]:
     """Lead with structured status & evidence summary, separating worker prose in `details`."""
-    verification = verify_deliverables(results)
+    verification = verify_deliverables(results, checks_passed=checks_passed)
     lines: list[str] = []
-    status_label = "verified" if verification["verified"] else ("partial" if verification["partial"] else "failed")
+    if verification["verified"]:
+        status_label = "verified"
+    elif verification["completed"]:
+        status_label = "unverified"
+    elif verification["partial"]:
+        status_label = "partial"
+    else:
+        status_label = "failed"
     lines.append(f"Status: {status_label} | Device: {node_id} | Project: {project or 'default'}")
     for r in results:
         if r.ok and r.output.strip():
@@ -336,7 +359,7 @@ class MultiAgentRouter:
                             handoff_snippets.append(f"@{res.agent}: {bound_text(redact_text(res.output), HANDOFF_SNIPPET_CHARS)}")
 
             consolidated = consolidate_response(results, node_id=self.node_id, project=project)
-            ok = consolidated["status"] == "verified"
+            ok = consolidated["status"] in ("verified", "unverified")
             root_span.status = "ok" if ok else "error"
             root_span.exit_code = 0 if ok else 1
 

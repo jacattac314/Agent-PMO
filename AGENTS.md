@@ -37,9 +37,21 @@ Each finding is one file in `knowledge/records/`. Files are never edited or dele
 - `source`: for a file here, link to a commit, not a branch. Links to a branch break when it changes or is deleted.
 - `evidence`: only checks you ran yourself. Each needs what you ran, what happened, and a commit or link. Leave it empty if you ran nothing.
 
-Save with `python3 scripts/knowledge.py add < records.json`, or with the `project-memory` tools below. Then commit the new files with STATE.json and MEMORY.md. If you can't run code or write to the repository, reply with a JSON list of records and the owner will pass it to an agent that can.
+Save with `python3 scripts/knowledge.py add --no-build < records.json` on feature branches (commit ONLY the new `knowledge/records/*.json` file so parallel agent PRs never conflict on `STATE.json` or `MEMORY.md`; `.github/workflows/memory-sync.yml` rebuilds summaries automatically on `main`). Verify before pushing with `python3 scripts/knowledge.py check --mode pr --base origin/main`. If you can't run code or write to the repository, reply with a JSON list of records and the owner will pass it to an agent that can.
 
-If Git reports a conflict in STATE.json or MEMORY.md, run `python3 scripts/knowledge.py build` and commit the result.
+## Layered Architecture (Enforced by CI)
+
+`tests/test_architecture_boundaries.py` enforces a strict one-way dependency DAG, zero third-party deps in `kernel`/`policy`, isolated adapters, and a 400-line file ceiling across all layered packages. Read the local `AGENTS.md` inside any layer before editing:
+
+| Layer | Owns | Allowed `hermes.*` imports |
+| :--- | :--- | :--- |
+| [`hermes/kernel/`](hermes/kernel/AGENTS.md) | Sandbox, worktree, original-test swap, env sanitization, redaction, security, ledger | None (stdlib only) |
+| [`hermes/policy/`](hermes/policy/AGENTS.md) | PolicyEngine, task/flag guardrails, optional Rego evaluator | `kernel` |
+| [`hermes/verify/`](hermes/verify/AGENTS.md) | Anti-cheat original-test checks, offline secret scanner | `kernel`, `policy` |
+| [`hermes/adapters/`](hermes/adapters/AGENTS.md) | Isolated coding-agent CLI runners (`claude`, `codex`, `gemini`, `--exec`) | `kernel`, `policy` (no cross-adapter imports) |
+| [`hermes/approvals/`](hermes/approvals/AGENTS.md) | Policy-bound CLI & passkey approval gates | `kernel`, `policy` |
+| [`hermes/control/`](hermes/control/AGENTS.md) | Hub, worker, router, orchestrator | `kernel`, `policy`, `verify`, `adapters`, `approvals` |
+| [`hermes/cli/`](hermes/cli/AGENTS.md) | Zero-dep developer CLI (`hermes run`, `hermes verify`, `hermes status`) | Any lower layer (stdlib only) |
 
 ## The project-memory tools
 

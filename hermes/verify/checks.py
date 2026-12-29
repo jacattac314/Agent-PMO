@@ -1,0 +1,235 @@
+"""Canonical trusted verification & anti-test-weakening gate (zero third-party deps).
+
+Nothing here trusts what an agent says about its own work:
+1. Runs operator check commands inside an air-gapped OS sandbox (`hermes.kernel.sandbox`).
+2. If any test files were modified, added, or deleted relative to `base_ref`, restores
+   the original unmodified test files from `base_ref` in a fresh checkout and re-runs
+   the checks against the agent's production code.
+3. Runs an offline secret scan (`hermes.verify.secret_scan`).
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import tempfile
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from hermes.kernel.env import clean_env
+from hermes.kernel.redaction import bound_text, redact_text
+from hermes.kernel.sandbox import SandboxPolicy, SandboxUnavailableError, resolve_sandbox_mode, wrap_command
+from hermes.kernel.worktree import count_tests, original_tests, run_git, snapshot_worktree
+from hermes.verify.secret_scan import scan_directory_for_secrets
+
+
+def _tail(text: str, max_chars: int = 1500) -> str:
+    return text if len(text) <= max_chars else f"[cut {len(text) - max_chars} chars]... {text[-max_chars:]}"
+
+
+@contextmanager
+def fresh_checkout(repo: Path, sha: str) -> Iterator[Path]:
+    """Create a throwaway detached checkout of `sha` so leftover files cannot help a check pass."""
+    folder = Path(tempfile.mkdtemp(prefix="hermes-verify-"))
+    try:
+        proc = run_git(repo, "worktree", "add", "--detach", str(folder / "src"), sha)
+        if proc.returncode != 0:
+            raise RuntimeError(f"git worktree add failed: {bound_text(redact_text(proc.stderr.strip()), 300)}")
+        yield folder / "src"
+    finally:
+        run_git(repo, "worktree", "remove", "--force", str(folder / "src"))
+        shutil.rmtree(folder, ignore_errors=True)
+        run_git(repo, "worktree", "prune")
+
+
+def run_trusted_checks(
+    cwd: Path,
+    commands: list[list[str]],
+    *,
+    timeout: int = 120,
+    sandbox_mode: str | None = None,
+) -> dict[str, Any]:
+    """Execute operator-configured check commands (shell=False, clean_env, air-gapped sandbox)."""
+    if not commands:
+        return {"passed": False, "reason": "no operator-configured check commands", "checks": []}
+    mode = resolve_sandbox_mode(sandbox_mode)
+    sb_policy = SandboxPolicy(worktree_path=Path(cwd), mode=mode, allow_network_domains=())
+    results: list[dict[str, Any]] = []
+    all_passed = True
+    sandbox_backend = "none"
+    for cmd in commands:
+        if not cmd or not isinstance(cmd, list) or not all(isinstance(part, str) for part in cmd):
+            all_passed = False
+            results.append({"command": str(cmd), "exit_code": 2, "passed": False, "output": "invalid command list"})
+            continue
+        t0 = time.perf_counter()
+        tests_run = 0
+        cleanup_cfg: Path | None = None
+        try:
+            wrapped_cmd, sandbox_backend, cleanup_cfg = wrap_command(cmd, sb_policy)
+            proc = subprocess.run(
+                wrapped_cmd,
+                cwd=str(cwd),
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                shell=False,
+                env=clean_env(),
+            )
+            code = int(proc.returncode)
+            full = redact_text(f"{proc.stdout}\n{proc.stderr}".strip())
+            tests_run = count_tests(full)
+            out = _tail(full, 1500)
+        except SandboxUnavailableError as exc:
+            code = 126
+            out = redact_text(str(exc))
+        except subprocess.TimeoutExpired:
+            code = 124
+            out = f"check timed out after {timeout}s"
+        except Exception as exc:
+            code = 1
+            out = redact_text(f"check failed to start: {type(exc).__name__}")
+        finally:
+            if cleanup_cfg is not None:
+                cleanup_cfg.unlink(missing_ok=True)
+        passed = code == 0
+        if not passed:
+            all_passed = False
+        results.append(
+            {
+                "command": " ".join(cmd),
+                "exit_code": code,
+                "passed": passed,
+                "duration_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+                "output": out,
+                "tests_run": tests_run if passed else 0,
+                "sandbox_backend": sandbox_backend,
+            }
+        )
+    return {
+        "passed": all_passed,
+        "passed_count": sum(1 for r in results if r["passed"]),
+        "total_count": len(results),
+        "sandbox_mode": mode,
+        "sandbox_backend": sandbox_backend,
+        "checks": results,
+    }
+
+
+def rerun_original_tests(
+    repo: Path,
+    base: str,
+    sha: str,
+    name: str,
+    argv: list[str],
+    **options: Any,
+) -> tuple[dict[str, Any] | None, str]:
+    """If `sha` touched tests relative to `base`, re-run `argv` with the original tests restored."""
+    try:
+        with fresh_checkout(repo, sha) as src, original_tests(src, base, sha, argv) as swapped:
+            if not swapped:
+                return None, ""
+            ran = run_trusted_checks(src, [argv], **options)["checks"][0]
+    except RuntimeError as exc:
+        ran = {"command": " ".join(argv), "exit_code": 1, "passed": False, "output": str(exc)}
+        return ran, f"the original tests of check '{name}' could not be put back"
+    if ran["passed"]:
+        return ran, ""
+    return (
+        ran,
+        f"check '{name}' passes with the agent's tests and fails with the original tests. Leave existing tests as they are",
+    )
+
+
+@dataclass
+class VerificationReport:
+    passed: bool
+    status: str
+    base_sha: str
+    candidate_sha: str
+    checks: list[dict[str, Any]] = field(default_factory=list)
+    original_test_checks: list[dict[str, Any]] = field(default_factory=list)
+    secret_scan: dict[str, Any] = field(default_factory=dict)
+    problems: list[str] = field(default_factory=list)
+    diff_stat: str = ""
+    sandbox_mode: str = "best_effort"
+    sandbox_backend: str = "none"
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def verify_worktree(
+    repo_dir: Path,
+    *,
+    base_ref: str = "HEAD",
+    check_commands: list[list[str]],
+    timeout: int = 120,
+    sandbox_mode: str | None = None,
+    run_secret_scan: bool = True,
+) -> VerificationReport:
+    """Run full anti-cheat verification (checks + original-tests swap + secret scan) on `repo_dir`."""
+    repo = Path(repo_dir).expanduser().resolve()
+    base_proc = run_git(repo, "rev-parse", base_ref)
+    if base_proc.returncode != 0:
+        return VerificationReport(
+            passed=False,
+            status="rejected",
+            base_sha="",
+            candidate_sha="",
+            problems=[f"invalid base ref '{base_ref}': {redact_text(base_proc.stderr.strip())[:200]}"],
+        )
+    base_sha = base_proc.stdout.strip()
+    candidate_sha = snapshot_worktree(repo)
+    stat_proc = run_git(repo, "diff", "--stat", base_sha, candidate_sha)
+    diff_stat = redact_text(stat_proc.stdout.strip())
+
+    problems: list[str] = []
+    ran = run_trusted_checks(repo, check_commands, timeout=timeout, sandbox_mode=sandbox_mode)
+    checks = list(ran.get("checks") or [])
+    if not ran.get("passed"):
+        problems.append(ran.get("reason") or "one or more checks failed")
+
+    orig_checks: list[dict[str, Any]] = []
+    if not problems:
+        mb_proc = run_git(repo, "merge-base", base_sha, candidate_sha)
+        effective_base = mb_proc.stdout.strip() if mb_proc.returncode == 0 else base_sha
+        for cmd in check_commands:
+            orig_res, problem = rerun_original_tests(
+                repo,
+                effective_base,
+                candidate_sha,
+                " ".join(cmd),
+                cmd,
+                timeout=timeout,
+                sandbox_mode=sandbox_mode,
+            )
+            if orig_res is not None:
+                orig_checks.append(orig_res)
+            if problem:
+                problems.append(problem)
+
+    secret_res: dict[str, Any] = {"passed": True, "finding_count": 0, "findings": [], "scanner": "skipped"}
+    if run_secret_scan:
+        secret_res = scan_directory_for_secrets(repo)
+        if not secret_res.get("passed", True):
+            problems.append(f"pre-merge secret scan detected {secret_res.get('finding_count', 1)} potential secret(s)")
+
+    passed = not problems
+    return VerificationReport(
+        passed=passed,
+        status="verified" if passed else "rejected",
+        base_sha=base_sha,
+        candidate_sha=candidate_sha,
+        checks=checks,
+        original_test_checks=orig_checks,
+        secret_scan=secret_res,
+        problems=problems,
+        diff_stat=diff_stat,
+        sandbox_mode=str(ran.get("sandbox_mode", resolve_sandbox_mode(sandbox_mode))),
+        sandbox_backend=str(ran.get("sandbox_backend", "none")),
+    )

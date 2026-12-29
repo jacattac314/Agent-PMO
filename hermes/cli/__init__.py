@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from typing import Sequence
 
+from hermes.cli.benchmark_cmd import run_benchmark_command
 from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.run_cmd import run_task_command
 from hermes.cli.status_cmd import run_status_command
@@ -46,6 +47,13 @@ def build_parser() -> argparse.ArgumentParser:
     lin_p.add_argument("--ontology", default=".hermes/ontology.jsonl", help="Ontology JSONL file path")
     lin_p.add_argument("--json", dest="as_json", action="store_true")
 
+    bench_p = sub.add_parser("benchmark", help="Score a preregistered paired benchmark offline.")
+    bench_p.add_argument("--db", required=True, help="Existing trusted controller SQLite ledger")
+    bench_p.add_argument("--manifest", required=True, help="Operator-owned paired case JSON")
+    bench_p.add_argument("--manifest-sha256", required=True, help="Preregistered SHA-256 of the manifest")
+    bench_p.add_argument("--inspect-arm", choices=("baseline", "candidate"),
+                         help="Emit Inspect AI precomputed_scores JSON for one arm")
+
     st_p = sub.add_parser("status", help="Show sandbox runtime availability, installed agent CLIs, and repo state.")
     st_p.add_argument("--repo", default=".")
     st_p.add_argument("--ledger", default=None)
@@ -82,6 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             keep_worktree=args.keep_worktree,
             as_json=args.as_json,
         )
+    if args.command == "benchmark":
+        return run_benchmark_command(args.db, args.manifest, args.manifest_sha256, args.inspect_arm)
     if args.command == "lineage":
         return run_lineage_command(target_id=args.target_id, ontology_file=args.ontology, as_json=args.as_json)
     return run_status_command(repo=args.repo, ledger_file=args.ledger, as_json=args.as_json)

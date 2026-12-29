@@ -1,0 +1,13 @@
+{
+  "topic": "task.durable-execution-transition-gate",
+  "kind": "task",
+  "value": "active",
+  "claim": "Enforce attempt fencing and evidence-backed durable transitions in the execution controller, stacked on PR 24.",
+  "agent": "chatgpt",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-29T23:00:37Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

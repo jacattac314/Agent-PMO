@@ -1,0 +1,26 @@
+{
+  "topic": "task.durable-execution-transition-gate",
+  "kind": "task",
+  "value": "active",
+  "claim": "PR 25 implements attempt fencing, atomic evidence-backed completion and opt-in specialization. Independent review found and corrected fresh-run recovery, non-editing local eligibility, concurrent migrations and provider session binding. Strict CI and parent PR clearance remain pending.",
+  "agent": "chatgpt",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/79bec7fb382768563dcc2a35df9a34b4baa96c32",
+  "recorded_at": "2026-12-29T23:06:00Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "52 focused transaction, specialization, architecture, ontology, policy and memory tests",
+      "result": "passed 52/52",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/79bec7fb382768563dcc2a35df9a34b4baa96c32"
+    },
+    {
+      "check": "Strict controller suite baseline vs modified",
+      "result": "same 21 failing assertions, one skip; required sandbox backend unavailable locally",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/79bec7fb382768563dcc2a35df9a34b4baa96c32"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.durable-execution-transition-gate--chatgpt-cb5e150101"
+  ]
+}

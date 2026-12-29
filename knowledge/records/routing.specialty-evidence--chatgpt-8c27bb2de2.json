@@ -1,0 +1,19 @@
+{
+  "topic": "routing.specialty-evidence",
+  "kind": "fact",
+  "value": "opt-in",
+  "claim": "Explicit specialty tags learn per-project verified success and elapsed time with bounded exploration among available edit-capable agents. General and explicit assignments are unchanged; no automatic instruction editing or cost inference.",
+  "agent": "chatgpt",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/79bec7fb382768563dcc2a35df9a34b4baa96c32",
+  "recorded_at": "2026-12-29T23:06:00Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Specialization tests including category scope, deferred missing editor and provider-specific conversation",
+      "result": "passed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/79bec7fb382768563dcc2a35df9a34b4baa96c32"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

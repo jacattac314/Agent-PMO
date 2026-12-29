@@ -1,0 +1,13 @@
+{
+  "topic": "task.claude-codex-plugin-handoff",
+  "kind": "task",
+  "value": "active",
+  "claim": "Integrate the official Claude Code Codex plugin through a scoped, opt-in handoff and shared project memory.",
+  "agent": "chatgpt",
+  "source": "claimed with scripts/knowledge.py",
+  "recorded_at": "2026-12-29T17:43:59Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -140,7 +140,7 @@ class HermesExecutionController:
         previous = next((r for r in self.db.list_executions(task_id=task["id"])
                          if r["attempt_no"] < task["attempt_count"]), None)
         if previous and previous["agent"] == agent:
-            return previous["conversation_id"] or task.get("agent_conversation_id")
+            return previous["conversation_id"]
         return None
 
     def _build_prompt(

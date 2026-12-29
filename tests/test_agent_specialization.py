@@ -76,6 +76,13 @@ class SpecializationTests(unittest.TestCase):
             controller = HermesExecutionController(db)
             self.assertEqual(controller._continuation(second, "codex"), "codex-session")
             self.assertIsNone(controller._continuation(second, "claude"))
+            db.update_task(task_id, expected_attempt=2, agent_conversation_id="stale-codex-session")
+            run = db.create_execution(task_id=task_id, attempt_no=2, agent="claude", strategy="retry")
+            db.finish_execution(run["run_id"], status="failed")
+            db.recover_attempt(task_id, expected_attempt=2, run_id=run["run_id"], reason="failure", strategy="retry2")
+            third = db.claim_next_queued_task(task_id=task_id)
+            self.assertIsNone(controller._continuation(third, "claude"))
+
 
 
 if __name__ == "__main__":

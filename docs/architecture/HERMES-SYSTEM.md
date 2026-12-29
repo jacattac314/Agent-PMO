@@ -94,3 +94,45 @@ flowchart TD
 - **Implemented and locally tested (30/30 unittest, hygiene pass):** structured memory with provenance, deduplication, append-only version history, automatic contradiction detection, exact + FTS5 + lexical/trigram semantic retrieval, EAC blind proposals and self-review/ballot-stuffing rejection, deterministic evidence-first scoring, atomic SQLite task leases, resumable checkpoints, structured handoffs, reevaluation queue, and MCP stdio CLI roundtrip.
 - **Proposed / pending:** live multi-client MCP registration across Claude, Gemini, and ChatGPT; independent adversarial review of this checkpoint; live GitHub evidence collector integration; convergence with PR #6 (`assurance/run_ledger.py`), PR #7 (`hermes/mcp_hub.py`), and PR #8 (`fix/remove-tailnet-hostname`).
 - **Blocked:** merging `main` into PR #3 is held until PR #8 removes the leaked Tailscale hostname from `main`.
+
+
+## v1.5 checkpoint — 2026-12-28 (Deterministic execution controller)
+
+The hosted scheduler marks reports complete even when engineering is incomplete.
+The latest observed run reported no dispatch, tests or new commit. PR #6 is closed;
+PR #3 remains the active assurance workstream. Do not recreate the retired ledger.
+
+```mermaid
+flowchart TD
+    H[Existing heartbeat] --> C[Host execution controller: locally tested]
+    C --> J[Atomic execution claim and project hold]
+    J --> P[Exact-action policy: host adapter required]
+    P -->|authorized| T[Registered dispatch: host adapter required]
+    P -->|denied| E[Durable escalation]
+    T --> R[Receipt-bound independent readback: adapter required]
+    R --> V[AEIL gate: exact commit, tests, diff, review]
+    V -->|verified| S[Release hold and record checkpoint]
+    V -->|safe distinct retry| P
+    V -->|unknown or exhausted| E
+    E -->|uncertain effects| J
+```
+
+Implemented and locally tested: `assurance/execution_controller.py` mandates
+registered tool invocation after exact-action authorization, limits execution to two
+distinct attempts, verifies independently supplied receipt-bound evidence, rejects
+stale or unrelated evidence, and persists atomic execution claims/project holds.
+Unknown effects block subsequent hourly runs until trusted reconciliation.
+Escalation is durable; notification delivery is separately reported.
+
+Local regression: 48/48 assurance tests passed (30 baseline, 18 new). An independent
+reviewer reran 48/48 and additionally verified cross-hour timeout and concurrent
+dispatch prevention. Independent GitHub review and exact-head CI are pending at
+publication. The execution claims are not a second hourly metrics ledger.
+
+**Not deployed:** the hosted automation has no demonstrated programmatic connection
+to this controller. The host must own policy and tool registry, canonical project
+identity, adapter deadlines/fencing, independent baseline-to-head GitHub receipts
+and actual test counts, reconciliation (including confirmed worker termination), and
+notification delivery/readback. A crash between durable escalation and notification
+may leave delivery pending; a host should reconcile pending notifications. No private
+device access, new scheduler, installation, spending, or merge.

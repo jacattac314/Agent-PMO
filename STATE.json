@@ -8,8 +8,8 @@
     "branch": "architecture/antigravity-v1-2",
     "base_branch": "main"
   },
-  "updated_at": "2026-12-25T21:15:00Z",
-  "updated_by": "gemini",
+  "updated_at": "2026-12-29T02:07:10Z",
+  "updated_by": "chatgpt",
   "access_boundary": {
     "inspected": [
       "github:jacattac314/Agent-PMO (main, PR #3, open PRs #1-#10 metadata and key diffs)",
@@ -54,6 +54,11 @@
         "component": "assurance/knowledge_mcp.py",
         "purpose": "Stdlib JSON-RPC 2.0 MCP-compatible server (in-process + stdio) over KnowledgeStore",
         "verification": "tests/test_assurance_knowledge_mcp.py"
+      },
+      {
+        "component": "assurance/execution_controller.py",
+        "purpose": "Mandatory authorized registered dispatch, receipt-bound independent termination, two distinct attempts, durable project holds and escalation",
+        "verification": "tests/test_assurance_execution_controller.py"
       }
     ],
     "implemented_in_sibling_prs_not_merged_to_main": [
@@ -102,7 +107,8 @@
       "Live GitHub API fetcher feeding assurance/collector.py autonomously",
       "Cross-client MCP wiring connecting Claude Code, Gemini/Antigravity, and ChatGPT/Codex to one shared SQLite DB instance",
       "Unified MCP composition between assurance/knowledge_mcp.py and PR #7 hermes/mcp_hub.py",
-      "Automated multi-agent reconciliation loop bridging Git STATE.json and live SQLite KnowledgeStore"
+      "Automated multi-agent reconciliation loop bridging Git STATE.json and live SQLite KnowledgeStore",
+      "Existing heartbeat host integration of execution controller with policy, fenced dispatch, independent GitHub/test readback, reconciliation and notification delivery"
     ],
     "blocked_or_pending": [
       {
@@ -179,14 +185,14 @@
     }
   ],
   "verification_summary": {
-    "last_local_run_utc": "2026-12-25T21:15:00Z",
+    "last_local_run_utc": "2026-12-29T02:07:10Z",
     "unittest_command": "python3 -m unittest discover -s tests -p 'test_assurance_*.py' -v",
-    "unittest_passed": 30,
+    "unittest_passed": 48,
     "unittest_failed": 0,
     "hygiene_command": "python3 scripts/check_repo_hygiene.py",
-    "hygiene_status": "pass",
-    "independent_review_status": "pending",
-    "evidence_file": "evidence/2026-12-25-gemini-shared-knowledge-verification.json"
+    "hygiene_status": "full repository hygiene not rerun locally; connector snapshot only",
+    "independent_review_status": "independent local controller review complete; exact-head GitHub review pending",
+    "evidence_file": "evidence/2026-12-28-execution-controller.json"
   },
   "active_tasks": [
     {
@@ -206,6 +212,12 @@
       "owner": "unclaimed_recommended_chatgpt",
       "status": "available",
       "summary": "ChatGPT historical knowledge consolidation, cross-PR roadmap reconciliation (#1-#10), and end-to-end verification of shared MCP retrieval across models"
+    },
+    {
+      "task_id": "HERMES-EXEC-CONTROL-01",
+      "owner": "chatgpt",
+      "status": "implemented_independently_locally_tested_live_integration_pending",
+      "summary": "Deterministic execution controller; no hosted scheduler wiring yet"
     }
   ]
 }

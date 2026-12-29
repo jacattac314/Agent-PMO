@@ -47,3 +47,27 @@ flowchart LR
 
 - **Implemented and locally tested:** cryptographic blind proposal commitments (`blind` -> `revealed` isolation), self-review rejection, duplicate-evaluator ballot-stuffing rejection, deterministic evidence-first scoring (unverified consensus returns `insufficient_evidence`; verified counter-evidence overrides majority support), automatic contradiction detection without silent overwrite, atomic task ownership leases, durable checkpoints, and continuous reevaluation triggers.
 - **Still pending:** independent adversarial review by Claude or ChatGPT on PR #3, exact-head GitHub Actions verification on this commit, and live multi-model MCP client integration.
+
+
+## v0.3 checkpoint — 2026-12-28 (Execution enforcement)
+
+The new host-owned execution controller invokes a registered tool only after
+exact-action authorization. Worker prose cannot satisfy termination: receipt-bound
+independent readback must pass the existing AEIL gate and supply exact-commit
+test counts, baseline-to-head ancestry/diff and commit authorship verification.
+
+```mermaid
+flowchart LR
+    A[Approved exact action] --> C[Atomic execution claim]
+    C --> T[Trusted dispatch]
+    T --> O[Independent receipt-bound observation]
+    O --> G[AEIL evidence gate]
+    G -->|verified| D[Checkpoint]
+    G -->|safe distinct retry, max two| A
+    G -->|unknown or exhausted| H[Durable escalation and hold]
+```
+
+48/48 assurance regression tests passed locally and in an independent rerun.
+Independent probes confirmed simultaneous dispatch prevention and timeout
+reconciliation across hourly run IDs. Live host adapters and GitHub exact-head
+review/CI remain pending. The existing hourly ledger remains canonical.

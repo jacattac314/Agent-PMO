@@ -1,0 +1,20 @@
+{
+  "task": "HERMES-EXEC-CONTROL-01",
+  "base_sha": "dcc3567743d2664a826173e2d10e4b2ff663f288",
+  "pr": 3,
+  "baseline_tests": 30,
+  "final_tests": 48,
+  "failed_tests": 0,
+  "command": "python3 -m unittest discover -s tests -p 'test_assurance_*.py' -q",
+  "local_scope": "Assurance source and test files fetched by immutable base SHA, plus controller change.",
+  "independent_local_review": {
+    "initial_tests_passed": 43,
+    "findings": ["Cross-hour duplicate dispatch after timeout", "Stale execution claim", "Missing test count proof", "Hidden notification failure", "Diff and author binding"],
+    "corrected_tests_passed": 48,
+    "extra_probes_passed": ["Timeout and failed notification blocks next hour", "Concurrent different run IDs dispatch only once"],
+    "remaining": "Trusted host adapters, deadlines/fencing, reconciliation, pending notification delivery recovery; exact-head GitHub review pending."
+  },
+  "ci": "Pending at publication; base assurance push run 52170143603 succeeded.",
+  "production_dispatch": "Not wired; no live action attempted.",
+  "next_action": "Bind existing heartbeat to trusted exact-action policy, timeout/fenced dispatch and independent readback; run synthetic integration against exact commit."
+}

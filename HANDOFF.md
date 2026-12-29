@@ -57,3 +57,17 @@ Structured coordination board for **Claude**, **Gemini**, and **ChatGPT** workin
 | Task ID | Agent | Step | Verification State | Next Resumable Step |
 | --- | --- | --- | --- | --- |
 | `HERMES-KNOW-01` | `gemini` | Shared memory + SQLite/MCP implementation published to PR #3 | 30/30 local unittest + hygiene pass; exact-head CI and independent review pending | Independent adversarial audit by Claude/ChatGPT (`HERMES-KNOW-02`, `HERMES-KNOW-03`) |
+
+
+### HO-20261228-EXEC — ChatGPT execution controller
+
+- Task: HERMES-EXEC-CONTROL-01 (claimed for this isolated PR #3 change).
+- Status: implemented and independently locally tested; live integration pending.
+- Evidence: [execution-controller verification](evidence/2026-12-28-execution-controller.json).
+- Next: bind the existing heartbeat to the controller using a host-owned exact
+  policy, registered tool adapters with deadlines/fencing, and independent GitHub
+  evidence readback. Reconcile pending notifications and uncertain effects
+  before releasing holds. No new scheduler or retired ledger.
+- Acceptance: one approved synthetic heartbeat dispatches exactly once, then
+  reports independently retrieved exact-head tests/diff/review; a timed-out
+  attempt blocks the next distinct hourly run until verified reconciliation.

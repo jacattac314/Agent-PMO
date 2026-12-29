@@ -1,0 +1,55 @@
+"""Specialization routing cannot manufacture success or override agent eligibility."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from hermes.execution.controller import HermesExecutionController
+from hermes.execution.db import ControllerDB
+from hermes.policy.specialization import SkillScore, choose_worker
+
+
+class SpecializationTests(unittest.TestCase):
+    def test_cold_start_explores_and_excludes_ineligible(self):
+        scores = {"gemini": SkillScore(50, 50, 1), "codex": SkillScore(3, 3, 30)}
+        self.assertEqual(choose_worker(["codex", "claude"], scores), "claude")
+        self.assertIsNone(choose_worker([], scores))
+
+    def test_verified_rate_then_speed_and_periodic_exploration(self):
+        scores = {"codex": SkillScore(4, 1, 20), "claude": SkillScore(3, 3, 90)}
+        self.assertEqual(choose_worker(["codex", "claude"], scores), "claude")
+        scores = {"codex": SkillScore(3, 1, 20), "claude": SkillScore(7, 7, 90)}
+        self.assertEqual(choose_worker(["codex", "claude"], scores), "codex")
+
+    def test_records_are_category_scoped_and_only_completed_attempts_count(self):
+        with tempfile.TemporaryDirectory() as path:
+            db = ControllerDB(Path(path) / "db.sqlite")
+            def record(i, agent, outcome, specialty="backend", project="p"):
+                task, _ = db.enqueue_task(project_name=project, repo_path=path, title=f"task {i}",
+                    specialty=specialty)
+                db.claim_next_queued_task(task_id=task["id"])
+                run = db.create_execution(task_id=task["id"], attempt_no=1, agent=agent, strategy="test")
+                if outcome:
+                    evidence = dict(commit_sha="a"*40, review_commit="a"*40, changed_files=["a.py"],
+                        test_exit_code=0, test_count=1, review_approved=True, evidence_gate_passed=True,
+                        reviewer="local") if outcome == "verified" else {}
+                    db.finish_execution(run["run_id"], status=outcome, **evidence)
+            for i in range(4):
+                record(i, "codex", "failed")
+            for i in range(4, 7):
+                record(i, "claude", "verified")
+            record(8, "claude", None)
+            record(9, "codex", "verified", "frontend")
+            record(10, "codex", "verified", project="other")
+            scores = db.specialization_scores("p", "backend")
+            self.assertEqual((scores["codex"].attempts, scores["codex"].verified), (4, 0))
+            self.assertEqual((scores["claude"].attempts, scores["claude"].verified), (3, 3))
+            controller = HermesExecutionController(db, allowed_roots=[Path(path)])
+            with patch("hermes.execution.controller.discover_available_agents", return_value={
+                "codex":{"available":True}, "claude":{"available":True}, "gemini":{"available":True}}):
+                self.assertEqual(controller._choose_agent("auto", project_name="p", specialty="backend"), "claude")
+                self.assertEqual(controller._choose_agent("auto"), "codex")
+                self.assertEqual(controller._choose_agent("codex", project_name="p", specialty="backend"), "codex")
+
+
+if __name__ == "__main__":
+    unittest.main()

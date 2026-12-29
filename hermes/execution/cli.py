@@ -84,6 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sub.add_argument("--criteria", default="Functional code change, passing tests, verified commit, independent review")
     p_sub.add_argument("--test-cmd", default="")
     p_sub.add_argument("--agent", default="auto")
+    p_sub.add_argument("--specialty", default="general", help="Opt-in task category for evidence-based auto routing")
     p_sub.add_argument("--reviewer", default="independent", help="Independent reviewer (independent, claude, codex, antigravity)")
     p_sub.add_argument("--priority", type=int, default=100)
 
@@ -160,6 +161,7 @@ def main(argv: list[str] | None = None) -> int:
             acceptance_criteria=args.criteria,
             test_command=args.test_cmd,
             assigned_agent=args.agent,
+            specialty=args.specialty,
             reviewer_agent=args.reviewer,
             priority=args.priority,
         )

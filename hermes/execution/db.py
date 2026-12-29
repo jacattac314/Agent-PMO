@@ -12,6 +12,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from hermes.policy.execution import TransitionConflict, require_attempt, require_verified_evidence
+from hermes.policy.specialization import SkillScore, skill_name
+
 DEFAULT_DB_PATH = Path.home() / ".overseer" / "hermes_controller.sqlite3"
 ACTIVE_TASK_STATUSES = ("queued", "approval_required", "running")
 
@@ -174,11 +177,17 @@ class ControllerDB:
             )
             # Backward-compatible migrations for pre-existing databases
             task_cols = {r["name"] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+            if "specialty" not in task_cols:
+                conn.execute("ALTER TABLE tasks ADD COLUMN specialty TEXT NOT NULL DEFAULT 'general'")
             if "agent_conversation_id" not in task_cols:
                 conn.execute("ALTER TABLE tasks ADD COLUMN agent_conversation_id TEXT")
             exec_cols = {r["name"] for r in conn.execute("PRAGMA table_info(executions)").fetchall()}
             if "conversation_id" not in exec_cols:
                 conn.execute("ALTER TABLE executions ADD COLUMN conversation_id TEXT")
+            if "reviewer" not in exec_cols:
+                conn.execute("ALTER TABLE executions ADD COLUMN reviewer TEXT")
+            if "review_commit" not in exec_cols:
+                conn.execute("ALTER TABLE executions ADD COLUMN review_commit TEXT")
             if "trace_events_json" not in exec_cols:
                 conn.execute("ALTER TABLE executions ADD COLUMN trace_events_json TEXT NOT NULL DEFAULT '[]'")
 
@@ -192,6 +201,7 @@ class ControllerDB:
             "project_name": row["project_name"],
             "repo_path": row["repo_path"],
             "title": row["title"],
+            "specialty": row["specialty"],
             "description": row["description"],
             "acceptance_criteria": row["acceptance_criteria"],
             "test_command": row["test_command"],
@@ -228,6 +238,7 @@ class ControllerDB:
         assigned_agent: str = "auto",
         reviewer_agent: str = "independent",
         source: str = "manual",
+        specialty: str = "general",
         priority: int = 100,
         max_corrective_attempts: int = 2,
         status: str = "queued",
@@ -236,6 +247,11 @@ class ControllerDB:
         dedupe_key: str | None = None,
     ) -> tuple[dict[str, Any], bool]:
         """Atomically enqueue a task if no active duplicate exists. Returns (task, created)."""
+        if (status, bool(approved)) not in {("queued", True), ("approval_required", False)}:
+            raise TransitionConflict("Tasks must enter through the approved queue or approval-required state")
+        if not 0 <= max_corrective_attempts <= 2:
+            raise TransitionConflict("At most two corrective attempts are allowed")
+        specialty = skill_name(specialty)
         resolved_repo = str(Path(repo_path).expanduser().resolve())
         dkey = dedupe_key or compute_dedupe_key(project_name, resolved_repo, title, source=source)
         ts = now_iso()
@@ -257,10 +273,10 @@ class ControllerDB:
                 INSERT INTO tasks (
                     id, dedupe_key, source, project_name, repo_path, title, description,
                     acceptance_criteria, test_command, assigned_agent, reviewer_agent,
-                    priority, status, approved, approval_reason,
+                    priority, status, approved, approval_reason,specialty,
                     attempt_count, corrective_attempts, max_corrective_attempts,
                     strategy_history_json, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, '[]', ?, ?)
                 """,
                 (
                     task_id,
@@ -278,6 +294,7 @@ class ControllerDB:
                     status,
                     1 if approved else 0,
                     approval_reason,
+                    specialty,
                     int(max_corrective_attempts),
                     ts,
                     ts,
@@ -285,6 +302,21 @@ class ControllerDB:
             )
             row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
             return self._row_to_task(row), True
+
+    def specialization_scores(self, project_name: str, specialty: str) -> dict[str, SkillScore]:
+        """Only terminal attempts with duration and recorded evidence count toward routing."""
+        with self.read_conn() as conn:
+            rows = conn.execute("""SELECT e.agent,COUNT(*) attempts,
+                SUM(CASE WHEN e.status='verified' AND e.evidence_gate_passed=1 AND e.review_approved=1
+                    AND e.review_commit=e.commit_sha AND e.reviewer IS NOT NULL
+                    AND e.test_exit_code=0 AND e.test_count>0 THEN 1 ELSE 0 END) verified,
+                SUM(MAX(0,e.finished_at-e.started_at)) elapsed
+                FROM executions e JOIN tasks t ON t.id=e.task_id
+                WHERE t.project_name=? AND t.specialty=? AND e.finished_at IS NOT NULL
+                  AND e.status IN ('verified','failed','stalled','interrupted')
+                  AND (e.status!='verified' OR e.review_commit IS NOT NULL)
+                GROUP BY e.agent""", (project_name, skill_name(specialty))).fetchall()
+            return {r["agent"]: SkillScore(r["attempts"], r["verified"], r["elapsed"]) for r in rows}
 
     def get_task(self, task_id: str) -> dict[str, Any] | None:
         with self.read_conn() as conn:
@@ -346,43 +378,57 @@ class ControllerDB:
             updated = conn.execute("SELECT * FROM tasks WHERE id = ?", (row["id"],)).fetchone()
             return self._row_to_task(updated)
 
-    def update_task(self, task_id: str, **fields: Any) -> dict[str, Any]:
-        allowed = {
-            "status",
-            "approved",
-            "approval_reason",
-            "attempt_count",
-            "corrective_attempts",
-            "strategy_history",
-            "worktree_path",
-            "branch_name",
-            "base_commit",
-            "verified_commit",
-            "last_error",
-            "next_corrective_action",
-            "agent_conversation_id",
-        }
-        cols: list[str] = ["updated_at = ?"]
-        vals: list[Any] = [now_iso()]
+    def update_task(self, task_id: str, *, expected_attempt: int, **fields: Any) -> dict[str, Any]:
+        """Metadata/authorization denial only; terminal states have dedicated transactions."""
+        allowed = {"approval_reason", "strategy_history", "worktree_path", "branch_name",
+                   "base_commit", "last_error", "next_corrective_action", "agent_conversation_id"}
+        denial = fields.get("status") == "approval_required" and fields.get("approved") is False
+        if denial:
+            allowed |= {"status", "approved"}
+        if set(fields) - allowed:
+            raise TransitionConflict("Use a governed transition instead of changing task state directly")
+        cols, vals = ["updated_at = ?"], [now_iso()]
         for key, val in fields.items():
-            if key not in allowed:
-                continue
             if key == "strategy_history":
                 cols.append("strategy_history_json = ?")
                 vals.append(json.dumps(val))
-            elif key == "approved":
-                cols.append("approved = ?")
-                vals.append(1 if val else 0)
             else:
                 cols.append(f"{key} = ?")
                 vals.append(val)
-        vals.append(task_id)
         with self.transaction(immediate=True) as conn:
-            conn.execute(f"UPDATE tasks SET {', '.join(cols)} WHERE id = ?", vals)
             row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
-            if row is None:
-                raise KeyError(f"Task not found: {task_id}")
-            return self._row_to_task(row)
+            require_attempt(row, expected_attempt)
+            if denial and conn.execute("SELECT 1 FROM executions WHERE task_id=? AND status='running'", (task_id,)).fetchone():
+                raise TransitionConflict("Cannot deny an already dispatched attempt")
+            conn.execute(f"UPDATE tasks SET {', '.join(cols)} WHERE id = ?", [*vals, task_id])
+            return self._row_to_task(conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone())
+
+    def recover_attempt(self, task_id: str, *, expected_attempt: int, run_id: str | None,
+                        reason: str, strategy: str, history: list[str] | None = None) -> dict[str, Any]:
+        """Persist the corrective action and bounded retry together, or escalate."""
+        with self.transaction(immediate=True) as conn:
+            row = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+            require_attempt(row, expected_attempt)
+            runs = conn.execute("SELECT * FROM executions WHERE task_id=? AND attempt_no=?", (task_id, expected_attempt)).fetchall()
+            if runs and (len(runs) != 1 or runs[0]["run_id"] != run_id or runs[0]["status"] not in {"failed", "stalled", "interrupted"}):
+                raise TransitionConflict("Recovery requires a failed current run, not an active or verified one")
+            if not runs and run_id is not None:
+                raise TransitionConflict("Recovery run does not belong to this attempt")
+            used, maximum = row["corrective_attempts"], row["max_corrective_attempts"]
+            retry = used < min(maximum, 2)
+            status = "queued" if retry else "escalated"
+            if retry:
+                conn.execute("""INSERT INTO corrective_actions
+                    (id,task_id,source_run_id,root_cause,strategy,status,created_at)
+                    VALUES (?,?,?,?,?,'pending',?)""",
+                    (f"corr_{uuid.uuid4().hex[:10]}", task_id, run_id, reason[:1000], strategy[:200], now_iso()))
+            next_action = (f"Corrective attempt {used + 1}/{maximum} ({strategy}): {reason[:180]}"
+                           if retry else f"Escalated after {used} distinct corrective attempts: {reason[:180]}")
+            conn.execute("""UPDATE tasks SET status=?,corrective_attempts=?,last_error=?,
+                next_corrective_action=?,strategy_history_json=?,updated_at=? WHERE id=?""",
+                (status, used + int(retry), reason, next_action,
+                 json.dumps(history) if history is not None else row["strategy_history_json"], now_iso(), task_id))
+            return self._row_to_task(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
 
     # --- Executions & Heartbeat ---
 
@@ -407,6 +453,8 @@ class ControllerDB:
             "commit_sha": row["commit_sha"],
             "review_approved": bool(row["review_approved"]),
             "review_notes": row["review_notes"],
+            "reviewer": row["reviewer"],
+            "review_commit": row["review_commit"],
             "evidence_gate_passed": bool(row["evidence_gate_passed"]),
             "evidence_reasons": json.loads(row["evidence_reasons_json"] or "[]"),
             "conversation_id": row["conversation_id"],
@@ -427,6 +475,10 @@ class ControllerDB:
         ts = float(now_ts if now_ts is not None else time.time())
         run_id = f"run_{uuid.uuid4().hex[:12]}"
         with self.transaction(immediate=True) as conn:
+            task = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+            require_attempt(task, attempt_no)
+            if conn.execute("SELECT 1 FROM executions WHERE task_id=? AND (attempt_no=? OR status='running')", (task_id, attempt_no)).fetchone():
+                raise TransitionConflict("Duplicate dispatch for a claimed attempt")
             conn.execute(
                 """
                 INSERT INTO executions (
@@ -444,7 +496,7 @@ class ControllerDB:
         ts = float(now_ts if now_ts is not None else time.time())
         with self.transaction(immediate=True) as conn:
             conn.execute(
-                "UPDATE executions SET heartbeat_at = ?, worker_pid = ? WHERE run_id = ?",
+                "UPDATE executions SET heartbeat_at = ?, worker_pid = ? WHERE run_id = ? AND status='running' AND EXISTS (SELECT 1 FROM tasks t WHERE t.id=executions.task_id AND t.status='running' AND t.approved=1 AND t.attempt_count=executions.attempt_no)",
                 (ts, worker_pid, run_id),
             )
 
@@ -462,6 +514,9 @@ class ControllerDB:
         commit_sha: str | None = None,
         review_approved: bool = False,
         review_notes: str = "",
+        reviewer: str | None = None,
+        review_commit: str | None = None,
+        expected_heartbeat: float | None = None,
         evidence_gate_passed: bool = False,
         evidence_reasons: list[str] | None = None,
         conversation_id: str | None = None,
@@ -472,13 +527,30 @@ class ControllerDB:
         ts = float(now_ts if now_ts is not None else time.time())
         bounded_events = (trace_events or [])[:120]
         with self.transaction(immediate=True) as conn:
+            if status not in {"verified", "failed", "stalled", "interrupted"}:
+                raise TransitionConflict("Invalid terminal execution state")
+            run = conn.execute("SELECT * FROM executions WHERE run_id=?", (run_id,)).fetchone()
+            if run is None or run["status"] != "running":
+                raise TransitionConflict("Execution is no longer active")
+            if expected_heartbeat is not None and run["heartbeat_at"] != expected_heartbeat:
+                raise TransitionConflict("Execution heartbeat changed during recovery")
+            task = conn.execute("SELECT * FROM tasks WHERE id=?", (run["task_id"],)).fetchone()
+            require_attempt(task, run["attempt_no"])
+            if status == "verified":
+                require_verified_evidence(commit_sha=commit_sha, review_commit=review_commit,
+                    worker=run["agent"], reviewer=reviewer, changed_files=changed_files,
+                    test_exit_code=test_exit_code, test_count=test_count,
+                    review_approved=review_approved, evidence_gate_passed=evidence_gate_passed,
+                    evidence_reasons=evidence_reasons, error=error)
+            elif evidence_gate_passed:
+                raise TransitionConflict("A failed or interrupted run cannot pass the evidence gate")
             conn.execute(
                 """
                 UPDATE executions
                 SET status = ?, finished_at = ?, heartbeat_at = ?,
                     changed_files_json = ?, diff_stat = ?,
                     test_exit_code = ?, test_count = ?, test_summary = ?, test_output = ?,
-                    commit_sha = ?, review_approved = ?, review_notes = ?,
+                    commit_sha = ?, review_approved = ?, review_notes = ?, reviewer=?, review_commit=?,
                     evidence_gate_passed = ?, evidence_reasons_json = ?,
                     conversation_id = ?, trace_events_json = ?, error = ?
                 WHERE run_id = ?
@@ -496,6 +568,7 @@ class ControllerDB:
                     commit_sha,
                     1 if review_approved else 0,
                     review_notes[:1000],
+                    reviewer, review_commit,
                     1 if evidence_gate_passed else 0,
                     json.dumps(evidence_reasons or []),
                     conversation_id,
@@ -504,6 +577,10 @@ class ControllerDB:
                     run_id,
                 ),
             )
+            if status == "verified":
+                conn.execute("""UPDATE tasks SET status='verified',verified_commit=?,last_error=NULL,
+                    next_corrective_action=NULL,agent_conversation_id=?,updated_at=? WHERE id=?""",
+                    (commit_sha, conversation_id, now_iso(), task["id"]))
             row = conn.execute("SELECT * FROM executions WHERE run_id = ?", (run_id,)).fetchone()
             return self._row_to_execution(row)
 
@@ -565,9 +642,10 @@ class ControllerDB:
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def mark_corrective_actions(self, task_id: str, new_status: str) -> int:
+    def mark_corrective_actions(self, task_id: str, new_status: str, *, expected_attempt: int) -> int:
         ts = now_iso()
         with self.transaction(immediate=True) as conn:
+            require_attempt(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone(), expected_attempt)
             cur = conn.execute(
                 "UPDATE corrective_actions SET status = ?, resolved_at = ? WHERE task_id = ? AND status = 'pending'",
                 (new_status, ts, task_id),

@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main", "feat/hermes-execution-controller"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "feat/palantir-ontology-workshop"]
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - name: Run Hermes Execution Controller Acceptance Suite
         env:
           HERMES_DISABLE_LOCAL_PROBE: "1"
-        run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_review_findings tests.test_oss_plugin_upgrades -v
+        run: python3 -m unittest tests.test_agent_confinement tests.test_execution_controller tests.test_review_findings tests.test_oss_plugin_upgrades tests.test_durable_execution_gate tests.test_agent_specialization -v
       - name: Run the whole suite the way Hermes does, inside the sandbox
         env:
           HERMES_DISABLE_LOCAL_PROBE: "1"

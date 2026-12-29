@@ -1,0 +1,19 @@
+{
+  "topic": "tool.codex-plugin-cc",
+  "kind": "research",
+  "value": "opt-in interactive",
+  "claim": "OpenAI's official plugin offers read-only review, adversarial review, rescue and background job controls. Use the shared runbook; do not enable it inside confined unattended agents.",
+  "agent": "chatgpt",
+  "source": "https://github.com/openai/codex-plugin-cc",
+  "recorded_at": "2026-12-29T17:46:41Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Official repository README inspected",
+      "result": "review and adversarial review are read-only; rescue can change files; setup is explicit",
+      "ref": "https://github.com/openai/codex-plugin-cc"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

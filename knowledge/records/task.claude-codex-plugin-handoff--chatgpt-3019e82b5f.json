@@ -1,0 +1,23 @@
+{
+  "topic": "task.claude-codex-plugin-handoff",
+  "kind": "task",
+  "value": "done",
+  "claim": "The scoped handoff planner, shared agent instructions and runbook are implemented. Ten planner tests and repository hygiene pass; pre-existing sandbox-dependent regression failures reproduced on main. No live plugin execution.",
+  "agent": "chatgpt",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/d82034f63fc6281923a458b799522f506101ee8e",
+  "recorded_at": "2026-12-29T17:46:41Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_claude_codex -v; python3 scripts/check_repo_hygiene.py",
+      "result": "10 passed; hygiene passed",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/d82034f63fc6281923a458b799522f506101ee8e"
+    }
+  ],
+  "depends_on": [
+    "tool.codex-plugin-cc"
+  ],
+  "supersedes": [
+    "task.claude-codex-plugin-handoff--chatgpt-07ee0d7ba3"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "topic": "task.claude-codex-live-validation",
+  "kind": "task",
+  "value": "open",
+  "claim": "On an authorized development node verify existing plugin readiness, run a real read-only review against the pinned task snapshot, record the result and confirm confinement before enabling use. No automatic installation.",
+  "agent": "chatgpt",
+  "source": "https://github.com/jacattac314/Agent-PMO/commit/d82034f63fc6281923a458b799522f506101ee8e",
+  "recorded_at": "2026-12-29T17:46:41Z",
+  "confidence": "high",
+  "evidence": [],
+  "depends_on": [
+    "tool.codex-plugin-cc",
+    "task.claude-codex-plugin-handoff"
+  ],
+  "supersedes": []
+}

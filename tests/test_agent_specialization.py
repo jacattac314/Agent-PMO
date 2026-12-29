@@ -50,6 +50,33 @@ class SpecializationTests(unittest.TestCase):
                 self.assertEqual(controller._choose_agent("auto"), "codex")
                 self.assertEqual(controller._choose_agent("codex", project_name="p", specialty="backend"), "codex")
 
+    def test_unproven_local_worker_does_not_consume_retry_budget(self):
+        with tempfile.TemporaryDirectory() as path:
+            db = ControllerDB(Path(path) / "db.sqlite")
+            controller = HermesExecutionController(db, allowed_roots=[Path(path)])
+            task, _ = controller.submit_task(project_name="demo", repo_path=path,
+                title="Implement backend", specialty="backend", test_command="python -m unittest")
+            with patch("hermes.execution.controller.discover_available_agents", return_value={
+                "local":{"available":True}, "gemini":{"available":True}}):
+                result = controller.run_once(task_id=task["id"])
+            self.assertEqual(result["status"], "queued")
+            self.assertEqual(result["task"]["corrective_attempts"], 0)
+            self.assertEqual(db.list_executions(task_id=task["id"]), [])
+
+    def test_conversation_never_crosses_worker_providers(self):
+        with tempfile.TemporaryDirectory() as path:
+            db = ControllerDB(Path(path) / "db.sqlite")
+            task, _ = db.enqueue_task(project_name="p", repo_path=path, title="retry")
+            task_id = task["id"]
+            db.claim_next_queued_task(task_id=task_id)
+            run = db.create_execution(task_id=task_id, attempt_no=1, agent="codex", strategy="first")
+            db.finish_execution(run["run_id"], status="failed", conversation_id="codex-session")
+            db.recover_attempt(task_id, expected_attempt=1, run_id=run["run_id"], reason="failure", strategy="retry")
+            second = db.claim_next_queued_task(task_id=task_id)
+            controller = HermesExecutionController(db)
+            self.assertEqual(controller._continuation(second, "codex"), "codex-session")
+            self.assertIsNone(controller._continuation(second, "claude"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,6 +27,17 @@ class DurableGateTests(unittest.TestCase):
             changed_files=['calc.py'], test_exit_code=0, test_count=2, reviewer='claude',
             review_approved=True, evidence_gate_passed=True), **extra)
 
+    def test_concurrent_upgrade_keeps_old_rows_and_adds_columns_once(self):
+        # Simulate a previous schema with real existing rows.
+        with self.db.transaction(immediate=True) as conn:
+            conn.execute("ALTER TABLE tasks DROP COLUMN specialty")
+            conn.execute("ALTER TABLE executions DROP COLUMN reviewer")
+            conn.execute("ALTER TABLE executions DROP COLUMN review_commit")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            rows = list(pool.map(lambda _: ControllerDB(self.db.db_path).get_task(self.id), range(12)))
+        self.assertEqual([row["specialty"] for row in rows], ["general"] * 12)
+        self.assertEqual([row["id"] for row in rows], [self.id] * 12)
+
     def test_unclaimed_and_disallowed_dispatch(self):
         with self.assertRaises(TransitionConflict):
             self.start()
@@ -92,7 +103,8 @@ class DurableGateTests(unittest.TestCase):
             self.db.finish_execution(run['run_id'], status='stalled', expected_heartbeat=run['heartbeat_at'])
         for attempt in (1, 2, 3):
             reopened = ControllerDB(self.db.db_path)
-            ExecutionWatchdog(reopened).recover_on_restart()
+            self.assertEqual(ExecutionWatchdog(reopened).recover_on_restart()["recovered_count"], 0)
+            ExecutionWatchdog(reopened).recover_on_restart(now_ts=10000000000)
             if attempt < 3:
                 self.assertEqual(self.claim()['attempt_count'], attempt+1)
                 self.start(attempt+1)

@@ -175,7 +175,9 @@ class ControllerDB:
                 );
                 """
             )
-            # Backward-compatible migrations for pre-existing databases
+        # Serialize schema inspection and ALTER across process starts.
+        # executescript commits implicitly, so migrations need a separate transaction.
+        with self.transaction(immediate=True) as conn:
             task_cols = {r["name"] for r in conn.execute("PRAGMA table_info(tasks)").fetchall()}
             if "specialty" not in task_cols:
                 conn.execute("ALTER TABLE tasks ADD COLUMN specialty TEXT NOT NULL DEFAULT 'general'")
@@ -402,6 +404,16 @@ class ControllerDB:
                 raise TransitionConflict("Cannot deny an already dispatched attempt")
             conn.execute(f"UPDATE tasks SET {', '.join(cols)} WHERE id = ?", [*vals, task_id])
             return self._row_to_task(conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone())
+
+    def defer_attempt(self, task_id: str, *, expected_attempt: int, reason: str) -> dict[str, Any]:
+        """An undispatched claim may wait for a capable worker without using a fix."""
+        with self.transaction(immediate=True) as conn:
+            row = conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone()
+            require_attempt(row, expected_attempt)
+            if conn.execute("SELECT 1 FROM executions WHERE task_id=? AND attempt_no=?", (task_id, expected_attempt)).fetchone():
+                raise TransitionConflict("Cannot defer an already dispatched attempt")
+            conn.execute("UPDATE tasks SET status='queued',last_error=?,updated_at=? WHERE id=?", (reason, now_iso(), task_id))
+            return self._row_to_task(conn.execute("SELECT * FROM tasks WHERE id=?", (task_id,)).fetchone())
 
     def recover_attempt(self, task_id: str, *, expected_attempt: int, run_id: str | None,
                         reason: str, strategy: str, history: list[str] | None = None) -> dict[str, Any]:

@@ -10,6 +10,7 @@ attempt ownership; agent prose is never a transition.
 - Verification requires the existing evidence gate, passing nonzero tests,
   a commit identifier and distinct reviewer identity bound to that commit.
 - Heartbeat compare-and-set and attempt fencing reject stale completions.
+  Restart does not reclaim an execution with a fresh heartbeat.
 - Recovery records a corrective action and retry atomically, at most twice.
 - Existing database files receive additive columns; no historical claim is
   retroactively upgraded.
@@ -21,11 +22,14 @@ Use the existing execution submit command with `--agent auto --specialty backend
 
 Per project and category, terminal recorded attempts contribute to the
 worker's success rate and elapsed time. The controller tries under-sampled
-eligible workers first (three attempts each), then prefers smoothed verified
+eligible editing workers first (three attempts each), then prefers smoothed verified
 success with elapsed time as a tie-breaker. Every fifth completed attempt
 allows continuing exploration. Old verified records without commit-bound
 review evidence are excluded. Explicit agent choice and worker capability
-restrictions remain unchanged. Routing is not authorization.
+restrictions remain unchanged. Routing is not authorization. Conversation IDs
+are reused only when the retry remains on the same provider. The local
+chat-only adapter is excluded from specialization until it can demonstrate
+worktree editing; no available editor means wait without consuming retries.
 
 This is a first adaptive dispatch step, not autonomous model training or
 automatic editing of instructions. The existing paired benchmark catalog can

@@ -119,15 +119,21 @@ class ExecutionWatchdog:
         return result["status"] == "queued"
 
     def recover_on_restart(self, *, now_ts: float | None = None) -> dict[str, Any]:
-        """Recover interrupted executions/tasks immediately upon controller restart."""
+        """Recover expired executions only; another live controller may own a fresh run."""
         now = float(now_ts if now_ts is not None else time.time())
         recovered: list[str] = []
         for ex in self.db.list_executions(status="running", limit=100):
-            reason = "Execution interrupted by controller restart before completion."
+            age = now - float(ex["heartbeat_at"])
+            pid = ex.get("worker_pid")
+            pid_dead = pid is not None and age > DEAD_WORKER_SECONDS and not _pid_alive(pid)
+            if age <= self.stall_timeout_seconds and not pid_dead:
+                continue
+            reason = "Execution interrupted by controller restart after lease expired."
             try:
                 self.db.finish_execution(ex["run_id"], status="interrupted", error=reason,
                     evidence_gate_passed=False, evidence_reasons=[reason], now_ts=now,
                     expected_heartbeat=ex["heartbeat_at"])
+                _terminate_pid(pid)
                 task = self.db.get_task(ex["task_id"])
                 if task and task["status"] == "running" and task["attempt_count"] == ex["attempt_no"]:
                     self._requeue(task, ex["run_id"], reason)

@@ -121,16 +121,27 @@ class HermesExecutionController:
             approval_reason=denial,
         )
 
-    def _choose_agent(self, requested: str, *, project_name: str = "", specialty: str = "general") -> str:
+    def _choose_agent(self, requested: str, *, project_name: str = "", specialty: str = "general") -> str | None:
         req = (requested or "auto").strip().lower()
         if req and req != "auto":
             return req
         avail = discover_available_agents()
         eligible = [name for name in ("codex", "claude", "local") if avail.get(name, {}).get("available")]
         # Never widen the authorized worker set. General tasks retain the old default.
-        if specialty != "general" and eligible:
-            return choose_worker(eligible, self.db.specialization_scores(project_name, specialty)) or eligible[0]
+        if specialty != "general":
+            # The local chat adapter does not edit worktrees. Do not learn from
+            # guaranteed no-op attempts or spend retries on unproven executors.
+            workers = [name for name in eligible if name in {"codex", "claude"}]
+            return choose_worker(workers, self.db.specialization_scores(project_name, specialty))
         return eligible[0] if eligible else "codex"
+
+    def _continuation(self, task: dict[str, Any], agent: str) -> str | None:
+        """Conversation IDs belong to one provider, not the task's next worker."""
+        previous = next((r for r in self.db.list_executions(task_id=task["id"])
+                         if r["attempt_no"] < task["attempt_count"]), None)
+        if previous and previous["agent"] == agent:
+            return previous["conversation_id"] or task.get("agent_conversation_id")
+        return None
 
     def _build_prompt(
         self,
@@ -196,6 +207,10 @@ class HermesExecutionController:
 
         agent = self._choose_agent(task["assigned_agent"], project_name=task["project_name"], specialty=task["specialty"])
         attempt_no = int(task["attempt_count"])
+        if agent is None:
+            reason = "No eligible editing provider available for specialty routing"
+            updated = self.db.defer_attempt(task["id"], expected_attempt=attempt_no, reason=reason)
+            return {"task": updated, "verified": False, "blocked": True, "reason": reason}
         execution = self.db.create_execution(
             task_id=task["id"],
             attempt_no=attempt_no,
@@ -218,7 +233,9 @@ class HermesExecutionController:
             self.db.touch_execution_heartbeat(run_id)
 
             prompt = self._build_prompt(task, strategy, pending_correctives)
-            prior_conv_id = task.get("agent_conversation_id")
+            prior_conv_id = self._continuation(task, agent)
+            if prior_conv_id != task.get("agent_conversation_id"):
+                self.db.update_task(task["id"], expected_attempt=attempt_no, agent_conversation_id=prior_conv_id)
             effort = "high" if corrective_attempts > 0 else "medium"
             context = {
                 "task": task,

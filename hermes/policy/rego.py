@@ -22,7 +22,7 @@ try:
 except Exception:  # pragma: no cover - optional dependency
     _regopy = None
 
-DEFAULT_POLICY_PATH = Path(__file__).resolve().parent.parent / "config" / "policy" / "hermes.rego"
+DEFAULT_POLICY_PATH = Path(__file__).resolve().parents[2] / "config" / "policy" / "hermes.rego"
 
 _DECISION_MAP: dict[str, Decision] = {
     "allow": Decision.ALLOW,

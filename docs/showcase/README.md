@@ -19,7 +19,7 @@ One emerald line is the request. It runs through every scene.
 | :--- | :--- | :--- |
 | 0:00 | Three questions about work spread over several agents and computers | [The problem](../../README.md#the-problem) |
 | 0:08 | Work goes to the computer that holds the project, and the kind of work picks the agent | [router.py](../../hermes/router.py), [dispatcher.py](../../hermes/dispatcher.py) |
-| 0:17 | Fixed rules allow, hold or deny each action | [policy.py](../../hermes/policy.py) |
+| 0:17 | Fixed rules allow, hold or deny each action | [policy/engine.py](../../hermes/policy/engine.py) |
 | 0:27 | An agent's "done" is checked four ways, fails, goes back with the cause, and passes | [evidence.py](../../hermes/execution/evidence.py) |
 | 0:47 | Nothing merges until the owner approves | [worktree.py](../../hermes/worktree.py) |
 | 0:56 | One exact command is approved by phone with Face ID | [Hermes Exec](../../hermes_exec/README.md) |

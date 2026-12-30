@@ -5,9 +5,11 @@ from __future__ import annotations
 import argparse
 from typing import Sequence
 
+from hermes.cli.packet_cmd import run_packet_command
 from hermes.cli.run_cmd import run_task_command
 from hermes.cli.status_cmd import run_status_command
 from hermes.cli.verify_cmd import run_verify_command
+from hermes.kernel.packet import DEFAULT_MAX_PACKET_BYTES
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -39,6 +41,17 @@ def build_parser() -> argparse.ArgumentParser:
     ver_p.add_argument("--no-secret-scan", action="store_true")
     ver_p.add_argument("--json", dest="as_json", action="store_true")
 
+    pkt_p = sub.add_parser("packet", help="Build a bounded <=8 KB context packet for a fresh agent window.")
+    pkt_p.add_argument("goal", help="Task goal or objective description")
+    pkt_p.add_argument("--repo", default=".", help="Target git repository path")
+    pkt_p.add_argument("--layer", default="", help="Target Hermes layer (kernel, policy, verify, adapters, approvals, control, cli)")
+    pkt_p.add_argument("--allow-path", action="append", default=[], help="Allowed path scope (repeatable)")
+    pkt_p.add_argument("--check", action="append", default=[], help="Owner-controlled verification command (repeatable)")
+    pkt_p.add_argument("--base", default="HEAD", help="Base git ref (default: HEAD)")
+    pkt_p.add_argument("--failure-log", default=None, help="Optional prior failure log file (keeps last 100 lines)")
+    pkt_p.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_PACKET_BYTES)
+    pkt_p.add_argument("--json", dest="as_json", action="store_true")
+
     st_p = sub.add_parser("status", help="Show sandbox runtime availability, installed agent CLIs, and repo state.")
     st_p.add_argument("--repo", default=".")
     st_p.add_argument("--ledger", default=None)
@@ -58,6 +71,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             sandbox_mode=args.sandbox,
             timeout=args.timeout,
             no_secret_scan=args.no_secret_scan,
+            as_json=args.as_json,
+        )
+    if args.command == "packet":
+        return run_packet_command(
+            goal=args.goal,
+            repo=args.repo,
+            checks=args.check,
+            layer=args.layer,
+            allowed_paths=args.allow_path,
+            base_ref=args.base,
+            failure_log=args.failure_log,
+            max_bytes=args.max_bytes,
             as_json=args.as_json,
         )
     if args.command == "run":

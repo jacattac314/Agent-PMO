@@ -25,7 +25,7 @@ jobs:
       - name: Run repo hygiene, architecture boundaries, and ADR/Runbook index checks
         run: |
           python3 scripts/check_repo_hygiene.py
-          python3 -m unittest tests.test_architecture_boundaries tests.test_hermes_cli tests.test_router_verification -v
+          python3 -m unittest tests.test_architecture_boundaries tests.test_context_packet tests.test_durable_execution_gate tests.test_hermes_cli tests.test_router_verification -v
 
       - name: Check shared project memory
         run: |

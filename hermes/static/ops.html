@@ -4,64 +4,484 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>Hermes operations</title>
+<title>Hermes // Foundry Operations Console</title>
 <style>
-:root{--bg:#080B10;--line:#1D2530;--text:#E8EDF3;--soft:#98A4B3;--strand:#00F590;--second:#5CCBFF;--good:#00F590;--warn:#F5B84B;--bad:#FF7A70}
-@media (prefers-color-scheme:light){:root{--bg:#F5F2EA;--line:#DAD4C5;--text:#142334;--soft:#55616F;--strand:#00A862;--second:#1F6FB2;--good:#00744A;--warn:#8A5300;--bad:#B3261E}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:640px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom))}
-h1,.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-form{display:flex;align-items:center;gap:8px;border:1.5px solid var(--strand);border-radius:20px;padding:5px 5px 5px 14px}
-form:focus-within{outline:2px solid var(--strand);outline-offset:2px}
-input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font:inherit;font-size:17px;height:40px}
-input::placeholder{color:var(--soft);opacity:1}
-form button{width:40px;height:40px;border:0;border-radius:50%;background:var(--line);color:var(--soft);font-size:19px;line-height:1;cursor:pointer}
-form button.go{background:var(--strand);color:#080B10}
-#reply{margin:12px 2px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-#live{margin-top:24px;text-align:center}
-#live.done #names{opacity:0;transition:opacity .4s}
-canvas{display:block;width:100%;height:72px}
-#names button{font:inherit;color:inherit;background:none;border:0;padding:8px 4px;cursor:pointer}
-#names{margin:10px 0 0;color:var(--good);display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px}
-#note{margin:20px 0 0;color:var(--soft);font-size:13px}
-#rows{border-top:1px solid var(--line);margin-top:20px;padding:8px 0}
-.row{position:relative}
-summary{list-style:none;cursor:pointer}
-summary::-webkit-details-marker{display:none}
-summary:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--strand);outline-offset:3px;border-radius:4px}
-.row summary{padding:10px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
-.name{font-size:18px;font-weight:600;overflow-wrap:anywhere}
-.status{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:12px;font-weight:700;letter-spacing:.03em;white-space:nowrap}
-.status::after{content:"";width:44px;height:2px;background:currentColor}
-.NOMINAL{color:var(--good)}.CAUTION{color:var(--warn)}.NO-GO{color:var(--bad)}.STANDBY,.UNCONFIRMED{color:var(--soft)}
-.do{overflow-wrap:anywhere;margin-top:2px;align-self:start;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-.row[open] .do{-webkit-line-clamp:none}
-.links{display:flex;justify-content:flex-end;gap:4px}
-a{color:inherit;text-underline-offset:3px;font-size:14px;padding:8px 0;display:inline-block}
-.links a{min-width:32px;padding:4px 0 8px 8px;text-align:right}
-.links a.out{text-decoration:none;font-size:18px;line-height:20px}
-.more{padding:0 0 16px;font-size:14px}
-.more h2{font-size:15px;margin:12px 0 4px;overflow-wrap:anywhere}
-.more p,.more li{margin:2px 0;overflow-wrap:anywhere}
-.more ul{margin:4px 0;padding-left:18px}
-.quiet{color:var(--soft)}
-#all{border-top:1px solid var(--line)}
-#all>summary{display:flex;justify-content:space-between;padding:16px 0;color:var(--good)}
-#all>summary::after{content:"\203A";font-size:22px;line-height:1}
-#all[open]>summary::after{transform:rotate(90deg)}
-code{font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+:root {
+  --bp-bg-dark: #111418;
+  --bp-panel-dark: #1C2127;
+  --bp-recess-dark: #181C21;
+  --bp-line-dark: #2F343C;
+  --bp-line-soft-dark: #252A31;
+  --bp-text-dark: #F6F7F9;
+  --bp-muted-dark: #ABB3BF;
+  --bp-quiet-dark: #8F99A8;
+  --bp-primary-dark: #4C90F0;
+  --bp-good-dark: #32A467;
+  --bp-warn-dark: #EC9A3C;
+  --bp-bad-dark: #E76A6E;
+
+  --bp-bg-light: #F6F7F9;
+  --bp-panel-light: #FFFFFF;
+  --bp-recess-light: #EDEFF2;
+  --bp-line-light: #D3D8DE;
+  --bp-line-soft-light: #E5E8EB;
+  --bp-text-light: #1C2127;
+  --bp-muted-light: #5F6B7C;
+  --bp-quiet-light: #738091;
+  --bp-primary-light: #2D72D2;
+  --bp-good-light: #238551;
+  --bp-warn-light: #C87619;
+  --bp-bad-light: #CD4246;
+
+  --bg: var(--bp-bg-dark);
+  --panel: var(--bp-panel-dark);
+  --recess: var(--bp-recess-dark);
+  --line: var(--bp-line-dark);
+  --line-soft: var(--bp-line-soft-dark);
+  --text: var(--bp-text-dark);
+  --soft: var(--bp-muted-dark);
+  --quiet: var(--bp-quiet-dark);
+  --strand: var(--bp-primary-dark);
+  --second: #79C0FF;
+  --good: var(--bp-good-dark);
+  --warn: var(--bp-warn-dark);
+  --bad: var(--bp-bad-dark);
+
+  color-scheme: dark light;
+  accent-color: var(--strand);
+  scrollbar-color: var(--line) var(--bg);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: var(--bp-bg-light);
+    --panel: var(--bp-panel-light);
+    --recess: var(--bp-recess-light);
+    --line: var(--bp-line-light);
+    --line-soft: var(--bp-line-soft-light);
+    --text: var(--bp-text-light);
+    --soft: var(--bp-muted-light);
+    --quiet: var(--bp-quiet-light);
+    --strand: var(--bp-primary-light);
+    --second: #1F6FB2;
+    --good: var(--bp-good-light);
+    --warn: var(--bp-warn-light);
+    --bad: var(--bp-bad-light);
+  }
+}
+@supports (color: light-dark(white, black)) {
+  :root {
+    --bg: light-dark(var(--bp-bg-light), var(--bp-bg-dark));
+    --panel: light-dark(var(--bp-panel-light), var(--bp-panel-dark));
+    --recess: light-dark(var(--bp-recess-light), var(--bp-recess-dark));
+    --line: light-dark(var(--bp-line-light), var(--bp-line-dark));
+    --line-soft: light-dark(var(--bp-line-soft-light), var(--bp-line-soft-dark));
+    --text: light-dark(var(--bp-text-light), var(--bp-text-dark));
+    --soft: light-dark(var(--bp-muted-light), var(--bp-muted-dark));
+    --quiet: light-dark(var(--bp-quiet-light), var(--bp-quiet-dark));
+    --strand: light-dark(var(--bp-primary-light), var(--bp-primary-dark));
+    --good: light-dark(var(--bp-good-light), var(--bp-good-dark));
+    --warn: light-dark(var(--bp-warn-light), var(--bp-warn-dark));
+    --bad: light-dark(var(--bp-bad-light), var(--bp-bad-dark));
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  min-block-size: 100dvb;
+  scrollbar-gutter: stable;
+}
+code, .mono {
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Foundry Top Operational Bar */
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: max(10px, env(safe-area-inset-top)) 10px;
+  padding-inline: 16px;
+  background: var(--panel);
+  border-block-end: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-inline-size: 0; }
+.brand-mark {
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 1px;
+  background: var(--strand);
+  flex-shrink: 0;
+}
+.brand h1 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.kpi {
+  padding: 4px 8px;
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--soft);
+}
+.kpi strong { color: var(--text); font-weight: 600; }
+
+/* Responsive 2-pane Palantir Workshop Grid */
+main {
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: 12px;
+  max-inline-size: 1280px;
+  margin-inline: auto;
+  padding-block: 14px max(28px, env(safe-area-inset-bottom));
+  padding-inline: 16px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pane {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  min-inline-size: 0;
+}
+.pane-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--recess);
+  border-block-end: 1px solid var(--line);
+  font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+.pane-body { padding: 12px; }
+
+/* Action / Delegation Input */
+form#ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 4px 4px 4px 10px;
+}
+form#ask:focus-within { border-color: var(--strand); outline: 1px solid var(--strand); }
+form#ask input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  block-size: 32px;
+}
+form#ask input::placeholder { color: var(--quiet); opacity: 1; }
+form#ask button {
+  block-size: 32px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--soft);
+  font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  cursor: pointer;
+}
+form#ask button.go {
+  background: var(--strand);
+  border-color: var(--strand);
+  color: #FFFFFF;
+}
+#reply {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--strand);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Live Execution Signal */
+#live {
+  margin-block-start: 12px;
+  padding: 10px;
+  background: var(--recess);
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+}
+#live.done #names { opacity: 0; transition: opacity .3s; }
+canvas { display: block; inline-size: 100%; block-size: 56px; }
+#names {
+  margin: 6px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#names button {
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--strand);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+#note {
+  margin: 10px 0 0;
+  color: var(--quiet);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Ontology Workstream Rows (Blueprint Decision Queue) */
+#rows, #rest { display: flex; flex-direction: column; }
+.row {
+  border-block-end: 1px solid var(--line-soft);
+  border-inline-start: 3px solid transparent;
+}
+.row:last-child { border-block-end: 0; }
+.row[data-status="NO-GO"] { border-inline-start-color: var(--bad); }
+.row[data-status="CAUTION"] { border-inline-start-color: var(--warn); }
+.row[data-status="NOMINAL"] { border-inline-start-color: var(--good); }
+.row[data-status="STANDBY"], .row[data-status="UNCONFIRMED"] { border-inline-start-color: var(--quiet); }
+
+summary { list-style: none; cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--strand);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.row > summary {
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+.row > summary:hover { background: var(--recess); }
+.name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.name::before {
+  content: "▸";
+  color: var(--quiet);
+  font-size: 11px;
+  display: inline-block;
+}
+.row[open] > summary .name::before { content: "▾"; color: var(--strand); }
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 2px;
+  border: 1px solid currentColor;
+  font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+.NOMINAL { color: var(--good); }
+.CAUTION { color: var(--warn); }
+.NO-GO { color: var(--bad); }
+.STANDBY, .UNCONFIRMED { color: var(--quiet); }
+
+.do {
+  color: var(--soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: clip;
+}
+.row[open] .do { -webkit-line-clamp: unset; line-clamp: unset; }
+.links { display: flex; justify-content: flex-end; gap: 8px; }
+a {
+  color: var(--strand);
+  text-decoration: none;
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+a:hover { text-decoration: underline; }
+.links a.out { font-size: 14px; }
+
+.more {
+  padding: 10px 14px 14px 24px;
+  background: var(--recess);
+  border-block-start: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+.more section {
+  padding: 8px 10px;
+  margin-block-start: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+}
+.more h2 {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.more p, .more li { margin: 2px 0; overflow-wrap: anywhere; }
+.more ul { margin: 4px 0; padding-inline-start: 18px; }
+.quiet { color: var(--quiet); }
+
+#all { border-block-start: 1px solid var(--line); }
+#all > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--recess);
+  color: var(--soft);
+  font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#all > summary::after { content: "▸"; font-size: 12px; }
+#all[open] > summary::after { content: "▾"; }
+
+details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+details:not([open])::details-content { block-size: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content {
+    transition: block-size .18s ease, content-visibility .18s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+.live-grid { display: grid; gap: 12px; margin-block-start: 12px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-block-end: 1px solid var(--line-soft); }
+.chip {
+  font: 11px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: var(--recess);
+  color: var(--soft);
+}
+.chip strong { color: var(--text); margin-inline-start: 4px; }
+.obj-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-block-end: 1px solid var(--line-soft);
+  padding: 9px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  cursor: pointer;
+  font: 12px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.obj-btn:hover, .obj-btn[aria-current="true"] { background: var(--recess); }
+.obj-sub { color: var(--quiet); font-family: system-ui, -apple-system, sans-serif; font-size: 12px; margin-block-start: 2px; }
+.lineage-box { padding: 12px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--recess); }
+.lineage-item { padding: 5px 8px; margin-block-end: 6px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: 2px; }
+.risk-HIGH { color: var(--bad); }
+.risk-MEDIUM { color: var(--warn); }
+.risk-LOW { color: var(--good); }
 </style>
 </head>
 <body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <h1>Hermes operations</h1>
+  </div>
+  <div class="kpis" aria-label="Operational telemetry">
+    <span class="kpi">URGENT <strong id="kpi-urgent">0</strong></span>
+    <span class="kpi">ACTIVE <strong id="kpi-active">0</strong></span>
+    <span class="kpi">OBJECTS <strong id="kpi-total">0</strong></span>
+    <span class="kpi">RUNS <strong id="kpi-runs">0</strong></span>
+  </div>
+</header>
 <main>
-<h1>Hermes operations</h1>
-<form id="ask"><label class="sr" for="text">Ask or delegate</label><input id="text" placeholder="Ask or delegate…" autocomplete="off" enterkeyhint="send"><button id="send" aria-label="Send">↑</button></form>
-<p id="reply" role="status" hidden></p>
-<div id="live" hidden><canvas aria-hidden="true"></canvas><p id="names"></p></div>
-<div id="rows"></div>
-<details id="all" hidden><summary>All workstreams</summary><div id="rest"></div></details>
-<p id="note" role="status">Loading…</p>
+  <aside class="pane" aria-label="Command and Telemetry">
+    <div class="pane-head"><span>Action Console</span><span class="mono">GOVERNED</span></div>
+    <div class="pane-body">
+      <form id="ask">
+        <label class="sr" for="text">Ask or delegate</label>
+        <input id="text" placeholder="Delegate task or query ontology…" autocomplete="off" enterkeyhint="send">
+        <button id="send" aria-label="Send">RUN</button>
+      </form>
+      <p id="reply" role="status" hidden></p>
+      <div id="live" hidden>
+        <canvas aria-hidden="true"></canvas>
+        <p id="names"></p>
+      </div>
+      <p id="note" role="status">Loading operational state…</p>
+    </div>
+    <div class="pane-head"><span>Governed Action Types</span><span class="mono">POLICY</span></div>
+    <div id="action-types" class="pane-body"></div>
+    <div class="pane-body" style="border-block-start:1px solid var(--line-soft)">
+      <button id="eval-gate" type="button" class="obj-btn" style="border:1px solid var(--line);border-radius:2px;padding:7px 10px">
+        <span>Test ApproveAndMerge Gate</span><span class="mono quiet">EVAL ▸</span>
+      </button>
+      <p id="gate-result" class="obj-sub mono" role="status" hidden></p>
+    </div>
+  </aside>
+  <div>
+    <section class="pane" aria-label="Workstream Decision Queue">
+      <div class="pane-head"><span>Decision Queue // Ontology Objects</span><span class="mono">EVIDENCE-GATED</span></div>
+      <div id="rows"></div>
+      <details id="all" hidden><summary>All workstreams</summary><div id="rest"></div></details>
+    </section>
+    <div class="live-grid">
+      <section class="pane" aria-label="Operational Ontology and Lineage">
+        <div class="pane-head"><span>Operational Ontology // Lineage</span><span class="mono" id="sandbox-badge">SANDBOX</span></div>
+        <div id="ont-counts" class="chip-row"></div>
+        <div id="ont-tasks"></div>
+        <div id="lineage-view" class="lineage-box" hidden></div>
+      </section>
+      <section class="pane" aria-label="Verified Run Ledger">
+        <div class="pane-head"><span>Verified Run Ledger</span><span class="mono">JSONL</span></div>
+        <div id="run-ledger"></div>
+      </section>
+    </div>
+  </div>
 </main>
 <script>
 const $ = (id) => document.getElementById(id), nodes = new Map(), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -70,9 +490,17 @@ const link = (text, url) => { const a = make('a', text); a.href = url; a.target 
 const safe = (url) => /^https:\/\//.test(url || '');
 const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const STATE = { claiming: 'Assigned', running: 'In progress', ready: 'Waiting to start', verified: 'Verified, saving to Asana', delivered: 'Verified and saved to Asana', escalated: 'Needs a decision', cancelled: 'Cancelled' };
+function formatVal(v) {
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return `${v.length} items`;
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+async function readErrorDetail(res, fallback) {
+  try { const body = await res.json(); return String(body.detail || body.error || fallback); }
+  catch { return `${fallback} (HTTP ${res.status})`; }
+}
 
-// One strand per running workstream. Its shape is the stage Hermes has recorded, never a timer:
-// building is one coil, checking squeezes it, reviewing twists in a second strand, and a retry turns it amber.
 const COILS = 24, SPIN = 28, PHASE = { build: [1, 0], check: [0.5, 0], review: [0.9, 1] };
 function coil(u, span, size, ph) {
   const pitch = span / COILS, edge = Math.min(1, u * 9, (1 - u) * 9), tap = edge * edge * (3 - 2 * edge) * size, a = u * COILS * 2 * Math.PI + ph;
@@ -130,18 +558,18 @@ function showLive() {
 
 function deliverable(d) {
   const box = make('section');
-  box.append(make('h2', d.title), make('p', `${STATE[d.state] || d.state}. ${when(d.updated_at)}.`));
+  box.append(make('h2', d.title), make('p', `${STATE[d.state] || d.state} · ${when(d.updated_at)}`, 'mono quiet'));
   if (d.blocker) box.append(make('p', d.blocker));
-  if (d.commit_sha) { const p = make('p', 'Commit '); p.append(make('code', d.commit_sha.slice(0, 12)), `, ${d.files.join(', ')}`); box.append(p); }
+  if (d.commit_sha) { const p = make('p', 'Commit '); p.append(make('code', d.commit_sha.slice(0, 12)), ` · ${d.files.join(', ')}`); box.append(p); }
   const list = make('ul');
-  for (const c of d.checks) list.append(make('li', `Check ${c.name}: exit ${c.exit_code}, ${c.tests_run} tests passed`));
+  for (const c of d.checks) list.append(make('li', `Check ${c.name}: exit ${c.exit_code}, ${c.tests_run} tests passed`, 'mono'));
   for (const [id, text] of Object.entries(d.criteria)) list.append(make('li', `${id}: ${text}`));
   for (const o of d.outstanding) list.append(make('li', `Outstanding: ${o}`));
-  for (const a of d.attempts) list.append(make('li', `Attempt ${a.attempt}, ${a.agent}: ${a.state}${a.cause ? '. ' + a.cause : ''} (${a.run_id})`, 'quiet'));
+  for (const a of d.attempts) list.append(make('li', `Attempt ${a.attempt} (${a.agent}): ${a.state}${a.cause ? ' — ' + a.cause : ''} [${a.run_id}]`, 'mono quiet'));
   box.append(list);
   if (d.reviewer) box.append(make('p', `Built by ${d.agent}, reviewed by ${d.reviewer}${d.same_vendor_review ? ' (same vendor)' : ''}.`, 'quiet'));
   if (d.unsaved_writes) box.append(make('p', `${d.unsaved_writes} ${d.unsaved_writes === 1 ? 'update is' : 'updates are'} still waiting to be saved to Asana.`));
-  if (safe(d.url)) box.append(link('Open this task in Asana', d.url));
+  if (safe(d.url)) box.append(link('Open task ↗', d.url));
   return box;
 }
 
@@ -152,31 +580,150 @@ function row(r) {
   if (json === n.json) return n.el;
   n.json = json;
   n.el.className = 'row';
+  n.el.dataset.status = r.status;
   const head = make('summary'), links = make('span', '', `links ${r.status}`), more = make('div', '', 'more');
   if (safe(r.evidence_url)) links.append(link('Evidence', r.evidence_url));
   if (safe(r.asana_url)) { const a = link('↗', r.asana_url); a.className = 'out'; a.setAttribute('aria-label', `Open ${r.name} in Asana`); links.append(a); }
   head.append(make('span', r.name, 'name'), make('span', r.status, `status ${r.status}`), make('span', r.remediation, `do ${r.status}`), links);
-  more.append(make('p', `Status ${r.source}.`, 'quiet'), ...r.deliverables.map(deliverable));
-  for (const h of r.held) more.append(make('p', `Not started: ${h.title}. ${h.reason}.`));
-  if (!r.deliverables.length && !r.held.length) more.append(make('p', 'Hermes has not verified anything here yet.'));
+  more.append(make('p', `Source: ${r.source}`, 'mono quiet'), ...r.deliverables.map(deliverable));
+  for (const h of r.held) more.append(make('p', `Held: ${h.title} — ${h.reason}.`));
+  if (!r.deliverables.length && !r.held.length) more.append(make('p', 'No verified deliverables recorded yet.'));
   n.el.replaceChildren(head, more);
   return n.el;
 }
 
-// Signed out, the same box takes the access key. Nothing else on the page changes.
+let selectedLineageId = '', lastOntJson = '', lastRunsJson = '';
+function syncSelectionHighlight() {
+  for (const btn of document.querySelectorAll('[data-obj-id]')) {
+    if (btn.dataset.objId === selectedLineageId) btn.setAttribute('aria-current', 'true');
+    else btn.removeAttribute('aria-current');
+  }
+}
+async function inspectLineage(objectId) {
+  selectedLineageId = objectId;
+  syncSelectionHighlight();
+  const box = $('lineage-view');
+  box.hidden = false;
+  box.replaceChildren(make('p', `Tracing lineage for ${objectId}…`, 'quiet'));
+  try {
+    const res = await fetch('/api/ontology/lineage/' + encodeURIComponent(objectId));
+    if (selectedLineageId !== objectId) return;
+    if (!res.ok) throw new Error(await readErrorDetail(res, 'Lineage lookup failed'));
+    const g = await res.json();
+    if (selectedLineageId !== objectId) return;
+    const frag = document.createDocumentFragment();
+    frag.append(make('p', `Lineage: ${g.root_id} (${g.objects.length} objects, ${g.links.length} links)`));
+    for (const o of g.objects) {
+      const props = Object.entries(o.properties || {}).slice(0, 4).map(([k, v]) => `${k}=${formatVal(v)}`).join(', ');
+      frag.append(make('div', `[${o.object_type}] ${o.object_id}${props ? ' — ' + props : ''}`, 'lineage-item'));
+    }
+    for (const lk of g.links) {
+      frag.append(make('div', `${lk.source_id} --${lk.link_type}--> ${lk.target_id}`, 'quiet'));
+    }
+    box.replaceChildren(frag);
+  } catch (err) {
+    if (selectedLineageId !== objectId) return;
+    box.replaceChildren(make('p', err?.message || 'Could not load lineage graph.', 'NO-GO'));
+  }
+}
+
+function renderOntology(snap) {
+  const serialized = JSON.stringify(snap);
+  if (serialized === lastOntJson) return;
+  lastOntJson = serialized;
+  const countsEl = $('ont-counts'), tasksEl = $('ont-tasks'), actEl = $('action-types');
+  const counts = snap.counts || {};
+  const totalObjects = (snap.objects || []).length;
+  $('kpi-total').textContent = String(totalObjects);
+  const chips = Object.entries(counts).sort().map(([k, v]) => {
+    const c = make('span', k, 'chip');
+    c.append(make('strong', String(v)));
+    return c;
+  });
+  if (snap.corrupt_lines > 0) {
+    const warn = make('span', 'CORRUPT', 'chip CAUTION');
+    warn.append(make('strong', String(snap.corrupt_lines)));
+    chips.push(warn);
+  }
+  countsEl.replaceChildren(...(chips.length ? chips : [make('span', 'No ontology objects yet — run `hermes init` then `hermes run`', 'quiet')]));
+
+  const tasks = (snap.objects || []).filter((o) => o.object_type === 'Task').slice(-12).reverse();
+  const btns = tasks.map((t) => {
+    const b = make('button', '', 'obj-btn');
+    b.type = 'button';
+    b.dataset.objId = t.object_id;
+    if (selectedLineageId === t.object_id) b.setAttribute('aria-current', 'true');
+    const left = make('div');
+    left.append(make('div', t.object_id), make('div', (t.properties || {}).title || '', 'obj-sub'));
+    b.append(left, make('span', 'TRACE ▸', 'quiet'));
+    b.onclick = () => inspectLineage(t.object_id);
+    return b;
+  });
+  tasksEl.replaceChildren(...btns);
+
+  const actions = (snap.action_types || []).map((a) => {
+    const d = make('div', '', 'lineage-item');
+    d.append(make('div', `${a.name} [${a.risk_tier}]${a.requires_human_approval ? ' · HUMAN GATE' : ''}`, `mono risk-${a.risk_tier}`), make('div', a.description, 'obj-sub'));
+    return d;
+  });
+  actEl.replaceChildren(...actions);
+  if (selectedLineageId) inspectLineage(selectedLineageId);
+}
+
+function renderRuns(data) {
+  const serialized = JSON.stringify(data);
+  if (serialized === lastRunsJson) return;
+  lastRunsJson = serialized;
+  const box = $('run-ledger'), runs = data.runs || [];
+  $('kpi-runs').textContent = String(data.total_count ?? runs.length);
+  const sb = data.sandbox || {};
+  $('sandbox-badge').textContent = `SANDBOX: ${(sb.preferred || 'none').toUpperCase()}`;
+  if (!runs.length) {
+    box.replaceChildren(make('div', 'No CLI runs recorded in ledger yet.', 'pane-body quiet'));
+    return;
+  }
+  const items = runs.slice(0, 15).map((r) => {
+    const st = String(r.status || r.outcome || 'unknown').toUpperCase();
+    const cls = st === 'MERGED' || st === 'VERIFIED' ? 'NOMINAL' : st === 'MERGE_BLOCKED' || st === 'VERIFIED_UNMERGED' ? 'CAUTION' : 'NO-GO';
+    const rowEl = make('button', '', 'obj-btn');
+    rowEl.type = 'button';
+    if (r.task_id) {
+      const targetId = `task:${r.task_id}`;
+      rowEl.dataset.objId = targetId;
+      if (selectedLineageId === targetId) rowEl.setAttribute('aria-current', 'true');
+      rowEl.onclick = () => inspectLineage(targetId);
+    }
+    const left = make('div');
+    left.append(make('div', `${r.task_id || '-'} · ${r.repo || ''}`), make('div', (r.changed_files || []).join(', ') || (r.problems || [])[0] || '', 'obj-sub'));
+    rowEl.append(left, make('span', st, `status ${cls}`));
+    return rowEl;
+  });
+  box.replaceChildren(...items);
+}
+
 let locked = false;
 function lock(on) {
   if (locked === on) return;
   locked = on; const t = $('text');
-  t.type = on ? 'password' : 'text'; t.value = ''; t.placeholder = on ? 'Access key' : 'Ask or delegate…';
+  t.type = on ? 'password' : 'text'; t.value = ''; t.placeholder = on ? 'Operator access key' : 'Delegate task or query ontology…';
   document.querySelector('label[for=text]').textContent = on ? 'Access key' : 'Ask or delegate';
+  if (on) {
+    selectedLineageId = ''; lastOntJson = ''; lastRunsJson = ''; working = [];
+    nodes.clear();
+    $('rows').replaceChildren(); $('rest').replaceChildren(); $('all').hidden = true;
+    $('ont-counts').replaceChildren(); $('ont-tasks').replaceChildren();
+    $('lineage-view').replaceChildren(); $('lineage-view').hidden = true;
+    $('run-ledger').replaceChildren(); $('action-types').replaceChildren();
+    $('gate-result').hidden = true; $('gate-result').textContent = '';
+    for (const id of ['kpi-urgent', 'kpi-active', 'kpi-total', 'kpi-runs']) $(id).textContent = '0';
+  }
 }
 async function unlock(token) {
   try {
     const res = await fetch('/auth/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
     if (res.ok) lock(false);
-    $('reply').hidden = res.ok; $('reply').textContent = res.ok ? '' : 'That key did not work.';
-  } catch { $('reply').hidden = false; $('reply').textContent = 'Hermes is not reachable.'; }
+    $('reply').hidden = res.ok; $('reply').textContent = res.ok ? '' : 'Invalid operator access key.';
+  } catch { $('reply').hidden = false; $('reply').textContent = 'Hermes hub unreachable.'; }
   load();
 }
 
@@ -186,29 +733,70 @@ async function load() {
   loading = true; clearTimeout(timer);
   let next = 30000;
   try {
-    const res = await fetch('/pmo/brief');
-    lock(res.status === 401);
+    const [briefRes, ontRes, runsRes] = await Promise.all([
+      fetch('/pmo/brief'),
+      fetch('/api/ontology'),
+      fetch('/api/runs'),
+    ]);
+    const unauth = briefRes.status === 401 || ontRes.status === 401 || runsRes.status === 401;
+    lock(unauth);
     if (locked) throw new Error('Signed out.');
-    if (!res.ok) throw new Error((await res.json()).detail || 'Hermes could not answer.');
-    const b = await res.json();
-    // First whatever needs a person, then everything else one tap away.
-    const urgent = (r) => ['NO-GO', 'CAUTION'].includes(r.status) || r.held.some((h) => h.reason.includes('operator approval'));
-    const fill = (box, rows) => { const want = rows.map(row); if (want.length !== box.children.length || want.some((e, i) => box.children[i] !== e)) box.replaceChildren(...want); };
-    fill($('rows'), b.rows.filter(urgent));
-    fill($('rest'), b.rows.filter((r) => !urgent(r)));
-    $('all').hidden = !$('rest').children.length;
-    $('rows').hidden = !$('rows').children.length;
-    working = b.rows.filter((r) => r.active);
-    $('note').textContent = !b.record_read_at ? 'Asana has not been read yet.' : `Asana read ${when(b.record_read_at)}${b.record_fresh ? '' : '. That is out of date'}`;
-    if (working.length) next = 2000;
+
+    if (ontRes.ok) renderOntology(await ontRes.json());
+    else {
+      lastOntJson = '';
+      $('ont-tasks').replaceChildren(make('div', await readErrorDetail(ontRes, 'Failed to load ontology'), 'pane-body NO-GO'));
+    }
+    if (runsRes.ok) renderRuns(await runsRes.json());
+    else {
+      lastRunsJson = '';
+      $('run-ledger').replaceChildren(make('div', await readErrorDetail(runsRes, 'Failed to load run ledger'), 'pane-body NO-GO'));
+    }
+
+    if (briefRes.ok) {
+      const b = await briefRes.json();
+      const urgent = (r) => ['NO-GO', 'CAUTION'].includes(r.status) || r.held.some((h) => h.reason.includes('operator approval'));
+      const urgentRows = b.rows.filter(urgent), restRows = b.rows.filter((r) => !urgent(r));
+      const fill = (box, rows) => { const want = rows.map(row); if (want.length !== box.children.length || want.some((e, i) => box.children[i] !== e)) box.replaceChildren(...want); };
+      fill($('rows'), urgentRows);
+      fill($('rest'), restRows);
+      $('all').hidden = !$('rest').children.length;
+      $('rows').hidden = !$('rows').children.length;
+      working = b.rows.filter((r) => r.active);
+      $('kpi-urgent').textContent = String(urgentRows.length);
+      $('kpi-active').textContent = String(working.length);
+      $('note').textContent = !b.record_read_at ? 'No Asana sync recorded yet.' : `Synced ${when(b.record_read_at)}${b.record_fresh ? '' : ' (stale)'}`;
+      if (working.length) next = 2000;
+    } else if (briefRes.status === 503) {
+      working = [];
+      $('note').textContent = 'Live local Ontology & Run Ledger active (Asana PMO optional).';
+    } else {
+      throw new Error(await readErrorDetail(briefRes, 'Hermes could not answer.'));
+    }
   } catch (e) {
-    working = []; // unknown is not the same as working
-    $('note').textContent = e instanceof TypeError ? 'Hermes is not reachable. Showing the last view.' : e.message;
+    working = [];
+    $('note').textContent = e instanceof TypeError ? 'Hermes hub unreachable. Showing last cached state.' : e.message;
   }
   showLive();
   loading = false;
   if (!document.hidden) timer = setTimeout(load, next);
 }
+$('eval-gate').addEventListener('click', async () => {
+  const out = $('gate-result');
+  if (locked) { out.hidden = false; out.textContent = 'Unlock console first.'; return; }
+  const target = selectedLineageId ? selectedLineageId.replace(/^task:/, 'wt:') : 'wt:preview';
+  out.hidden = false; out.textContent = `Evaluating ApproveAndMerge on ${target}…`;
+  try {
+    const res = await fetch('/api/actions/evaluate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action_type: 'ApproveAndMerge', target_id: target, params: { verdict_status: 'verified', secret_findings: 0, approved: true } }),
+    });
+    if (!res.ok) { out.textContent = await readErrorDetail(res, 'Action evaluation failed'); return; }
+    const ev = await res.json();
+    out.textContent = `${ev.allowed ? 'ALLOW' : 'DENY'} [${ev.risk_tier}] (${ev.actor}): ${ev.reason}`;
+  } catch { out.textContent = 'Hermes hub unreachable.'; }
+});
 $('text').addEventListener('input', () => $('send').classList.toggle('go', !!$('text').value.trim()));
 $('ask').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -219,12 +807,15 @@ $('ask').addEventListener('submit', async (e) => {
   let said;
   try {
     const res = await fetch('/chat/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
-    const out = await res.json();
-    if (res.status === 401) lock(true);
-    said = res.status === 401 ? 'Signed out. Enter the access key.' : !res.ok ? String(out.detail || 'Hermes could not send that.') : out.summary || out.error || 'Hermes sent no reply.';
-    if (res.ok && out.ok) { $('text').value = ''; $('send').classList.remove('go'); }
-  } catch { said = 'Hermes is not reachable. Your message is still in the box.'; }
-  asking = false; $('reply').textContent = said; $('reply').hidden = false; showLive(); load(); // the message may have started something
+    if (res.status === 401) { lock(true); said = 'Signed out. Enter operator access key.'; }
+    else if (!res.ok) { said = await readErrorDetail(res, 'Dispatch failed.'); }
+    else {
+      const out = await res.json();
+      said = out.summary || out.error || 'No response body.';
+      if (out.ok) { $('text').value = ''; $('send').classList.remove('go'); }
+    }
+  } catch { said = 'Hermes hub unreachable. Message preserved.'; }
+  asking = false; $('reply').textContent = said; $('reply').hidden = false; showLive(); load();
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { wake(); load(); } });
 addEventListener('resize', wake);

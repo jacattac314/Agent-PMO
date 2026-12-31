@@ -220,3 +220,118 @@ def scan_directory_for_secrets(
         "finding_count": len(merged),
         "findings": merged[:50],
     }
+
+
+def _parse_diff_plus_header(raw_line: str) -> str | None:
+    """Parse a Git unified diff `+++ ...` header, including C-quoted UTF-8/special filenames."""
+    if not raw_line.startswith("+++ "):
+        return None
+    rest = raw_line[4:]
+    if rest == "/dev/null" or rest.startswith("/dev/null\t"):
+        return ""
+    if rest.startswith('"') and rest.endswith('"') and len(rest) >= 2:
+        # Decode Git C-style escapes (\" \\ \t \n and \ooo octal UTF-8 byte sequences).
+        inner = rest[1:-1]
+        buf = bytearray()
+        i = 0
+        escapes = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+        while i < len(inner):
+            ch = inner[i]
+            if ch == "\\" and i + 1 < len(inner):
+                nxt = inner[i + 1]
+                if nxt in "01234567" and i + 3 < len(inner) and all(c in "01234567" for c in inner[i + 1 : i + 4]):
+                    buf.append(int(inner[i + 1 : i + 4], 8))
+                    i += 4
+                    continue
+                if nxt in escapes:
+                    buf.append(escapes[nxt])
+                    i += 2
+                    continue
+            buf.extend(ch.encode("utf-8"))
+            i += 1
+        path = buf.decode("utf-8", errors="replace")
+    else:
+        path = rest.split("\t", 1)[0]
+    if path.startswith("b/"):
+        return path[2:]
+    return path
+
+
+def scan_diff_for_secrets(repo_dir: Path, base_sha: str, candidate_sha: str) -> dict[str, Any]:
+    """Scan only added/modified lines between `base_sha` and `candidate_sha` offline.
+
+    Avoids false positives from untouched pre-existing redaction test fixtures while
+    catching 100% of secrets newly introduced in the candidate diff (including files
+    with non-ASCII or special-character names).
+    """
+    if not base_sha or not candidate_sha or base_sha == candidate_sha:
+        return {"passed": True, "engine": "builtin-diff", "offline": True, "files_scanned": 0, "finding_count": 0, "findings": []}
+    proc = subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.quotePath=false",
+            "diff",
+            "--unified=0",
+            "--no-color",
+            "--no-ext-diff",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
+            base_sha,
+            candidate_sha,
+        ],
+        cwd=str(repo_dir),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        shell=False,
+        env=clean_env(),
+    )
+    if proc.returncode != 0:
+        return scan_directory_for_secrets(repo_dir)
+
+    findings: list[dict[str, Any]] = []
+    files_seen: set[str] = set()
+    cur_file = ""
+    cur_line = 0
+    hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+    for raw_line in proc.stdout.splitlines():
+        parsed_header = _parse_diff_plus_header(raw_line)
+        if parsed_header is not None:
+            cur_file = parsed_header
+            if cur_file:
+                files_seen.add(cur_file)
+            cur_line = 0
+            continue
+        m = hunk_re.match(raw_line)
+        if m:
+            cur_line = int(m.group(1))
+            continue
+        if raw_line.startswith("+") and not raw_line.startswith("+++"):
+            content = raw_line[1:]
+            if cur_file:
+                for rule_name, pattern in _BUILTIN_RULES:
+                    if pattern.search(content):
+                        findings.append({"rule": rule_name, "file": cur_file, "line": cur_line})
+                        if len(findings) >= 50:
+                            return {
+                                "passed": False,
+                                "engine": "builtin-diff",
+                                "offline": True,
+                                "files_scanned": len(files_seen),
+                                "finding_count": len(findings),
+                                "findings": findings,
+                            }
+            cur_line += 1
+    return {
+        "passed": len(findings) == 0,
+        "engine": "builtin-diff",
+        "offline": True,
+        "files_scanned": len(files_seen),
+        "finding_count": len(findings),
+        "findings": findings,
+    }

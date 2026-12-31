@@ -1,10 +1,12 @@
-"""Developer-first zero-dependency `hermes` CLI (`run`, `verify`, `status`)."""
+"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `verify`, `lineage`, `packet`, `status`)."""
 
 from __future__ import annotations
 
 import argparse
 from typing import Sequence
 
+from hermes.cli.init_cmd import run_init_command
+from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.packet_cmd import run_packet_command
 from hermes.cli.run_cmd import run_task_command
 from hermes.cli.status_cmd import run_status_command
@@ -19,35 +21,50 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    init_p = sub.add_parser("init", help="Create .hermes.toml with detected checks and gitignore .hermes/ state.")
+    init_p.add_argument("--repo", default=".", help="Target repository path (default: current directory)")
+    init_p.add_argument("--agent", default="claude", choices=("claude", "codex", "gemini"))
+    init_p.add_argument("--check", action="append", default=None, help="Explicit verification command(s) to save")
+    init_p.add_argument("--sandbox", choices=("best_effort", "strict"), default="best_effort")
+    init_p.add_argument("--force", action="store_true", help="Overwrite existing .hermes.toml")
+    init_p.add_argument("--json", dest="as_json", action="store_true")
+
     run_p = sub.add_parser("run", help="Run an agent in an isolated worktree, verify against original tests, and approve merge.")
     run_p.add_argument("task", help="Task prompt or objective description")
     run_p.add_argument("--repo", default=".", help="Target git repository path (default: current directory)")
-    run_p.add_argument("--agent", default="", help="Coding agent adapter (claude, codex, gemini)")
+    run_p.add_argument("--agent", default="", help="Coding agent adapter (claude, codex, gemini; defaults to .hermes.toml)")
     run_p.add_argument("--exec", dest="exec_cmd", default="", help="Explicit command to run inside the isolated worktree")
-    run_p.add_argument("--check", action="append", required=True, help="Verification command (repeatable, e.g. 'pytest')")
+    run_p.add_argument("--check", action="append", default=None, help="Verification command (repeatable; defaults to .hermes.toml)")
     run_p.add_argument("--sandbox", choices=("off", "best_effort", "strict"), default=None)
-    run_p.add_argument("--approve", choices=("prompt", "yes", "no"), default="prompt")
-    run_p.add_argument("--timeout", type=int, default=300)
-    run_p.add_argument("--ledger", default=None, help="Optional JSONL ledger path to record run outcomes")
+    run_p.add_argument("--approve", choices=("prompt", "yes", "no"), default=None)
+    run_p.add_argument("--timeout", type=int, default=None)
+    run_p.add_argument("--ledger", default=None, help="JSONL ledger path (defaults to .hermes.toml)")
+    run_p.add_argument("--ontology", default=None, help="JSONL operational ontology path (defaults to .hermes.toml)")
     run_p.add_argument("--keep-worktree", action="store_true", help="Keep unmerged worktree on disk for inspection")
     run_p.add_argument("--json", dest="as_json", action="store_true")
 
     ver_p = sub.add_parser("verify", help="Verify a git checkout against original unmodified tests and offline secret scan.")
     ver_p.add_argument("--repo", default=".", help="Target git repository path")
-    ver_p.add_argument("--base", default="HEAD", help="Base git ref containing original tests (default: HEAD)")
-    ver_p.add_argument("--check", action="append", required=True, help="Verification command (repeatable)")
+    ver_p.add_argument("--base", default=None, help="Base git ref containing original tests (default: .hermes.toml or HEAD)")
+    ver_p.add_argument("--check", action="append", default=None, help="Verification command (repeatable; defaults to .hermes.toml)")
     ver_p.add_argument("--sandbox", choices=("off", "best_effort", "strict"), default=None)
-    ver_p.add_argument("--timeout", type=int, default=120)
+    ver_p.add_argument("--timeout", type=int, default=None)
     ver_p.add_argument("--no-secret-scan", action="store_true")
     ver_p.add_argument("--json", dest="as_json", action="store_true")
+
+    lin_p = sub.add_parser("lineage", help="Inspect operational ontology objects and Task -> Commit lineage graphs.")
+    lin_p.add_argument("target_id", nargs="?", default=None, help="Optional object ID (e.g. task:run-1234abcd)")
+    lin_p.add_argument("--repo", default=".", help="Repository path to resolve .hermes.toml ontology path")
+    lin_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL file path")
+    lin_p.add_argument("--json", dest="as_json", action="store_true")
 
     pkt_p = sub.add_parser("packet", help="Build a bounded <=8 KB context packet for a fresh agent window.")
     pkt_p.add_argument("goal", help="Task goal or objective description")
     pkt_p.add_argument("--repo", default=".", help="Target git repository path")
     pkt_p.add_argument("--layer", default="", help="Target Hermes layer (kernel, policy, verify, adapters, approvals, control, cli)")
     pkt_p.add_argument("--allow-path", action="append", default=[], help="Allowed path scope (repeatable)")
-    pkt_p.add_argument("--check", action="append", default=[], help="Owner-controlled verification command (repeatable)")
-    pkt_p.add_argument("--base", default="HEAD", help="Base git ref (default: HEAD)")
+    pkt_p.add_argument("--check", action="append", default=None, help="Owner-controlled verification command (repeatable; defaults to .hermes.toml)")
+    pkt_p.add_argument("--base", default=None, help="Base git ref (default: .hermes.toml or HEAD)")
     pkt_p.add_argument("--failure-log", default=None, help="Optional prior failure log file (keeps last 100 lines)")
     pkt_p.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_PACKET_BYTES)
     pkt_p.add_argument("--json", dest="as_json", action="store_true")
@@ -63,6 +80,15 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.command == "init":
+        return run_init_command(
+            repo=args.repo,
+            agent=args.agent,
+            checks=args.check,
+            sandbox=args.sandbox,
+            force=args.force,
+            as_json=args.as_json,
+        )
     if args.command == "verify":
         return run_verify_command(
             repo=args.repo,
@@ -71,6 +97,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             sandbox_mode=args.sandbox,
             timeout=args.timeout,
             no_secret_scan=args.no_secret_scan,
+            as_json=args.as_json,
+        )
+    if args.command == "lineage":
+        return run_lineage_command(
+            target_id=args.target_id,
+            repo=args.repo,
+            ontology_file=args.ontology,
             as_json=args.as_json,
         )
     if args.command == "packet":
@@ -96,6 +129,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             approve_mode=args.approve,
             timeout=args.timeout,
             ledger_file=args.ledger,
+            ontology_file=args.ontology,
             keep_worktree=args.keep_worktree,
             as_json=args.as_json,
         )

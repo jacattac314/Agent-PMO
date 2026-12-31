@@ -176,6 +176,67 @@ class KnowledgeTest(unittest.TestCase):
         self.add(rec(), rec(topic="exec", claim="Commands run after Face ID approval."))
         self.assertEqual([r["topic"] for r in self.store.search("approval commands")], ["exec"])
 
+    def test_pr_mode_allows_record_only_commits_and_rejects_summary_edits(self):
+        git = lambda *a: subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.add(rec())
+        git("init", "-q", "-b", "main")
+        git("add", ".")
+        git("commit", "-qm", "base")
+        git("checkout", "-qb", "feat/agent-a")
+        before_mem = (self.root / "MEMORY.md").read_text()
+        self.store.add([rec(topic="exec", claim="Exact commands run after approval.")], rebuild=False)
+        self.assertEqual((self.root / "MEMORY.md").read_text(), before_mem)
+        git("add", ".")
+        git("commit", "-qm", "add record only")
+        self.assertEqual(self.store.check(base="main", mode="pr"), [])
+        # Editing MEMORY.md directly on a feature PR must fail PR-mode check.
+        self.store.build()
+        git("add", "MEMORY.md", "STATE.json")
+        git("commit", "-qm", "touch generated summaries")
+        errors = self.store.check(base="main", mode="pr")
+        self.assertTrue(any("MEMORY.md" in e and "main" in e for e in errors), errors)
+        self.assertTrue(any("STATE.json" in e and "main" in e for e in errors), errors)
+
+    def test_two_parallel_agent_branches_merge_with_zero_conflicts(self):
+        git = lambda *a: subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *a],
+            cwd=self.root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.add(rec())
+        git("init", "-q", "-b", "main")
+        git("add", ".")
+        git("commit", "-qm", "base")
+
+        git("checkout", "-qb", "agent-claude", "main")
+        self.store.add([rec(topic="exec", agent="claude", claim="Exact commands run after approval.")], rebuild=False)
+        git("add", ".")
+        git("commit", "-qm", "claude record")
+        self.assertEqual(self.store.check(base="main", mode="pr"), [])
+
+        git("checkout", "-qb", "agent-gemini", "main")
+        self.store.add([rec(topic="sandbox", agent="gemini", claim="Sandbox blocks network egress.")], rebuild=False)
+        git("add", ".")
+        git("commit", "-qm", "gemini record")
+        self.assertEqual(self.store.check(base="main", mode="pr"), [])
+
+        git("checkout", "-q", "main")
+        git("merge", "--no-edit", "agent-claude")
+        git("merge", "--no-edit", "agent-gemini")
+        self.store.build()
+        self.assertEqual(self.store.check(mode="main"), [])
+        state = json.loads((self.root / "STATE.json").read_text())
+        self.assertIn("exec", state["topics"])
+        self.assertIn("sandbox", state["topics"])
+
 
 if __name__ == "__main__":
     unittest.main()

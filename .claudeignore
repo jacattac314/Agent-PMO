@@ -1,0 +1,10 @@
+# Quarantine bulk snapshots, media, and generated full-history files from default agent context scans.
+# Query knowledge/records/ on demand via `python3 scripts/knowledge.py search` or `hermes packet`.
+archive/hermes_v2_snapshot/
+docs/showcase/
+STATE.json
+MEMORY.md
+knowledge/records/
+.venv/
+__pycache__/
+*.pyc

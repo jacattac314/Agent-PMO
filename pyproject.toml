@@ -49,6 +49,7 @@ dev = [
 ]
 
 [project.scripts]
+hermes = "hermes.cli:main"
 hermes-hub = "hermes.hub:main"
 hermes-worker = "hermes.worker:main"
 

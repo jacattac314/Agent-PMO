@@ -144,7 +144,7 @@ class Store:
             if records[old]["agent"] != record["agent"] and not record["evidence"]:
                 raise Refused("replacing another agent's record needs evidence")
 
-    def add(self, new: list[dict]) -> list[str]:
+    def add(self, new: list[dict], *, rebuild: bool = True) -> list[str]:
         """Save all the records, or none of them."""
         records = self.load()
         ids = []
@@ -173,7 +173,8 @@ class Store:
         for rid in ids:
             text = json.dumps(records[rid], indent=2, ensure_ascii=False) + "\n"
             (self.dir / f"{rid}.json").write_text(text, encoding="utf-8")
-        self.build()
+        if rebuild:
+            self.build()
         return ids
 
     # Generated files
@@ -241,8 +242,10 @@ class Store:
         for name, text in self._outputs().items():
             (self.root / name).write_text(text, encoding="utf-8")
 
-    def check(self, base: str | None = None) -> list[str]:
+    def check(self, base: str | None = None, *, mode: str = "main") -> list[str]:
         """Return every broken rule. Disputes are allowed, so they are not listed here."""
+        if mode not in ("main", "pr"):
+            raise Refused(f"unknown check mode: {mode}")
         errors = []
         records = self.load()
         for rid, record in records.items():
@@ -260,11 +263,19 @@ class Store:
             if r["kind"] == "task" and r["value"] == "active":
                 holders.setdefault(r["topic"], set()).add(r["agent"])
         errors += [f"{t}: claimed by {' and '.join(sorted(a))}" for t, a in holders.items() if len(a) > 1]
-        for name, text in self._outputs().items():
-            path = self.root / name
-            if not path.exists() or path.read_text(encoding="utf-8") != text:
-                errors.append(f"{name} is out of date; run: python3 scripts/knowledge.py build")
+        if mode == "main":
+            for name, text in self._outputs().items():
+                path = self.root / name
+                if not path.exists() or path.read_text(encoding="utf-8") != text:
+                    errors.append(f"{name} is out of date; run: python3 scripts/knowledge.py build")
         if base:
+            if mode == "pr":
+                touched = self._git("diff", "--name-only", f"{base}...HEAD", "--", "STATE.json", "MEMORY.md")
+                errors += [
+                    f"{path}: do not edit generated summary on a PR branch; it is rebuilt automatically on main"
+                    for path in touched.splitlines()
+                    if path.strip()
+                ]
             changed = self._git("diff", "--name-only", "--no-renames", "--diff-filter=DMT", f"{base}...HEAD", "--", RECORDS)
             errors += [f"{path}: an existing record was removed or changed" for path in changed.splitlines()]
             added = self._git("diff", "--name-only", "--no-renames", "--diff-filter=A", f"{base}...HEAD", "--", RECORDS)
@@ -293,7 +304,7 @@ class Store:
                     found.append(f"{r['agent']} on {ref.removeprefix('refs/remotes/origin/')}")
         return sorted(set(found))
 
-    def claim(self, topic: str, agent: str, text: str) -> list[str]:
+    def claim(self, topic: str, agent: str, text: str, *, rebuild: bool = True) -> list[str]:
         mine = [(rid, r) for rid, r in self.current(self.load()).items() if r["topic"] == topic]
         others = [who for who in self.claimed_elsewhere(topic) if not who.startswith(f"{agent} ")]
         if others:
@@ -305,7 +316,7 @@ class Store:
             "source": mine[0][1]["source"] if mine else "claimed with scripts/knowledge.py",
             "recorded_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "confidence": "high", "evidence": [],
             "depends_on": [], "supersedes": [rid for rid, r in mine if r["agent"] == agent],
-        }])
+        }], rebuild=rebuild)
 
     def search(self, words: str) -> list[dict]:
         want = set(_plain(words).split())
@@ -321,29 +332,33 @@ class Store:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("add")
+    add_p = sub.add_parser("add")
+    add_p.add_argument("--no-build", action="store_true", help="Write append-only record(s) without modifying STATE.json/MEMORY.md")
     sub.add_parser("build")
-    sub.add_parser("check").add_argument("--base")
+    check_p = sub.add_parser("check")
+    check_p.add_argument("--base")
+    check_p.add_argument("--mode", choices=("main", "pr"), default="main")
     sub.add_parser("search").add_argument("words", nargs="+")
     claim = sub.add_parser("claim")
     claim.add_argument("topic")
     claim.add_argument("--agent", required=True, choices=AGENTS)
     claim.add_argument("--claim", default="")
+    claim.add_argument("--no-build", action="store_true", help="Claim without modifying STATE.json/MEMORY.md")
     args = parser.parse_args(argv)
     store = Store(Path(__file__).resolve().parent.parent)
     try:
         if args.command == "add":
             data = json.load(sys.stdin)
-            print("\n".join(store.add(data if isinstance(data, list) else [data])))
+            print("\n".join(store.add(data if isinstance(data, list) else [data], rebuild=not args.no_build)))
         elif args.command == "claim":
-            print("\n".join(store.claim(args.topic, args.agent, args.claim)))
+            print("\n".join(store.claim(args.topic, args.agent, args.claim, rebuild=not args.no_build)))
         elif args.command == "search":
             for r in store.search(" ".join(args.words)):
                 print(f"{r['topic']} = {r['value']} ({r['agent']}): {r['claim']}")
         elif args.command == "build":
             store.build()
         else:
-            errors = store.check(args.base)
+            errors = store.check(args.base, mode=args.mode)
             if errors:
                 print("Shared memory check FAILED:", *errors, sep="\n  - ", file=sys.stderr)
                 return 1

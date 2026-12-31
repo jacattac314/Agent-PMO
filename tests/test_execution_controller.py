@@ -231,7 +231,9 @@ class TestHermesControllerAcceptance(unittest.TestCase):
             return AgentRunResult(ok=True, agent=agent, output="Completed after restart")
 
         ctrl2 = HermesExecutionController(db2, allowed_roots=[self.projects], agent_executor=recovery_agent)
-        rec = ctrl2.watchdog.recover_on_restart()
+        # A fresh heartbeat remains owned by the original controller; expiry permits recovery.
+        self.assertEqual(ctrl2.watchdog.recover_on_restart()["recovered_count"], 0)
+        rec = ctrl2.watchdog.recover_on_restart(now_ts=time.time() + 600)
         self.assertEqual(rec["recovered_count"], 1)
         self.assertEqual(db2.get_task(task["id"])["status"], "queued")
 

@@ -392,11 +392,14 @@ class HermesCliEndToEndTests(unittest.TestCase):
         self.assertEqual(payload["commit_sha"], main_head)
 
     def test_strict_sandbox_unavailable_surfaces_root_stderr_reason(self) -> None:
+        import os
         from unittest import mock
 
         fix_script = self.tmp / "fix_agent.py"
         fix_script.write_text("print('noop')\n", encoding="utf-8")
-        with mock.patch("hermes.kernel.sandbox.shutil.which", return_value=None):
+        with mock.patch.dict(os.environ, {"HERMES_INSIDE_SANDBOX": ""}), mock.patch(
+            "hermes.kernel.sandbox.shutil.which", return_value=None
+        ):
             code, stdout, _ = _run_cli(
                 [
                     "run",

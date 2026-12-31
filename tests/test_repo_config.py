@@ -389,6 +389,38 @@ class RepoConfigAndInitTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("trusted comparison base", proc.stderr)
 
+    def test_console_cli_builds_repo_hub_argv_validates_inputs_and_packaging_bundles_static_html(self) -> None:
+        from unittest import mock
+        from hermes.cli.console_cmd import build_console_hub_argv
+
+        (self.repo / ".hermes.toml").write_text(
+            '[hermes]\nchecks = ["python3 -m unittest discover -s tests"]\nledger = ".hermes/runs.jsonl"\nontology = ".hermes/ontology.jsonl"\n',
+            encoding="utf-8",
+        )
+        argv = build_console_hub_argv(repo=str(self.repo), host="127.0.0.1", port=9876, allow_insecure_no_auth=True)
+        self.assertIn("--repo", argv)
+        self.assertIn(str(self.repo.resolve()), argv)
+        self.assertIn("--port", argv)
+        self.assertIn("9876", argv)
+        self.assertIn("--allow-insecure-no-auth", argv)
+
+        with self.assertRaises(ValueError):
+            build_console_hub_argv(repo=str(self.repo), port=0)
+
+        # Missing HERMES_ACCESS_TOKEN without --allow-insecure-no-auth fails closed with exit 2.
+        with mock.patch.dict("os.environ", {"HERMES_ACCESS_TOKEN": ""}, clear=False):
+            code, _, err = _run_cli(["console", "--repo", str(self.repo)])
+        self.assertEqual(code, 2, err)
+        self.assertIn("HERMES_ACCESS_TOKEN", err)
+
+        # Packaging bundles hermes/static/*.html and root .hermes.toml parses cleanly.
+        root = Path(__file__).resolve().parents[1]
+        pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('version = "2.2.0"', pyproj)
+        self.assertIn("static/*.html", pyproj)
+        root_cfg = load_repo_config(root)
+        self.assertTrue(root_cfg.checks)
+
 
 if __name__ == "__main__":
     unittest.main()

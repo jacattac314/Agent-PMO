@@ -281,6 +281,9 @@ def run_task_command(
                 preserve_branch = True
                 status = "merge_blocked"
                 exit_code = 1
+        else:
+            # Keep the verified commit branch intact so the operator can inspect and approve/merge or discard later.
+            preserve_branch = True
 
         branch_preserved = (not merged) and (preserve_branch or keep_worktree)
         for w in (

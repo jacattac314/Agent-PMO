@@ -593,10 +593,35 @@ function row(r) {
 }
 
 let selectedLineageId = '', lastOntJson = '', lastRunsJson = '';
+const runsByTask = new Map();
 function syncSelectionHighlight() {
   for (const btn of document.querySelectorAll('[data-obj-id]')) {
     if (btn.dataset.objId === selectedLineageId) btn.setAttribute('aria-current', 'true');
     else btn.removeAttribute('aria-current');
+  }
+}
+async function runDecisionAction(taskId, actionPath, label) {
+  const statusEl = $('action-status');
+  if (statusEl) { statusEl.hidden = false; statusEl.textContent = `${label} for ${taskId}…`; }
+  try {
+    const res = await fetch(`/api/runs/${encodeURIComponent(taskId)}/${actionPath}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+    if (res.status === 401) { lock(true); return; }
+    if (!res.ok) {
+      const msg = await readErrorDetail(res, `${label} failed`);
+      if (statusEl) { statusEl.hidden = false; statusEl.className = 'obj-sub mono NO-GO'; statusEl.textContent = msg; }
+      return;
+    }
+    const out = await res.json();
+    if (statusEl) {
+      statusEl.hidden = false;
+      statusEl.className = 'obj-sub mono NOMINAL';
+      statusEl.textContent = out.commit_sha ? `MERGED ${out.task_id} -> ${String(out.commit_sha).slice(0, 12)} (${out.actor})` : `${String(out.status || 'DONE').toUpperCase()} ${out.task_id} (${out.actor})`;
+    }
+    lastOntJson = ''; lastRunsJson = '';
+    await load();
+    if (selectedLineageId) await inspectLineage(selectedLineageId);
+  } catch {
+    if (statusEl) { statusEl.hidden = false; statusEl.className = 'obj-sub mono NO-GO'; statusEl.textContent = 'Hermes hub unreachable.'; }
   }
 }
 async function inspectLineage(objectId) {
@@ -613,6 +638,25 @@ async function inspectLineage(objectId) {
     if (selectedLineageId !== objectId) return;
     const frag = document.createDocumentFragment();
     frag.append(make('p', `Lineage: ${g.root_id} (${g.objects.length} objects, ${g.links.length} links)`));
+    const taskId = objectId.startsWith('task:') ? objectId.slice(5) : '';
+    const pendingRun = taskId ? runsByTask.get(taskId) : null;
+    if (pendingRun && pendingRun.can_approve_merge) {
+      const bar = make('div', '', 'chip-row');
+      bar.style.padding = '6px 0';
+      const approveBtn = make('button', 'APPROVE & MERGE', 'chip NOMINAL');
+      approveBtn.type = 'button';
+      approveBtn.style.cursor = 'pointer';
+      approveBtn.onclick = () => runDecisionAction(taskId, 'approve-merge', 'Approving & merging');
+      const discardBtn = make('button', 'DISCARD BRANCH', 'chip NO-GO');
+      discardBtn.type = 'button';
+      discardBtn.style.cursor = 'pointer';
+      discardBtn.onclick = () => runDecisionAction(taskId, 'discard', 'Discarding branch');
+      const statusP = make('span', '', 'obj-sub mono');
+      statusP.id = 'action-status';
+      statusP.hidden = true;
+      bar.append(approveBtn, discardBtn, statusP);
+      frag.append(bar);
+    }
     for (const o of g.objects) {
       const props = Object.entries(o.properties || {}).slice(0, 4).map(([k, v]) => `${k}=${formatVal(v)}`).join(', ');
       frag.append(make('div', `[${o.object_type}] ${o.object_id}${props ? ' — ' + props : ''}`, 'lineage-item'));
@@ -675,6 +719,10 @@ function renderRuns(data) {
   if (serialized === lastRunsJson) return;
   lastRunsJson = serialized;
   const box = $('run-ledger'), runs = data.runs || [];
+  runsByTask.clear();
+  for (const r of runs) {
+    if (r.task_id && !runsByTask.has(r.task_id)) runsByTask.set(r.task_id, r);
+  }
   $('kpi-runs').textContent = String(data.total_count ?? runs.length);
   const sb = data.sandbox || {};
   $('sandbox-badge').textContent = `SANDBOX: ${(sb.preferred || 'none').toUpperCase()}`;
@@ -694,11 +742,13 @@ function renderRuns(data) {
       rowEl.onclick = () => inspectLineage(targetId);
     }
     const left = make('div');
-    left.append(make('div', `${r.task_id || '-'} · ${r.repo || ''}`), make('div', (r.changed_files || []).join(', ') || (r.problems || [])[0] || '', 'obj-sub'));
+    const sub = (r.changed_files || []).join(', ') || (r.problems || [])[0] || (r.branch_available ? `branch ready: ${r.branch}` : '');
+    left.append(make('div', `${r.task_id || '-'} · ${r.repo || ''}${r.can_approve_merge ? ' · READY TO MERGE' : ''}`), make('div', sub, 'obj-sub'));
     rowEl.append(left, make('span', st, `status ${cls}`));
     return rowEl;
   });
   box.replaceChildren(...items);
+  if (selectedLineageId) inspectLineage(selectedLineageId);
 }
 
 let locked = false;
@@ -709,7 +759,7 @@ function lock(on) {
   document.querySelector('label[for=text]').textContent = on ? 'Access key' : 'Ask or delegate';
   if (on) {
     selectedLineageId = ''; lastOntJson = ''; lastRunsJson = ''; working = [];
-    nodes.clear();
+    nodes.clear(); runsByTask.clear();
     $('rows').replaceChildren(); $('rest').replaceChildren(); $('all').hidden = true;
     $('ont-counts').replaceChildren(); $('ont-tasks').replaceChildren();
     $('lineage-view').replaceChildren(); $('lineage-view').hidden = true;

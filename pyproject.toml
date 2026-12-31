@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-pmo"
-version = "2.1.0"
-description = "Local-first multi-agent control plane, distributed worker runtime, and AEIL quality gate for Agent PMO."
+version = "2.2.0"
+description = "Verifiable execution, Palantir-style operational ontology, and approval layer for AI coding agents."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
@@ -55,3 +55,6 @@ hermes-worker = "hermes.worker:main"
 
 [tool.setuptools.packages.find]
 include = ["hermes*", "assurance*"]
+
+[tool.setuptools.package-data]
+hermes = ["static/*.html"]

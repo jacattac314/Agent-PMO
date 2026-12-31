@@ -8,29 +8,40 @@ import datetime as dt
 import html
 import json
 import os
+import re
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
 
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from hermes.antigravity_adapter import AntigravityAdapter
+from hermes.approvals.gate import evaluate_merge_policy
 from hermes.checklist import ChecklistEngine, VALID_CHECKLIST_AGENTS, VALID_CHECKLIST_STATUSES
 from hermes.dispatcher import NodeDispatcher
 from hermes.events import EventBus
 from hermes.github_readonly import GitHubReadOnlyClient
 from hermes.heartbeat import HeartbeatScheduler
+from hermes.kernel.ontology import OntologyLink, OntologyObject, OntologyStore
+from hermes.kernel.redaction import redact_structure
+from hermes.kernel.worktree import git_summary, merge_preflight, run_git
 from hermes.mcp_hub import HermesMCPGateway, build_external_mcp_configs
 from hermes.notifications import NotificationDispatcher
 from hermes.ops_brief import build_brief, send_digest
 from hermes.pmo import load_config, make_controller
-from hermes.kernel.ontology import OntologyStore
 from hermes.policy import (
     ACTION_REGISTRY,
     AGENT_ACTORS,
     ActionProposal,
+    Decision,
     PolicyEngine,
     PolicyRequest,
     State,
@@ -168,6 +179,7 @@ def create_hub_app(
     clock: Any = None,
     ontology_path: Path | str | None = None,
     ledger_path: Path | str | None = None,
+    repo_path: Path | str | None = None,
 ) -> FastAPI:
     hub_store = store or HermesStore(":memory:")
     hub_store.recover_on_startup()
@@ -1210,6 +1222,7 @@ def create_hub_app(
     )
     eff_ontology_path = Path(ontology_path).expanduser().resolve() if ontology_path else (default_state_dir / "ontology.jsonl")
     eff_ledger_path = Path(ledger_path).expanduser().resolve() if ledger_path else (default_state_dir / "runs.jsonl")
+    eff_repo_path = Path(repo_path).expanduser().resolve() if repo_path else None
     _ont_cache: dict[str, Any] = {"sig": None, "store": None}
 
     def _get_ontology_store() -> OntologyStore:
@@ -1224,6 +1237,39 @@ def create_hub_app(
         _ont_cache["sig"] = sig
         _ont_cache["store"] = loaded
         return loaded
+
+    def _invalidate_ontology_cache() -> None:
+        _ont_cache["sig"] = None
+        _ont_cache["store"] = None
+
+    def _list_live_hermes_branches(target_repo: Path | None) -> set[str]:
+        if target_repo is None or not target_repo.is_dir():
+            return set()
+        proc = run_git(target_repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/hermes/")
+        if proc.returncode != 0:
+            return set()
+        return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+
+    def _resolve_run_repo(repo_name: str | None) -> Path:
+        if eff_repo_path is not None and eff_repo_path.is_dir():
+            if not repo_name or eff_repo_path.name == repo_name:
+                return eff_repo_path
+        if repo_name:
+            return _resolve_project_or_403(repo_name)
+        raise HTTPException(status_code=400, detail="target repository not configured (start hub with --repo)")
+
+    def _append_run_ledger(entry: dict[str, Any]) -> None:
+        eff_ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        line = json.dumps(redact_structure(entry, strip_sensitive_keys=True), sort_keys=True) + "\n"
+        with eff_ledger_path.open("a", encoding="utf-8") as fh:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.write(line)
+                fh.flush()
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
     @app.get("/api/ontology")
     def get_ontology_snapshot(
@@ -1286,12 +1332,232 @@ def create_hub_app(
                     if isinstance(rec, dict):
                         all_runs.append(rec)
         total_count = len(all_runs)
-        runs = list(reversed(all_runs[-limit:]))
+        latest_status: dict[str, str] = {}
+        for rec in all_runs:
+            tid = rec.get("task_id")
+            if isinstance(tid, str) and tid:
+                latest_status[tid] = str(rec.get("status") or rec.get("outcome") or "")
+        live_branches = _list_live_hermes_branches(eff_repo_path)
+        runs: list[dict[str, Any]] = []
+        for rec in reversed(all_runs[-limit:]):
+            item = dict(rec)
+            branch = str(item.get("branch") or "")
+            tid = str(item.get("task_id") or "")
+            avail = bool(branch and branch in live_branches)
+            cur_st = latest_status.get(tid, str(item.get("status") or ""))
+            item["branch_available"] = avail
+            item["can_approve_merge"] = bool(avail and cur_st in ("verified_unmerged", "merge_blocked"))
+            runs.append(item)
         return {
             "runs": runs,
             "count": len(runs),
             "total_count": total_count,
             "sandbox": detect_sandbox_runtime(),
+        }
+
+    @app.post("/api/runs/{task_id}/approve-merge")
+    def approve_and_merge_run(
+        task_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", task_id):
+            raise HTTPException(status_code=400, detail="invalid task_id format")
+        ont = _get_ontology_store()
+        wt_obj = ont.get_object(f"wt:{task_id}")
+        verdict_obj = ont.get_object(f"verdict:{task_id}")
+        if wt_obj is None or verdict_obj is None:
+            raise HTTPException(status_code=404, detail=f"verified worktree/verdict not found for '{task_id}'")
+        v_props = verdict_obj.get("properties") or {}
+        wt_props = wt_obj.get("properties") or {}
+        branch = str(wt_props.get("branch") or "").strip()
+        if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
+            raise HTTPException(status_code=403, detail="refusing to merge non-hermes branch")
+
+        # Authoritative governed action check (never trusts client-supplied verdict fields).
+        decision = evaluate_action(
+            ActionProposal(
+                action_type="ApproveAndMerge",
+                actor=actor,
+                target_id=f"wt:{task_id}",
+                params={
+                    "verdict_status": v_props.get("status"),
+                    "secret_findings": v_props.get("secret_findings"),
+                    "approved": True,
+                },
+            )
+        )
+        if not decision.allowed:
+            raise HTTPException(status_code=403, detail=decision.reason)
+
+        repo_name = ""
+        base_branch = ""
+        try:
+            graph = ont.lineage(f"task:{task_id}")
+            for obj in graph.get("objects", []):
+                if obj.get("object_type") == "Repository":
+                    r_props = obj.get("properties") or {}
+                    repo_name = str(r_props.get("name") or "")
+                    base_branch = str(r_props.get("base_branch") or "")
+                    break
+        except KeyError:
+            pass
+        target_repo = _resolve_run_repo(repo_name or None)
+        pol_decision, pol_reason = evaluate_merge_policy(project=target_repo.name, repo_path=target_repo)
+        if pol_decision == Decision.DENY:
+            raise HTTPException(status_code=403, detail=pol_reason)
+
+        if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode != 0:
+            raise HTTPException(status_code=404, detail=f"verified branch '{branch}' does not exist locally")
+
+        summary = git_summary(target_repo)
+        eff_base_branch = base_branch or str(summary.get("branch") or "")
+        if not eff_base_branch or eff_base_branch == "HEAD":
+            raise HTTPException(status_code=409, detail="base repository is in detached HEAD state; checkout a branch before merging")
+        if run_git(target_repo, "status", "--porcelain").stdout.strip():
+            raise HTTPException(status_code=409, detail="base repository has uncommitted changes; commit or stash before merging")
+
+        preflight = merge_preflight(target_repo, eff_base_branch, branch)
+        if not preflight.get("clean"):
+            conflicts = ", ".join(preflight.get("conflicts") or [])
+            raise HTTPException(status_code=409, detail=f"merge conflict preflight failed: {conflicts}")
+
+        co = run_git(target_repo, "checkout", eff_base_branch)
+        if co.returncode != 0:
+            raise HTTPException(status_code=409, detail=f"failed to checkout {eff_base_branch}: {co.stderr.strip()[:200]}")
+        mg = run_git(target_repo, "merge", "--no-ff", branch, "-m", f"Hermes verified merge ({task_id})")
+        if mg.returncode != 0:
+            run_git(target_repo, "merge", "--abort")
+            raise HTTPException(status_code=409, detail=f"git merge failed: {mg.stderr.strip()[:200]}")
+        if run_git(target_repo, "merge-base", "--is-ancestor", branch, eff_base_branch).returncode != 0:
+            raise HTTPException(status_code=500, detail=f"post-merge check failed: {eff_base_branch} does not contain {branch}")
+        head_sha = run_git(target_repo, "rev-parse", "HEAD").stdout.strip()
+        run_git(target_repo, "branch", "-d", branch)
+
+        apr_id = f"approval:console-{uuid.uuid4().hex[:8]}"
+        ont.put_object(
+            OntologyObject(
+                "ApprovalAction",
+                apr_id,
+                {"action_type": "ApproveAndMerge", "actor": actor, "approved": True, "reason": "approved via Ops Console"},
+            )
+        )
+        ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
+        commit_oid = f"commit:{head_sha[:12]}"
+        ont.put_object(
+            OntologyObject(
+                "MergedCommit",
+                commit_oid,
+                {"commit_sha": head_sha, "branch": eff_base_branch, "merged": True},
+            )
+        )
+        ont.put_link(OntologyLink("produces", apr_id, commit_oid))
+        _invalidate_ontology_cache()
+        _append_run_ledger(
+            {
+                "task_id": task_id,
+                "repo": target_repo.name,
+                "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "outcome": "verified",
+                "status": "merged",
+                "commit_sha": head_sha,
+                "branch": branch,
+                "branch_preserved": False,
+                "approval_id": apr_id,
+                "actor": actor,
+            }
+        )
+        hub_store.append_audit(
+            event_type="run_approved_merged",
+            actor=actor,
+            details={"task_id": task_id, "branch": branch, "commit_sha": head_sha, "repo": target_repo.name},
+        )
+        return {
+            "ok": True,
+            "task_id": task_id,
+            "status": "merged",
+            "commit_sha": head_sha,
+            "branch": branch,
+            "actor": actor,
+        }
+
+    @app.post("/api/runs/{task_id}/discard")
+    def discard_run_branch(
+        task_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", task_id):
+            raise HTTPException(status_code=400, detail="invalid task_id format")
+        decision = evaluate_action(ActionProposal("DiscardWorktree", actor=actor, target_id=f"wt:{task_id}", params={}))
+        if not decision.allowed:
+            raise HTTPException(status_code=403, detail=decision.reason)
+
+        ont = _get_ontology_store()
+        wt_obj = ont.get_object(f"wt:{task_id}")
+        if wt_obj is None:
+            raise HTTPException(status_code=404, detail=f"worktree not found for '{task_id}'")
+        branch = str((wt_obj.get("properties") or {}).get("branch") or "").strip()
+        if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
+            raise HTTPException(status_code=403, detail="refusing to discard non-hermes branch")
+
+        repo_name = ""
+        try:
+            graph = ont.lineage(f"task:{task_id}")
+            for obj in graph.get("objects", []):
+                if obj.get("object_type") == "Repository":
+                    repo_name = str((obj.get("properties") or {}).get("name") or "")
+                    break
+        except KeyError:
+            pass
+        target_repo = _resolve_run_repo(repo_name or None)
+        deleted = False
+        if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode == 0:
+            del_res = run_git(target_repo, "branch", "-D", branch)
+            if del_res.returncode != 0:
+                raise HTTPException(status_code=409, detail=f"failed to delete branch {branch}: {del_res.stderr.strip()[:200]}")
+            deleted = True
+
+        apr_id = f"approval:discard-{uuid.uuid4().hex[:8]}"
+        ont.put_object(
+            OntologyObject(
+                "ApprovalAction",
+                apr_id,
+                {"action_type": "DiscardWorktree", "actor": actor, "approved": False, "reason": "discarded via Ops Console"},
+            )
+        )
+        if ont.get_object(f"verdict:{task_id}") is not None:
+            ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
+        _invalidate_ontology_cache()
+        _append_run_ledger(
+            {
+                "task_id": task_id,
+                "repo": target_repo.name,
+                "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "outcome": "discarded",
+                "status": "discarded",
+                "branch": branch,
+                "branch_preserved": False,
+                "approval_id": apr_id,
+                "actor": actor,
+            }
+        )
+        hub_store.append_audit(
+            event_type="run_discarded",
+            actor=actor,
+            details={"task_id": task_id, "branch": branch, "deleted": deleted, "repo": target_repo.name},
+        )
+        return {
+            "ok": True,
+            "task_id": task_id,
+            "status": "discarded",
+            "branch": branch,
+            "deleted": deleted,
+            "actor": actor,
         }
 
     @app.post("/api/actions/evaluate")
@@ -1416,10 +1682,11 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entry
         if origin not in allowed_origins:
             allowed_origins.append(origin)
 
+    eff_repo = args.repo.strip() or None
     eff_ontology = args.ontology.strip() or None
     eff_ledger = args.ledger.strip() or None
-    if args.repo.strip() and (not eff_ontology or not eff_ledger):
-        repo_cfg = load_repo_config(args.repo.strip())
+    if eff_repo and (not eff_ontology or not eff_ledger):
+        repo_cfg = load_repo_config(eff_repo)
         eff_ontology = eff_ontology or repo_cfg.ontology
         eff_ledger = eff_ledger or repo_cfg.ledger
 
@@ -1438,6 +1705,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entry
         allow_unauthenticated=args.allow_insecure_no_auth,
         ontology_path=eff_ontology,
         ledger_path=eff_ledger,
+        repo_path=eff_repo,
     )
     beat = app.state.heartbeat
 

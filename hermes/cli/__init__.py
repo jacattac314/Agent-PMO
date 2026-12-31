@@ -1,10 +1,11 @@
-"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `verify`, `lineage`, `packet`, `status`)."""
+"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `verify`, `lineage`, `console`, `packet`, `status`)."""
 
 from __future__ import annotations
 
 import argparse
 from typing import Sequence
 
+from hermes.cli.console_cmd import run_console_command
 from hermes.cli.init_cmd import run_init_command
 from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.packet_cmd import run_packet_command
@@ -58,6 +59,15 @@ def build_parser() -> argparse.ArgumentParser:
     lin_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL file path")
     lin_p.add_argument("--json", dest="as_json", action="store_true")
 
+    con_p = sub.add_parser("console", help="Launch the live Foundry Operations Console (/ops) for this repository.")
+    con_p.add_argument("--repo", default=".", help="Target repository path (default: current directory)")
+    con_p.add_argument("--host", default="127.0.0.1")
+    con_p.add_argument("--port", type=int, default=8765)
+    con_p.add_argument("--db", default=None, help="SQLite hub database path (default: <repo>/.hermes/hub.sqlite)")
+    con_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL path")
+    con_p.add_argument("--ledger", default=None, help="Explicit run ledger JSONL path")
+    con_p.add_argument("--allow-insecure-no-auth", action="store_true", help="Local dev only: run without HERMES_ACCESS_TOKEN")
+
     pkt_p = sub.add_parser("packet", help="Build a bounded <=8 KB context packet for a fresh agent window.")
     pkt_p.add_argument("goal", help="Task goal or objective description")
     pkt_p.add_argument("--repo", default=".", help="Target git repository path")
@@ -105,6 +115,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             repo=args.repo,
             ontology_file=args.ontology,
             as_json=args.as_json,
+        )
+    if args.command == "console":
+        return run_console_command(
+            repo=args.repo,
+            host=args.host,
+            port=args.port,
+            db=args.db,
+            ontology=args.ontology,
+            ledger=args.ledger,
+            allow_insecure_no_auth=args.allow_insecure_no_auth,
         )
     if args.command == "packet":
         return run_packet_command(

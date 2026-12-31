@@ -412,6 +412,131 @@ class PalantirOntologyAndActionsTests(unittest.TestCase):
             server.should_exit = True
             th.join(timeout=2)
 
+    def test_ops_console_interactive_approve_merge_and_discard_end_to_end(self) -> None:
+        try:
+            import uvicorn
+            from hermes.hub import create_hub_app
+            from hermes.storage import HermesStore
+        except ImportError:
+            self.skipTest("fastapi/uvicorn not installed")
+
+        repo = self.tmp / "console_app"
+        repo.mkdir()
+        (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        (repo / "test_calc.py").write_text(
+            "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self): self.assertEqual(add(2, 3), 5)\n",
+            encoding="utf-8",
+        )
+        (repo / ".gitignore").write_text(".hermes/\n", encoding="utf-8")
+        for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "init"]):
+            subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", *args], cwd=repo, check=True, capture_output=True)
+
+        ont_path = repo / ".hermes" / "ontology.jsonl"
+        led_path = repo / ".hermes" / "runs.jsonl"
+        fix = self.tmp / "fix_console.py"
+        fix.write_text("from pathlib import Path\nPath('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n", encoding="utf-8")
+
+        def run_unmerged(title: str) -> dict:
+            c, out, _ = _run_cli([
+                "run", title, "--repo", str(repo), "--exec", f"{sys.executable} {fix}",
+                "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+                "--sandbox", "off", "--approve", "no",
+                "--ledger", str(led_path), "--ontology", str(ont_path), "--json",
+            ])
+            self.assertEqual(c, 0, out)
+            return json.loads(out)
+
+        r1 = run_unmerged("Deferred fix 1 for console merge")
+        r2 = run_unmerged("Deferred fix 2 for console discard")
+        self.assertEqual(r1["status"], "verified_unmerged")
+        self.assertTrue(r1["branch_preserved"])
+        self.assertIn("a - b", (repo / "calc.py").read_text(encoding="utf-8"))
+
+        # Record a rejected verdict to verify approve-merge fails closed with 403.
+        record_run_lineage(
+            ont_path, repo_name=repo.name, base_branch="main", task_id="run-rej1",
+            task_title="Rejected task", wt_branch="hermes/exec-run-rej1-a1", base_commit="1111111",
+            agent_name="exec", agent_exit=1, sandbox_backend="none",
+            verdict_status="rejected", secret_findings=1, problems=["secret"],
+        )
+
+        token = "console-op-token-789"
+        port = _free_port()
+        app = create_hub_app(
+            store=HermesStore(self.tmp / "console_hub.db"),
+            allowed_roots=[self.tmp],
+            operator_token=token,
+            allowed_origins=[f"http://127.0.0.1:{port}"],
+            heartbeat_scheduler_enabled=False,
+            ontology_path=ont_path,
+            ledger_path=led_path,
+            repo_path=repo,
+        )
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+        th = threading.Thread(target=server.run, daemon=True)
+        th.start()
+        base_url = f"http://127.0.0.1:{port}"
+        headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+        try:
+            for _ in range(40):
+                try:
+                    with urllib.request.urlopen(f"{base_url}/ops", timeout=1) as r:
+                        html = r.read().decode("utf-8")
+                        self.assertIn("approve-merge", html)
+                        self.assertIn("discard", html)
+                        break
+                except Exception:
+                    time.sleep(0.05)
+
+            # 1. GET /api/runs marks both verified_unmerged branches as ready to approve & merge.
+            with urllib.request.urlopen(urllib.request.Request(f"{base_url}/api/runs", headers=headers), timeout=2) as r:
+                runs_data = json.loads(r.read().decode("utf-8"))
+            by_id = {row["task_id"]: row for row in runs_data["runs"]}
+            self.assertTrue(by_id[r1["task_id"]]["can_approve_merge"])
+            self.assertTrue(by_id[r2["task_id"]]["can_approve_merge"])
+
+            # 2. Rejected verdict cannot be merged via API (403).
+            with self.assertRaises(urllib.error.HTTPError) as ctx403:
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base_url}/api/runs/run-rej1/approve-merge", data=b"{}", headers=headers, method="POST"),
+                    timeout=2,
+                )
+            self.assertEqual(ctx403.exception.code, 403)
+
+            # 3. Dirty base repo returns 409 and preserves the verified branch.
+            (repo / "dirty.tmp").write_text("unsaved", encoding="utf-8")
+            with self.assertRaises(urllib.error.HTTPError) as ctx409:
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base_url}/api/runs/{r1['task_id']}/approve-merge", data=b"{}", headers=headers, method="POST"),
+                    timeout=2,
+                )
+            self.assertEqual(ctx409.exception.code, 409)
+            (repo / "dirty.tmp").unlink()
+
+            # 4. Clean Approve & Merge merges r1 into main and records ApprovalAction + MergedCommit.
+            req_m = urllib.request.Request(f"{base_url}/api/runs/{r1['task_id']}/approve-merge", data=b"{}", headers=headers, method="POST")
+            with urllib.request.urlopen(req_m, timeout=5) as r:
+                merged_out = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(merged_out["ok"])
+            self.assertEqual(merged_out["status"], "merged")
+            self.assertIn("a + b", (repo / "calc.py").read_text(encoding="utf-8"))
+
+            # 5. Discard deletes r2's branch and updates ontology + ledger.
+            req_d = urllib.request.Request(f"{base_url}/api/runs/{r2['task_id']}/discard", data=b"{}", headers=headers, method="POST")
+            with urllib.request.urlopen(req_d, timeout=5) as r:
+                disc_out = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(disc_out["ok"])
+            self.assertEqual(disc_out["status"], "discarded")
+            self.assertTrue(disc_out["deleted"])
+
+            # 6. Neither r1 nor r2 is pending anymore in /api/runs.
+            with urllib.request.urlopen(urllib.request.Request(f"{base_url}/api/runs", headers=headers), timeout=2) as r:
+                after = json.loads(r.read().decode("utf-8"))
+            self.assertFalse(any(row["can_approve_merge"] for row in after["runs"]))
+        finally:
+            server.should_exit = True
+            th.join(timeout=2)
+
 
 if __name__ == "__main__":
     unittest.main()

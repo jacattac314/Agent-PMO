@@ -1242,13 +1242,19 @@ def create_hub_app(
         _ont_cache["sig"] = None
         _ont_cache["store"] = None
 
-    def _list_live_hermes_branches(target_repo: Path | None) -> set[str]:
+    def _list_live_hermes_branches(target_repo: Path | None) -> dict[str, str]:
         if target_repo is None or not target_repo.is_dir():
-            return set()
-        proc = run_git(target_repo, "for-each-ref", "--format=%(refname:short)", "refs/heads/hermes/")
+            return {}
+        proc = run_git(target_repo, "for-each-ref", "--format=%(refname:short)\t%(objectname)", "refs/heads/hermes/")
         if proc.returncode != 0:
-            return set()
-        return {line.strip() for line in proc.stdout.splitlines() if line.strip()}
+            return {}
+        out: dict[str, str] = {}
+        for line in proc.stdout.splitlines():
+            if "\t" in line:
+                name, sha = line.split("\t", 1)
+                if name.strip() and sha.strip():
+                    out[name.strip()] = sha.strip()
+        return out
 
     def _resolve_run_repo(repo_name: str | None) -> Path:
         if eff_repo_path is not None and eff_repo_path.is_dir():
@@ -1343,10 +1349,14 @@ def create_hub_app(
             item = dict(rec)
             branch = str(item.get("branch") or "")
             tid = str(item.get("task_id") or "")
-            avail = bool(branch and branch in live_branches)
+            verified_commit = str(item.get("verified_commit") or "").strip()
+            tip_sha = live_branches.get(branch, "")
+            avail = bool(tip_sha)
+            tip_matches = bool(verified_commit and tip_sha == verified_commit)
             cur_st = latest_status.get(tid, str(item.get("status") or ""))
             item["branch_available"] = avail
-            item["can_approve_merge"] = bool(avail and cur_st in ("verified_unmerged", "merge_blocked"))
+            item["branch_tip_matches_verified"] = tip_matches
+            item["can_approve_merge"] = bool(avail and tip_matches and cur_st in ("verified_unmerged", "merge_blocked"))
             runs.append(item)
         return {
             "runs": runs,
@@ -1392,15 +1402,26 @@ def create_hub_app(
         if not decision.allowed:
             raise HTTPException(status_code=403, detail=decision.reason)
 
+        # Bind deferred approval to the exact verified commit SHA and per-run target branch.
+        verified_commit = str(v_props.get("verified_commit") or wt_props.get("verified_commit") or "").strip()
+        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", verified_commit):
+            raise HTTPException(
+                status_code=409,
+                detail="run does not record a pinned verified commit SHA; re-verify before merging",
+            )
+        eff_base_branch = str(wt_props.get("base_branch") or "").strip()
+        if not eff_base_branch or eff_base_branch == "HEAD" or ".." in eff_base_branch or eff_base_branch.startswith("-"):
+            raise HTTPException(
+                status_code=409,
+                detail="run does not record a valid per-run target branch (base_branch); cannot merge safely",
+            )
+
         repo_name = ""
-        base_branch = ""
         try:
             graph = ont.lineage(f"task:{task_id}")
             for obj in graph.get("objects", []):
                 if obj.get("object_type") == "Repository":
-                    r_props = obj.get("properties") or {}
-                    repo_name = str(r_props.get("name") or "")
-                    base_branch = str(r_props.get("base_branch") or "")
+                    repo_name = str((obj.get("properties") or {}).get("name") or "")
                     break
         except KeyError:
             pass
@@ -1409,39 +1430,73 @@ def create_hub_app(
         if pol_decision == Decision.DENY:
             raise HTTPException(status_code=403, detail=pol_reason)
 
-        if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode != 0:
+        if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{eff_base_branch}").returncode != 0:
+            raise HTTPException(status_code=409, detail=f"recorded target branch '{eff_base_branch}' does not exist locally")
+
+        tip_proc = run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}")
+        if tip_proc.returncode != 0:
             raise HTTPException(status_code=404, detail=f"verified branch '{branch}' does not exist locally")
+        tip_sha = tip_proc.stdout.strip()
+        if tip_sha != verified_commit:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"branch '{branch}' tip ({tip_sha[:12]}) no longer matches verified commit "
+                    f"({verified_commit[:12]}); refusing to merge unverified commits"
+                ),
+            )
+        if run_git(target_repo, "rev-parse", "--verify", f"{verified_commit}^{{commit}}").returncode != 0:
+            raise HTTPException(status_code=409, detail=f"verified commit '{verified_commit[:12]}' not found in repository")
 
         summary = git_summary(target_repo)
-        eff_base_branch = base_branch or str(summary.get("branch") or "")
-        if not eff_base_branch or eff_base_branch == "HEAD":
-            raise HTTPException(status_code=409, detail="base repository is in detached HEAD state; checkout a branch before merging")
+        current_branch = str(summary.get("branch") or "")
+        if not current_branch or current_branch == "HEAD":
+            raise HTTPException(
+                status_code=409,
+                detail=f"base repository is in detached HEAD state; checkout '{eff_base_branch}' before merging",
+            )
+        if current_branch != eff_base_branch:
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"repository is currently on '{current_branch}', but this run targets '{eff_base_branch}'; "
+                    f"checkout '{eff_base_branch}' before approving"
+                ),
+            )
         if run_git(target_repo, "status", "--porcelain").stdout.strip():
             raise HTTPException(status_code=409, detail="base repository has uncommitted changes; commit or stash before merging")
 
-        preflight = merge_preflight(target_repo, eff_base_branch, branch)
+        preflight = merge_preflight(target_repo, eff_base_branch, verified_commit)
         if not preflight.get("clean"):
             conflicts = ", ".join(preflight.get("conflicts") or [])
             raise HTTPException(status_code=409, detail=f"merge conflict preflight failed: {conflicts}")
 
-        co = run_git(target_repo, "checkout", eff_base_branch)
-        if co.returncode != 0:
-            raise HTTPException(status_code=409, detail=f"failed to checkout {eff_base_branch}: {co.stderr.strip()[:200]}")
-        mg = run_git(target_repo, "merge", "--no-ff", branch, "-m", f"Hermes verified merge ({task_id})")
+        mg = run_git(target_repo, "merge", "--no-ff", verified_commit, "-m", f"Hermes verified merge ({task_id})")
         if mg.returncode != 0:
             run_git(target_repo, "merge", "--abort")
             raise HTTPException(status_code=409, detail=f"git merge failed: {mg.stderr.strip()[:200]}")
-        if run_git(target_repo, "merge-base", "--is-ancestor", branch, eff_base_branch).returncode != 0:
-            raise HTTPException(status_code=500, detail=f"post-merge check failed: {eff_base_branch} does not contain {branch}")
+        if run_git(target_repo, "merge-base", "--is-ancestor", verified_commit, eff_base_branch).returncode != 0:
+            raise HTTPException(
+                status_code=500,
+                detail=f"post-merge check failed: {eff_base_branch} does not contain verified commit {verified_commit[:12]}",
+            )
         head_sha = run_git(target_repo, "rev-parse", "HEAD").stdout.strip()
-        run_git(target_repo, "branch", "-d", branch)
+        # Atomically delete the preserved branch only if it still points to the verified commit.
+        run_git(target_repo, "update-ref", "-d", f"refs/heads/{branch}", verified_commit)
 
         apr_id = f"approval:console-{uuid.uuid4().hex[:8]}"
         ont.put_object(
             OntologyObject(
                 "ApprovalAction",
                 apr_id,
-                {"action_type": "ApproveAndMerge", "actor": actor, "approved": True, "reason": "approved via Ops Console"},
+                {
+                    "action_type": "ApproveAndMerge",
+                    "actor": actor,
+                    "approved": True,
+                    "verified_commit": verified_commit,
+                    "base_branch": eff_base_branch,
+                    "reason": "approved via Ops Console",
+                },
             )
         )
         ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
@@ -1450,7 +1505,12 @@ def create_hub_app(
             OntologyObject(
                 "MergedCommit",
                 commit_oid,
-                {"commit_sha": head_sha, "branch": eff_base_branch, "merged": True},
+                {
+                    "commit_sha": head_sha,
+                    "verified_commit": verified_commit,
+                    "branch": eff_base_branch,
+                    "merged": True,
+                },
             )
         )
         ont.put_link(OntologyLink("produces", apr_id, commit_oid))
@@ -1459,10 +1519,12 @@ def create_hub_app(
             {
                 "task_id": task_id,
                 "repo": target_repo.name,
+                "base_branch": eff_base_branch,
                 "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                 "outcome": "verified",
                 "status": "merged",
                 "commit_sha": head_sha,
+                "verified_commit": verified_commit,
                 "branch": branch,
                 "branch_preserved": False,
                 "approval_id": apr_id,
@@ -1472,12 +1534,21 @@ def create_hub_app(
         hub_store.append_audit(
             event_type="run_approved_merged",
             actor=actor,
-            details={"task_id": task_id, "branch": branch, "commit_sha": head_sha, "repo": target_repo.name},
+            details={
+                "task_id": task_id,
+                "branch": branch,
+                "base_branch": eff_base_branch,
+                "verified_commit": verified_commit,
+                "commit_sha": head_sha,
+                "repo": target_repo.name,
+            },
         )
         return {
             "ok": True,
             "task_id": task_id,
             "status": "merged",
+            "base_branch": eff_base_branch,
+            "verified_commit": verified_commit,
             "commit_sha": head_sha,
             "branch": branch,
             "actor": actor,

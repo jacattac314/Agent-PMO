@@ -513,13 +513,51 @@ class PalantirOntologyAndActionsTests(unittest.TestCase):
             self.assertEqual(ctx409.exception.code, 409)
             (repo / "dirty.tmp").unlink()
 
-            # 4. Clean Approve & Merge merges r1 into main and records ApprovalAction + MergedCommit.
+            # 3b. Switching to an unrelated branch returns 409 and never merges into the wrong branch (Codex P1 #2).
+            subprocess.run(["git", "checkout", "-q", "-b", "other-feature"], cwd=repo, check=True, capture_output=True)
+            with self.assertRaises(urllib.error.HTTPError) as ctx_wrong_br:
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base_url}/api/runs/{r1['task_id']}/approve-merge", data=b"{}", headers=headers, method="POST"),
+                    timeout=2,
+                )
+            self.assertEqual(ctx_wrong_br.exception.code, 409)
+            self.assertIn("a - b", (repo / "calc.py").read_text(encoding="utf-8"))
+            subprocess.run(["git", "checkout", "-q", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "branch", "-q", "-D", "other-feature"], cwd=repo, check=True, capture_output=True)
+
+            # 4. Clean Approve & Merge on the recorded base_branch merges pinned verified_commit into main.
             req_m = urllib.request.Request(f"{base_url}/api/runs/{r1['task_id']}/approve-merge", data=b"{}", headers=headers, method="POST")
             with urllib.request.urlopen(req_m, timeout=5) as r:
                 merged_out = json.loads(r.read().decode("utf-8"))
             self.assertTrue(merged_out["ok"])
             self.assertEqual(merged_out["status"], "merged")
+            self.assertEqual(merged_out["base_branch"], "main")
+            self.assertEqual(merged_out["verified_commit"], r1["verified_commit"])
             self.assertIn("a + b", (repo / "calc.py").read_text(encoding="utf-8"))
+
+            # 4b. Adding an unverified commit to r2's preserved branch must fail closed with 409 (Codex P1 #1).
+            subprocess.run(["git", "checkout", "-q", r2["branch"]], cwd=repo, check=True, capture_output=True)
+            (repo / "unverified.txt").write_text("sneaky unverified change\n", encoding="utf-8")
+            subprocess.run(
+                ["git", "-c", "user.name=T", "-c", "user.email=t@t", "add", "unverified.txt"],
+                cwd=repo, check=True, capture_output=True,
+            )
+            subprocess.run(
+                ["git", "-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qm", "unverified extra commit"],
+                cwd=repo, check=True, capture_output=True,
+            )
+            subprocess.run(["git", "checkout", "-q", "main"], cwd=repo, check=True, capture_output=True)
+            with urllib.request.urlopen(urllib.request.Request(f"{base_url}/api/runs", headers=headers), timeout=2) as r:
+                tampered_runs = {row["task_id"]: row for row in json.loads(r.read().decode("utf-8"))["runs"]}
+            self.assertFalse(tampered_runs[r2["task_id"]]["branch_tip_matches_verified"])
+            self.assertFalse(tampered_runs[r2["task_id"]]["can_approve_merge"])
+            with self.assertRaises(urllib.error.HTTPError) as ctx_tampered:
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base_url}/api/runs/{r2['task_id']}/approve-merge", data=b"{}", headers=headers, method="POST"),
+                    timeout=2,
+                )
+            self.assertEqual(ctx_tampered.exception.code, 409)
+            self.assertFalse((repo / "unverified.txt").exists())
 
             # 5. Discard deletes r2's branch and updates ontology + ledger.
             req_d = urllib.request.Request(f"{base_url}/api/runs/{r2['task_id']}/discard", data=b"{}", headers=headers, method="POST")
@@ -536,6 +574,29 @@ class PalantirOntologyAndActionsTests(unittest.TestCase):
         finally:
             server.should_exit = True
             th.join(timeout=2)
+
+    def test_snapshot_worktree_captures_same_size_same_mtime_edits(self) -> None:
+        import os
+        from hermes.kernel.worktree import create_task_worktree, remove_task_worktree, run_git, snapshot_worktree
+
+        repo = self.tmp / "racy_repo"
+        repo.mkdir()
+        (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "init"]):
+            subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", *args], cwd=repo, check=True, capture_output=True)
+
+        spec = create_task_worktree(repo, "racy-snap", attempt_no=1)
+        try:
+            p = spec.worktree_dir / "calc.py"
+            st = p.stat()
+            # Same 32-byte length and forced-older mtime to reproduce racy-git stat cache aliasing.
+            p.write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+            sha = snapshot_worktree(spec.worktree_dir)
+            diff_stat = run_git(spec.worktree_dir, "diff", "--stat", spec.base_commit, sha).stdout.strip()
+            self.assertIn("calc.py", diff_stat)
+        finally:
+            remove_task_worktree(spec, delete_branch=True)
 
 
 if __name__ == "__main__":

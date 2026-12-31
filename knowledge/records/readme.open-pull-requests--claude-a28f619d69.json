@@ -1,0 +1,24 @@
+{
+  "topic": "readme.open-pull-requests",
+  "kind": "defect",
+  "value": "20 and 29 conflict",
+  "claim": "PRs 20 and 29 both rewrite README.md and conflict with each other. PR 20 also edits STATE.json and MEMORY.md, which the check on pull requests now refuses.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/20",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "git merge-tree of both branches",
+      "result": "Conflict in README.md",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/68e718181c"
+    },
+    {
+      "check": "knowledge.py check --mode pr on PR 20's branch",
+      "result": "Failed on both files",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/20"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -1,0 +1,19 @@
+{
+  "topic": "benchmark.independent",
+  "kind": "decision",
+  "value": "parked",
+  "claim": "The paired benchmark in PR 26 waits until there are real controller runs to compare. Its branch is kept.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/26",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read the closing comment",
+      "result": "Closed as deferred until real paired runs exist",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/26"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

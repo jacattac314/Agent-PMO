@@ -1,0 +1,19 @@
+{
+  "topic": "ontology.repository-identity",
+  "kind": "defect",
+  "value": "folder name only",
+  "claim": "The ontology names a repository by its folder. Two repositories with the same folder name that share one ontology file are treated as one. The default file inside each repository is not affected.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/24#discussion_r5091682561",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "hermes run in two repositories called api, on main and develop, with one --ontology file",
+      "result": "Both were saved as repo:api",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

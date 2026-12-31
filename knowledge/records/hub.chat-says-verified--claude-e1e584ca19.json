@@ -1,0 +1,23 @@
+{
+  "topic": "hub.chat-says-verified",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. A chat reply is labelled unverified unless a check ran and passed.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_router_verification",
+      "result": "Passed on main",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [
+    "delivery.reply-as-proof"
+  ],
+  "supersedes": [
+    "hub.chat-says-verified--claude-b65dd9a6fc"
+  ]
+}

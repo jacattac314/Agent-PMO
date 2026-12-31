@@ -1,0 +1,26 @@
+{
+  "topic": "pull-requests.closed",
+  "kind": "decision",
+  "value": "1 to 8, 17 to 19, 21, 22, 24 to 26",
+  "claim": "Closed without merging, with every branch kept. The closing comments say the owner approved it. PR 27 contains the fixes from 18 and 25. PRs 17, 19, 21 and 22 were cut to keep the core small, and 24 to avoid a second source of truth.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read the state and closing comment of each pull request on GitHub",
+      "result": "All are closed and unmerged",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/24"
+    },
+    {
+      "check": "Compared the branch list on origin",
+      "result": "The branches of 17 to 26 still exist",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/26"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "pull-requests.closed--claude-0729eda724"
+  ]
+}

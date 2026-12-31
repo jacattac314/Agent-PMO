@@ -1,0 +1,21 @@
+{
+  "topic": "hermes.layers",
+  "kind": "decision",
+  "value": "seven one-way layers",
+  "claim": "hermes/ is split into kernel, policy, verify, adapters, approvals, control and cli, and a layer may import only the ones below it. The owner merged this in PR 27. See ADR 0010.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_architecture_boundaries",
+      "result": "Passed on main",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [
+    "hermes.package"
+  ],
+  "supersedes": []
+}

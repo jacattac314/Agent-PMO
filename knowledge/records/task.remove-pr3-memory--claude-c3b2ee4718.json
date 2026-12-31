@@ -1,0 +1,21 @@
+{
+  "topic": "task.remove-pr3-memory",
+  "kind": "task",
+  "value": "done",
+  "claim": "No longer needed. PR 3 was closed, so its copy of the shared memory never reached main.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read PR 3 on GitHub",
+      "result": "Closed on 2026-12-30, not merged",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/3"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.remove-pr3-memory--claude-7ae8c5a2d5"
+  ]
+}

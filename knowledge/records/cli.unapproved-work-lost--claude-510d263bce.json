@@ -1,0 +1,24 @@
+{
+  "topic": "cli.unapproved-work-lost",
+  "kind": "defect",
+  "value": "yes on main",
+  "claim": "When the owner does not approve a verified hermes run, main deletes the branch. Only a loose commit is left, which Git may delete later. PR 29 keeps the branch.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/29",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "hermes run --approve no, then git branch --list 'hermes/*'",
+      "result": "No branch on main",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    },
+    {
+      "check": "The same on PR 29",
+      "result": "The branch is kept",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/68e718181c"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -1,0 +1,19 @@
+{
+  "topic": "worktree.snapshot-misses-edit",
+  "kind": "defect",
+  "value": "unconfirmed",
+  "claim": "PR 29 says a same-size edit made right after a checkout can be left out of the snapshot that gets checked, and changes how it is taken. The problem did not show up here, so treat the fix as a precaution.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/29",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "medium",
+  "evidence": [
+    {
+      "check": "210 same-size edits made right after a commit or checkout, then snapshot_worktree",
+      "result": "None missed on main",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

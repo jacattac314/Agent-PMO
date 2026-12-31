@@ -1,0 +1,26 @@
+{
+  "topic": "memory.records-only-merge",
+  "kind": "defect",
+  "value": "turns main red",
+  "claim": "After a pull request with only records is merged, the shared memory check on main fails until STATE.json and MEMORY.md are rebuilt. A pull request may not contain them, so it takes a direct push to main, or a merge with a failed check.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/23#discussion_r5091447051",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Added a record in a copy of main and ran knowledge.py check --mode main",
+      "result": "Failed: both summaries are out of date",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    },
+    {
+      "check": "Added the rebuilt summaries on a branch and ran check --mode pr",
+      "result": "Failed: generated summaries may not be edited",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [
+    "shared-memory.summaries"
+  ],
+  "supersedes": []
+}

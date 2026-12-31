@@ -1,0 +1,21 @@
+{
+  "topic": "release.2-2",
+  "kind": "fact",
+  "value": "waits for the owner",
+  "claim": "PR 29 holds version 2.2.0: hermes console, approving or discarding a verified run on the /ops page, and a quickstart. Its author reports 11 kinds of tests passing. Merging it does not fix verify.default-base.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/29",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read the GitHub checks at 68e7181",
+      "result": "Nine of ten passed, the Mac tests were still running",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/68e718181c"
+    }
+  ],
+  "depends_on": [
+    "verify.default-base"
+  ],
+  "supersedes": []
+}

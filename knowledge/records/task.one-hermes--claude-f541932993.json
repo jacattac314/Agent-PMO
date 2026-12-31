@@ -1,0 +1,21 @@
+{
+  "topic": "task.one-hermes",
+  "kind": "task",
+  "value": "done",
+  "claim": "Merge the separate Hermes copies into one package. PR 11 did this.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read PR 11 on GitHub and listed hermes/ on main",
+      "result": "Merged on 2026-12-26, and hermes/ is the only package",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.one-hermes--claude-d38387e784"
+  ]
+}

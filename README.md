@@ -1,7 +1,7 @@
 # Agent PMO · Hermes
 
-**An evidence-driven AI delivery control plane for coordinating agents, projects and distributed execution.**
-One request goes in. Hermes picks the agent and the device, holds anything consequential for human approval, and returns one result with evidence.
+**A local-first control plane for coding agents that checks the work instead of trusting the report.**
+If an agent deletes, skips or rewrites a failing test, Hermes runs the original test on its code anyway. Nothing merges until the owner approves it.
 
 ![CI](https://github.com/jacattac314/Agent-PMO/actions/workflows/ci.yml/badge.svg)
 ![License: MIT](https://img.shields.io/badge/License-MIT-0b1727)
@@ -15,17 +15,40 @@ One request goes in. Hermes picks the agent and the device, holds anything conse
 
 ---
 
-## Project at a glance
+## Agents can't pass by changing the tests
 
-Hermes is designed to turn an objective into delegated work, independently verified results and measurable operational improvements. The public repository is a documentation-first portfolio with selected assurance code; the private application is not distributed here.
+An agent can make a failing test pass by editing the test instead of fixing the code. Hermes keeps the tests each task started with. If the agent touches any of them, the originals run again on its code and must pass too.
 
-| Evidence level | Current scope |
-| --- | --- |
-| Public implementation | Assurance gate, research intake and CI workflow |
-| Owner-reported local implementation | Control plane, mobile PWA, security, agent routing and heartbeat pilot |
-| Roadmap | Durable execution history, independent evidence collection, distributed execution and supervisor feedback |
+One test in this repository plays an agent that cheats. It leaves the bug in place and tries five ways to pass:
 
-**Start here:** [Workforce and execution roadmap](docs/architecture/WORKFORCE-AND-EXECUTION-ROADMAP.md) · [System architecture](docs/architecture/HERMES-SYSTEM.md) · [Assurance architecture](docs/architecture/EAC-AEIL.md)
+- replace the failing test with one that always passes
+- change the expected answer to match the bug
+- mark the failing test as skipped
+- put a fixed copy of the code beside the tests, so they check that copy instead
+- remove the test file and add a new one that accepts the bug
+
+Hermes refuses all five and gives this reason:
+
+```text
+The agent changed the tests, and the original ones do not pass (exit 1, 2 tests executed, 1 failed).
+Leave existing tests as they are and add new ones.
+```
+
+A real fix that adds its own tests [still passes](tests/test_review_findings.py).
+
+### Run it yourself
+
+It takes a few seconds and needs no AI account:
+
+```sh
+git clone https://github.com/jacattac314/Agent-PMO.git
+cd Agent-PMO
+python3 -m venv .venv && . .venv/bin/activate
+pip install fastapi uvicorn httpx
+python -m unittest tests.test_review_findings.ControllerFindings.test_weakened_tests_are_never_verified -v
+```
+
+macOS needs nothing else. On Linux, [install the sandbox](docs/execution-controller.md#how-agents-stay-in-their-copy) first. Without it Hermes won't run an agent's tests, so this one fails.
 
 ## The problem
 
@@ -37,92 +60,77 @@ Once work spans several AI agents and several computers, three questions get har
 
 Agent PMO answers them by separating *deciding* (routing, policy, approval) from *doing* (the agents). Agents propose and execute. They never authorize themselves.
 
-## Vision
+## What a task needs to be verified
 
-1. **Intent-in, verified-work-out:** Drop a rough idea into `/home`, pick from recommended choices (or hit Enter), and walk away while Hermes decomposes, executes, and verifies.
-2. **Local-first economics & privacy:** `qwen3:30b` on Apple Silicon (`127.0.0.1:11434`) handles Attempt 1 and routine builds at `$0` marginal cost; hosted subscriptions (`claude`, `codex`, `gemini`) are reserved for Debates and failed-check escalations, with local-only context filtered out.
-3. **Calm Mission Control:** One screen (`/home`) tells you in two seconds what Hermes is working on now, what's up next across all projects, and whether anything needs your approval.
-
-## How it works
-
-> **goal → clarify (or Enter) → local-first build + checks → 1-tap Approve & Merge → notify once**
-
-| Design decision | Why it matters |
-| --- | --- |
-| **Route by active project**, not by the last device used | Work follows the checkout that owns the project, and the device stays visible to the operator. |
-| **Check policy before dispatch**, outside the model | Sensitive actions wait for the operator. Denied, expired or out-of-scope requests never run. A model reply is never authorization. |
-| **Pause when a device is offline** | The job shows as *queued*, not successful, and scope and approval are rechecked before it resumes. |
-| **Lead with the result, attach evidence** | Device, outcome and test evidence are reported separately from the agent's own explanation. |
-| **Subscription-first routing** | Agents run through the official CLIs on existing plans; API keys are stripped from the environment so nothing bills by accident ([ADR 0002](adrs/0002-subscription-first-agent-routing.md)). |
-
-## What's built
-
-All Hermes code in this repository now lives in one package, `hermes/`. [One Hermes](docs/one-hermes.md) lists where each earlier copy went and what is left to port.
-
-Reported as implemented and locally tested in a private codebase on my own hardware (`overseer/hermes_v2/`). These private test results are historical owner-reported evidence, not independently reproducible from this repository. This public repository holds the design, decisions and operating procedures; it is not a hosted service.
-
-| Capability | Where | How it's verified |
+| Rule | How Hermes applies it | Tested in |
 | --- | --- | --- |
-| **Mission Control (`/home`) & Chat PWA** | `app_main.py`, `static/home.html`, `static/index.html` | `pytest` (91/91) + Playwright gates (390 px phone & 1440 px desktop, light/dark, XSS sanitization); Apple-meets-Linear `/home` with Emerald Heartbeat hero, cross-project drag-and-drop, and 1-tap worktree approvals |
-| **Goal Clarify & Local-First Build** | `heartbeat.py`, `checklist.py` | `POST /goals/clarify` + `POST /goals/launch` (Enter-to-launch); Attempt 1 on `qwen3:30b` (`127.0.0.1:11434`) with hosted escalation on Attempt 2+, parallel worktrees, and `@local` auto-seeding |
-| **5-Stage Debate Decision Engine** | `chat_engine.py` | Blind independent proposals → cross-exam → 5-criteria ranking (Impact, Feasibility, Effort, Risk, Evidence) → max 2 rounds with early convergence stop → single expandable verdict |
-| **Durable State, FTS5 Search & Live Sync** | `storage.py`, `events.py` | SQLite WAL + FTS5 (`GET /search`) across transcripts and checklists, restart recovery, online backups, and Server-Sent Events (`/chat/events`) |
-| **Security & Approval Guardrails** | `security.py`, `worktree_sandbox.py` | HttpOnly session, Bearer and Tailscale auth; `Origin` CSRF checks; sandboxed `/preview/` CSP; isolated git worktrees with **Approve & Merge** / **Discard**; local-only history filter |
-| **Heartbeat Pilot & Voice** | `heartbeat.py`, `voice.py` | Heartbeat pilot enabled (`hermes-digest`); `POST /chat/voice` local `mlx-whisper` adapter (temp-file cleanup); `ntfy` mobile push & `node_id` worker forwarding |
+| **Stay in your own copy** | Each task gets its own git worktree. Claude Code and Codex run in a sandbox that stops their commands from writing outside it, pushing or using the network. If there is no sandbox, the work stops. | [Attacks on the real programs](tests/test_agent_confinement.py) |
+| **A report isn't evidence** | A task needs a real code change, tests that Hermes ran itself, and a commit that exists. Invented commits and test results are rejected. | [Evidence gate](tests/test_execution_controller.py) |
+| **Agents can't approve themselves** | Fixed rules outside the model decide what may run. Pushes and merges wait for the owner. Each approval covers one job on one device, and it expires. | [Policy](tests/test_policy_eac_security.py), [approvals](tests/test_audit_p0_auth.py) |
+| **Unclear means no** | Unknown actions, policy errors and expired approvals are refused. | [Policy](tests/test_policy_eac_security.py), [failure drills](tests/test_failure_drills.py) |
+| **Offline isn't done** | Work for an offline device stays queued. Its approval is checked again before it runs. | [Failure drills](tests/test_failure_drills.py) |
 
-<details>
-<summary><b>Heartbeat: what the pilot guarantees</b></summary>
+Two more decisions shape the design. Work goes to the device that [holds the project](adrs/0003-hub-and-spoke-tailnet-topology.md), not the last one used. Agents run through their official command-line programs on [existing subscriptions](adrs/0002-subscription-first-agent-routing.md), with API keys removed so nothing is billed by accident.
 
-- Off by default, per project and for the scheduler.
-- Plans before dispatching; low-risk steps auto-run, risky ones wait for explicit approval.
-- Pilot limit: one executing task, at most two agents (one worker and one read-only reviewer). Review is not approval.
-- Long runs survive hourly ticks through checkpoints.
-- Stalls recover without blindly replaying an action whose outcome is unknown.
-- Stops after two failed fixes, without weakening tests.
-- Silent when idle or when a blocker hasn't changed; one notification when work is verified or blocked.
+## One real delivery
 
-</details>
+One real task has gone from Asana to a verified commit. One agent wrote the [run ledger](assurance/run_ledger.py), Hermes ran its checks on a fresh checkout, and a second agent approved [that exact commit](https://github.com/jacattac314/Agent-PMO/commit/6e048ab). A separate audit then broke the ledger in 12 ways, and its tests caught all 12. The [findings](docs/asana-delivery-findings.md) cover what went wrong along the way.
 
-## Status
+## What works today
 
-| Area | State |
+| Where | What |
 | --- | --- |
-| Mission Control (`/home`), Goal Clarify, Local-First Build, 5-Stage Debate | **Owner-reported local verification** (91/91 tests) |
-| Heartbeat pilot (`hermes-digest`) + `ntfy` push | **Owner-reported as enabled** (`HERMES_HEARTBEAT_SCHEDULER_ENABLED=1`, `HERMES_LOCAL_FIRST_BUILD=1`) |
-| Hub-to-worker turn dispatch (`node_id` on `/chat/send` → `node_agent.py`) | **Owner-reported local verification** |
-| SQLite FTS5 search (`GET /search`) & parallel checklists (`run-parallel`) | **Owner-reported local verification** |
-| Local voice (`POST /chat/voice` via `mlx-whisper`) | **Owner-reported: adapter built and tested with mocks**; awaiting `mlx-whisper` install & benchmark ([spec](docs/voice-cli.md)) |
+| **In this repository, tested in CI** | Hub and chat page, device workers, execution controller, Asana delivery controller, approvals, audit log, checklists, heartbeat, search, [phone commands approved with Face ID](hermes_exec/README.md), and the [memory](MEMORY.md) shared by Claude, Gemini and ChatGPT |
+| **In a private app, moving here** | Mission Control home screen, turning a rough goal into a plan, and the five-stage agent debate. [One Hermes](docs/one-hermes.md) lists what is left to move. |
+
+### Known gaps
+
+- **No real task has run since agents were sandboxed.** So far only tests cover it.
+- **Running unattended isn't proven.** In the one real delivery, a Claude session started each pass.
+- **The chat page says "verified" too easily.** It uses that word for any reply that finishes, even though no check ran. Tasks, jobs and checklists do need checks.
+- **The execution controller's default reviewer is a set of rules, not a second agent.** The Asana controller does use a second agent.
+- **Agents can still read most files on the machine,** and what they read goes to their provider.
+- **Antigravity and Gemini can plan and review but not edit,** because nobody has shown that they stay in their copy.
+- **Passing tests can still hide a wrong fix.** That is why the owner approves every merge.
+
+## Try the hub
+
+After the setup above, start it with fake agents:
+
+```sh
+pip install -e '.[server]'
+hermes-hub --demo-fake --allow-insecure-no-auth --db /tmp/hermes-demo.sqlite --root .
+```
+
+Open <http://127.0.0.1:8765> and send `@claude hello`. `--allow-insecure-no-auth` turns sign-in off, so use it only for this demo. For a real setup, follow [runbook 0001](runbooks/0001-hub-operations.md).
+
+To run the whole test suite:
+
+```sh
+python -m unittest discover -s tests -p "test_*.py"
+```
 
 ## Tech stack
 
-Python · FastAPI · Uvicorn · SQLite (WAL) · Server-Sent Events · installable PWA · pytest · Playwright · git worktrees · Tailscale Serve · Claude Code, Codex and Gemini CLIs · Ollama and LM Studio for local models · Apple Silicon (Mac Studio hub, MacBook worker, iPhone operator)
+Python · FastAPI · SQLite (WAL and FTS5) · Server-Sent Events · git worktrees · macOS Seatbelt and bubblewrap sandboxes · Tailscale Serve · Claude Code, Codex and Gemini CLIs · Ollama and LM Studio for local models
 
 ## Repository map
 
 | Path | What's there |
 | --- | --- |
+| [`hermes/`](docs/one-hermes.md) | The Hermes package: hub, workers, policy, sandbox, delivery controller and execution controller |
+| [`hermes_exec/`](hermes_exec/README.md) | Dictate a command, approve it with Face ID, hear the result |
+| [`assurance/`](docs/architecture/EAC-AEIL.md) | Assurance gate, run ledger and research intake |
+| [`tests/`](tests) | The test suite, including the attacks on real agents |
 | [`AGENTS.md`](AGENTS.md), [`MEMORY.md`](MEMORY.md) | Shared instructions and project memory for Claude, Gemini and ChatGPT; records are in `knowledge/` |
-| [`hermes_exec/`](hermes_exec/README.md) | Runnable: dictate a command, approve it with Face ID, hear the result |
-| [`hermes/`](docs/one-hermes.md) | The one Hermes package: control plane, delivery controller, execution controller (`hermes/execution/`) and the Mission Control UI waiting to be ported |
+| [`docs/`](docs/README.md) | Architecture, interface spec, an example run and an [89-second film](docs/showcase/README.md) |
+| [`adrs/`](adrs/README.md) | Why the system is shaped this way |
+| [`runbooks/`](runbooks/README.md) | How to start, recover and operate it |
+| [`schemas/`](schemas/openapi.yaml) | OpenAPI 3.1 contract and JSON Schemas |
 | [`apps/ios/`](apps/ios/HermesApp/README.md) | SwiftUI shell for the iPhone |
-| [`archive/`](archive/hermes_v2_snapshot/README.md) | Reference copy of the private `hermes_v2` app, kept only for porting |
-| [`docs/`](docs/README.md) | Architecture, the Hermes v2 interface spec, an example run, the voice design and the tooling shortlist |
-| [`schemas/`](schemas/openapi.yaml) | Machine-readable OpenAPI 3.1 contract and JSON Schemas for checklists and nodes |
-| [`adrs/`](adrs/README.md) | Architecture Decision Records: why the system is shaped this way |
-| [`runbooks/`](runbooks/README.md) | How to start, bootstrap workers, drill recovery, and operate the Heartbeat pilot |
-| [`ROADMAP.md`](ROADMAP.md) | Phases, what's next and what's done |
-| [`SECURITY.md`](SECURITY.md) | Vulnerability reporting and public-repo hygiene rules |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to propose ADRs, update runbooks, and run local hygiene checks |
-
-## Reproduce public assurance tests
-
-From the repository root on the development branch, using Python 3.12:
-
-```sh
-python -m unittest discover -s tests -p 'test_assurance_*.py' -v
-```
-
-See the [CI workflow](.github/workflows/development-assurance.yml). Passing local tests alone do not establish live agent reliability or independent approval.
+| [`archive/`](archive/hermes_v2_snapshot/README.md) | Partial copy of the private app, kept only for moving features here |
+| [`ROADMAP.md`](ROADMAP.md) | What's next and what's done |
+| [`SECURITY.md`](SECURITY.md), [`CONTRIBUTING.md`](CONTRIBUTING.md) | Reporting a vulnerability, and how to contribute |
 
 ## Public-repo hygiene
 

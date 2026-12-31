@@ -1,0 +1,33 @@
+{
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/tree/a7d3192ca36ba0815c70115216ecfb4efc81d37f",
+  "recorded_at": "2026-12-28T18:19:32Z",
+  "confidence": "high",
+  "topic": "task.readme-evidence",
+  "kind": "task",
+  "value": "done",
+  "claim": "The README opens with the test-weakening check and commands anyone can run, and separates what is in this repository from what is still private. SECURITY.md no longer says the code is private.",
+  "evidence": [
+    {
+      "check": "Followed the README from a fresh clone on Linux with the sandbox installed: test_weakened_tests_are_never_verified",
+      "result": "1 test passed in 4 seconds",
+      "ref": "bef1df4"
+    },
+    {
+      "check": "Followed the README from the same clone: the demo hub, and one chat message to it",
+      "result": "The page loaded and a fake agent replied",
+      "ref": "bef1df4"
+    },
+    {
+      "check": "Followed the README from the same clone: python -m unittest discover -s tests",
+      "result": "OK, 1 skipped",
+      "ref": "bef1df4"
+    }
+  ],
+  "depends_on": [
+    "public-repo.app-code"
+  ],
+  "supersedes": [
+    "task.readme-evidence--claude-bee089e1e9"
+  ]
+}

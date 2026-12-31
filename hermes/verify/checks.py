@@ -189,10 +189,25 @@ def verify_worktree(
     diff_stat = redact_text(stat_proc.stdout.strip())
 
     problems: list[str] = []
-    ran = run_trusted_checks(repo, check_commands, timeout=timeout, sandbox_mode=sandbox_mode)
-    checks = list(ran.get("checks") or [])
-    if not ran.get("passed"):
-        problems.append(ran.get("reason") or "one or more checks failed")
+    checks: list[dict[str, Any]] = []
+    sandbox_mode_used = resolve_sandbox_mode(sandbox_mode)
+    sandbox_backend_used = "none"
+    secret_res: dict[str, Any] = {"passed": True, "finding_count": 0, "findings": [], "engine": "skipped", "scanner": "skipped"}
+
+    with fresh_checkout(repo, candidate_sha) as src:
+        ran = run_trusted_checks(src, check_commands, timeout=timeout, sandbox_mode=sandbox_mode)
+        checks = list(ran.get("checks") or [])
+        sandbox_mode_used = str(ran.get("sandbox_mode", sandbox_mode_used))
+        sandbox_backend_used = str(ran.get("sandbox_backend", sandbox_backend_used))
+        if not ran.get("passed"):
+            problems.append(ran.get("reason") or "one or more checks failed")
+        mutated = run_git(src, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+        if mutated:
+            problems.append("verification check modified tracked files")
+        if run_secret_scan:
+            secret_res = scan_directory_for_secrets(src)
+            if not secret_res.get("passed", True):
+                problems.append(f"pre-merge secret scan detected {secret_res.get('finding_count', 1)} potential secret(s)")
 
     orig_checks: list[dict[str, Any]] = []
     if not problems:
@@ -213,12 +228,6 @@ def verify_worktree(
             if problem:
                 problems.append(problem)
 
-    secret_res: dict[str, Any] = {"passed": True, "finding_count": 0, "findings": [], "scanner": "skipped"}
-    if run_secret_scan:
-        secret_res = scan_directory_for_secrets(repo)
-        if not secret_res.get("passed", True):
-            problems.append(f"pre-merge secret scan detected {secret_res.get('finding_count', 1)} potential secret(s)")
-
     passed = not problems
     return VerificationReport(
         passed=passed,
@@ -230,6 +239,6 @@ def verify_worktree(
         secret_scan=secret_res,
         problems=problems,
         diff_stat=diff_stat,
-        sandbox_mode=str(ran.get("sandbox_mode", resolve_sandbox_mode(sandbox_mode))),
-        sandbox_backend=str(ran.get("sandbox_backend", "none")),
+        sandbox_mode=sandbox_mode_used,
+        sandbox_backend=sandbox_backend_used,
     )

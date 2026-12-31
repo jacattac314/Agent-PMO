@@ -33,23 +33,32 @@ def _append_jsonl_ledger(ledger_path: Path | None, entry: dict[str, Any]) -> Non
         fh.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def _merge_verified_worktree(repo: Path, base_branch: str, branch_name: str, task_id: str) -> tuple[bool, str]:
+def _merge_verified_worktree(repo: Path, base_branch: str, branch_name: str, task_id: str) -> tuple[bool, str, str]:
     repo_st = run_git(repo, "status", "--porcelain")
     if repo_st.returncode != 0 or repo_st.stdout.strip():
-        return False, "base repository has uncommitted changes; commit or stash before merging"
+        return False, "base repository has uncommitted changes; commit or stash before merging", ""
     preflight = merge_preflight(repo, base_branch, branch_name)
     if not preflight.get("clean"):
-        return False, f"merge conflict preflight failed: {', '.join(preflight.get('conflicts') or [])}"
+        return False, f"merge conflict preflight failed: {', '.join(preflight.get('conflicts') or [])}", ""
     co = run_git(repo, "checkout", base_branch)
     if co.returncode != 0:
-        return False, f"failed to checkout {base_branch}: {co.stderr.strip()[:200]}"
+        return False, f"failed to checkout {base_branch}: {co.stderr.strip()[:200]}", ""
     mg = run_git(repo, "merge", "--no-ff", branch_name, "-m", f"Hermes verified merge ({task_id})")
     if mg.returncode != 0:
         run_git(repo, "merge", "--abort")
-        return False, f"git merge failed: {mg.stderr.strip()[:200]}"
+        return False, f"git merge failed: {mg.stderr.strip()[:200]}", ""
     if run_git(repo, "merge-base", "--is-ancestor", branch_name, base_branch).returncode != 0:
-        return False, f"post-merge check failed: {base_branch} does not contain {branch_name}"
-    return True, "merged"
+        return False, f"post-merge check failed: {base_branch} does not contain {branch_name}", ""
+    head_sha = run_git(repo, "rev-parse", "HEAD").stdout.strip()
+    return True, "merged", head_sha
+
+
+def _first_error_line(text: str) -> str:
+    for line in (text or "").splitlines():
+        cleaned = line.strip()
+        if cleaned:
+            return cleaned[:240]
+    return ""
 
 
 def run_task_command(
@@ -93,6 +102,7 @@ def run_task_command(
     ledger_path = Path(ledger_file).expanduser().resolve() if ledger_file else None
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     merged = False
+    preserve_branch = False
 
     try:
         agent_res = run_confined_subprocess(
@@ -115,7 +125,11 @@ def run_task_command(
         if not agent_res.ok:
             verification.passed = False
             verification.status = "rejected"
-            verification.problems.insert(0, f"agent exited with code {agent_res.exit_code}")
+            err_detail = _first_error_line(agent_res.stderr)
+            msg = f"agent exited with code {agent_res.exit_code}"
+            if err_detail:
+                msg = f"{msg}: {err_detail}"
+            verification.problems.insert(0, msg)
         if not changed_files:
             verification.passed = False
             verification.status = "rejected"
@@ -140,7 +154,12 @@ def run_task_command(
                     "merged": False,
                     "changed_files": changed_files,
                     "diff_stat": diff_stat,
-                    "agent": {"name": agent_res.agent, "exit_code": agent_res.exit_code, "sandbox": agent_res.sandbox_backend},
+                    "agent": {
+                        "name": agent_res.agent,
+                        "exit_code": agent_res.exit_code,
+                        "sandbox": agent_res.sandbox_backend,
+                        "stderr": agent_res.stderr,
+                    },
                     "verification": verification.to_dict(),
                 },
                 as_json,
@@ -150,16 +169,35 @@ def run_task_command(
         commit_sha = commit_worktree_changes(spec, f"Hermes verified task {task_id}: {task[:72]}")
         decision, pol_reason = evaluate_merge_policy(project=repo_path.name, repo_path=repo_path)
         if decision == Decision.DENY:
+            _append_jsonl_ledger(
+                ledger_path,
+                {
+                    "task_id": task_id,
+                    "repo": repo_path.name,
+                    "started_at": started_at,
+                    "outcome": "denied",
+                    "status": "denied",
+                    "commit_sha": commit_sha,
+                    "error": pol_reason,
+                    "changed_files": changed_files,
+                },
+            )
             return _emit({"task_id": task_id, "status": "denied", "merged": False, "error": pol_reason}, as_json, 1)
 
         approval = request_cli_approval(mode=approve_mode, worktree_branch=spec.branch_name, diff_stat=diff_stat)
         merge_note = approval.reason
+        status = "verified_unmerged"
+        exit_code = 0
         if approval.approved:
-            merged, merge_note = _merge_verified_worktree(repo_path, base_branch, spec.branch_name, task_id)
-            if not merged:
-                return _emit({"task_id": task_id, "status": "merge_blocked", "merged": False, "error": merge_note}, as_json, 1)
+            merged, merge_note, merged_sha = _merge_verified_worktree(repo_path, base_branch, spec.branch_name, task_id)
+            if merged:
+                commit_sha = merged_sha or commit_sha
+                status = "merged"
+            else:
+                preserve_branch = True
+                status = "merge_blocked"
+                exit_code = 1
 
-        status = "merged" if merged else "verified_unmerged"
         _append_jsonl_ledger(
             ledger_path,
             {
@@ -169,28 +207,28 @@ def run_task_command(
                 "outcome": "verified",
                 "status": status,
                 "commit_sha": commit_sha,
+                "branch": spec.branch_name,
                 "approval_id": approval.approval_id,
                 "changed_files": changed_files,
             },
         )
-        return _emit(
-            {
-                "task_id": task_id,
-                "status": status,
-                "merged": merged,
-                "commit_sha": commit_sha,
-                "branch": spec.branch_name,
-                "changed_files": changed_files,
-                "diff_stat": diff_stat,
-                "approval": {"approved": approval.approved, "id": approval.approval_id, "reason": merge_note},
-                "verification": verification.to_dict(),
-            },
-            as_json,
-            0,
-        )
+        payload: dict[str, Any] = {
+            "task_id": task_id,
+            "status": status,
+            "merged": merged,
+            "commit_sha": commit_sha,
+            "branch": spec.branch_name,
+            "changed_files": changed_files,
+            "diff_stat": diff_stat,
+            "approval": {"approved": approval.approved, "id": approval.approval_id, "reason": merge_note},
+            "verification": verification.to_dict(),
+        }
+        if status == "merge_blocked":
+            payload["error"] = merge_note
+        return _emit(payload, as_json, exit_code)
     finally:
         if merged or not keep_worktree:
-            remove_task_worktree(spec, delete_branch=True)
+            remove_task_worktree(spec, delete_branch=not preserve_branch)
 
 
 def _emit(payload: dict[str, Any], as_json: bool, code: int) -> int:
@@ -200,6 +238,8 @@ def _emit(payload: dict[str, Any], as_json: bool, code: int) -> int:
         print(f"Hermes Run [{payload.get('task_id', '-')}] -> {str(payload.get('status', '')).upper()} (merged={payload.get('merged')})")
         if payload.get("error"):
             print(f"  Error: {payload['error']}")
+        if payload.get("status") == "merge_blocked" and payload.get("branch"):
+            print(f"  Preserved verified branch: {payload['branch']} (clean base repo, then run: git merge --no-ff {payload['branch']})")
         if payload.get("diff_stat"):
             print(f"  Diff:\n{payload['diff_stat']}")
         ver = payload.get("verification") or {}

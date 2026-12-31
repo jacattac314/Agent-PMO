@@ -62,6 +62,28 @@ def build_agent_argv(agent: str, prompt: str, *, exec_argv: list[str] | None = N
     raise ValueError(f"unsupported agent '{agent}'; choose claude, codex, gemini, or pass --exec")
 
 
+PROVIDER_NETWORK_DOMAINS: dict[str, tuple[str, ...]] = {
+    "claude": ("api.anthropic.com",),
+    "codex": ("api.openai.com", "chatgpt.com"),
+    "gemini": (
+        "generativelanguage.googleapis.com",
+        "oauth2.googleapis.com",
+        "cloudcode-pa.googleapis.com",
+        "accounts.google.com",
+    ),
+}
+
+
+def _has_native_agent_confinement(agent: str, argv: list[str]) -> bool:
+    """Return True when Claude/Codex carries Hermes's built-in tool-confinement flags."""
+    norm = (agent or "").strip().lower()
+    if norm == "claude":
+        return all(tok in argv for tok in CLAUDE_CONFINED)
+    if norm == "codex":
+        return all(tok in argv for tok in CODEX_CONFINED)
+    return False
+
+
 def run_confined_subprocess(
     argv: list[str],
     *,
@@ -70,17 +92,27 @@ def run_confined_subprocess(
     timeout: int = 300,
     sandbox_mode: str | None = None,
 ) -> AdapterResult:
-    """Execute an agent argv inside the active OS sandbox with clean_subprocess_env()."""
+    """Execute an agent argv inside the active OS sandbox with clean_subprocess_env().
+
+    Claude Code and Codex run with their own OS tool sandboxes (`CLAUDE_CONFINED` /
+    `CODEX_CONFINED`) so client inference traffic is not air-gapped; Gemini receives an
+    explicit provider-domain allowlist; arbitrary `--exec` commands remain air-gapped.
+    """
     for tok in argv:
         if tok in FORBIDDEN_CLI_FLAGS:
             raise ValueError(f"forbidden CLI flag rejected by policy: {tok}")
     mode = resolve_sandbox_mode(sandbox_mode)
-    sb_policy = SandboxPolicy(worktree_path=Path(cwd), mode=mode, allow_network_domains=())
+    norm_agent = (agent or "exec").strip().lower()
     t0 = time.perf_counter()
     cleanup_cfg: Path | None = None
     backend = "none"
     try:
-        wrapped, backend, cleanup_cfg = wrap_command(argv, sb_policy)
+        if mode != "off" and _has_native_agent_confinement(norm_agent, argv):
+            wrapped, backend, cleanup_cfg = list(argv), f"native-{norm_agent}", None
+        else:
+            allow_domains = PROVIDER_NETWORK_DOMAINS.get(norm_agent, ())
+            sb_policy = SandboxPolicy(worktree_path=Path(cwd), mode=mode, allow_network_domains=allow_domains)
+            wrapped, backend, cleanup_cfg = wrap_command(argv, sb_policy)
         proc = subprocess.run(
             wrapped,
             cwd=str(cwd),

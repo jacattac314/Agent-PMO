@@ -50,7 +50,8 @@ def _print_human_report(report: VerificationReport) -> None:
     if report.secret_scan:
         sc = report.secret_scan
         sc_state = "PASS" if sc.get("passed", True) else "FAIL"
-        print(f"  [{sc_state}] secret scan ({sc.get('scanner', 'builtin')}, findings={sc.get('finding_count', 0)})")
+        engine = sc.get("engine") or sc.get("scanner") or "builtin"
+        print(f"  [{sc_state}] secret scan ({engine}, findings={sc.get('finding_count', 0)})")
     if report.problems:
         print("Problems:")
         for p in report.problems:

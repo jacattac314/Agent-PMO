@@ -1,0 +1,19 @@
+{
+  "topic": "closed-pull-requests.findings",
+  "kind": "research",
+  "value": "still on their branches",
+  "claim": "Findings from PRs 17, 19, 21, 22, 25 and 26 are not on main. Worth knowing: in PR 19's made-up benchmark a better total hid two workers that got worse, and PR 21 rules out AI-Scientist-v2 because of its licence.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/19",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Compared knowledge/records on every branch with main",
+      "result": "Those six branches have records that main does not",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

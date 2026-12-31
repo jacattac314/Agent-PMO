@@ -1,0 +1,19 @@
+{
+  "topic": "verify.ignored-files",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. Checks run on a fresh copy of the committed work, so a file Git ignores can no longer make them pass. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27#discussion_r5104264390",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "hermes run with an agent whose code needs an ignored file",
+      "result": "exit 1, rejected",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -1,0 +1,19 @@
+{
+  "topic": "ci.mac-runner-wait",
+  "kind": "fact",
+  "value": "45 minutes",
+  "claim": "GitHub cancelled Mac test jobs that waited 15 minutes for a machine. They now get 45 minutes, and the tests keep their own 15-minute limit.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Controller tests on main at 69e7351",
+      "result": "Passed on Linux and macOS",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/52989302064"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

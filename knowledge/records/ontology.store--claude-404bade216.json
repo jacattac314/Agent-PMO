@@ -1,0 +1,19 @@
+{
+  "topic": "ontology.store",
+  "kind": "decision",
+  "value": "file beside SQLite, reason not recorded",
+  "claim": "PR 24 was closed on 2026-12-30 because its ontology file would be a second source of truth beside SQLite. PR 28 merged the same design the next day, and hermes init turns it on. Nobody recorded why that changed, so the owner should confirm it.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/28",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Compared PR 24's closing comment with hermes/kernel/ontology.py and hermes/kernel/config.py on main",
+      "result": "The JSONL store is back and init writes its path",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

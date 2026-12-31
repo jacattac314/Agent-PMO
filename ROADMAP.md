@@ -6,6 +6,10 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 
 ## Now
 
+- [ ] `[hermes]` **Fix the default in `hermes verify`:** without `--base` it compares a commit with itself, so it cannot see weakened tests or new secrets (`verify.default-base` in the [project memory](AGENTS.md))
+- [ ] `[hermes]` **Release 2.2.0:** `hermes console`, with approve and discard on `/ops` ([PR #29](https://github.com/jacattac314/Agent-PMO/pull/29), waiting for the owner)
+- [ ] `[pmo]` Decide how `STATE.json` and `MEMORY.md` get rebuilt after a merge that only adds records. Until then such a merge turns `main` red (`memory.records-only-merge`)
+- [ ] `[hermes]` Confirm that the ontology file should exist beside SQLite, and which one counts when they disagree (`ontology.store`)
 - [ ] `[hermes]` **Remote Control MVP:** phone and laptop control of every machine through Claude Code Remote Control and SSH on the tailnet ([ADR 0009](adrs/0009-remote-control-as-mvp-control-path.md), [runbook 0006](runbooks/0006-remote-control-mvp.md))
 - [ ] `[hermes]` Review 1 week of `hermes-digest` Heartbeat pilot runs (`local_first=1`, escalation rate, `ntfy` alerts)
 - [ ] `[pmo]` Walk through [runbooks 0001–0004](runbooks/README.md) end-to-end and record `Last Verified` dates
@@ -51,10 +55,15 @@ Tracks: `hermes` (control plane), `tri-chat` (multi-agent channel), `voice` (loc
 - [x] Apple-meets-Linear Mission Control (`/home`) with Emerald Heartbeat hero, cross-project drag-and-drop, and 1-tap `Approve & Merge`
 - [x] Goal Clarify → Enter-to-Launch (`POST /goals/clarify`, `POST /goals/launch`)
 - [x] Qwen3 30B (`qwen3:30b` on `:11434`) local-first Attempt 1 with hosted escalation on Attempt 2+
+- [x] Standalone `hermes` CLI (`init`, `run`, `verify`, `packet`, `lineage`, `status`) that works on any Git repository without the hub ([ADR 0010](adrs/0010-one-way-layers-and-standalone-cli.md))
+- [x] Execution attempts are fenced: no duplicate dispatch, and a task is verified only together with its evidence and the reviewed commit ([PR #27](https://github.com/jacattac314/Agent-PMO/pull/27))
+- [x] Live `/ops` console and ontology lineage, which work without Asana ([PR #28](https://github.com/jacattac314/Agent-PMO/pull/28))
 - [x] 5-stage Debate decision engine (blind proposals, cross-exam, 5-criteria ranking, 2-round cap, single expandable verdict)
 
 ### Quality
 
+- [x] One-way layers in `hermes/`, enforced in CI ([ADR 0010](adrs/0010-one-way-layers-and-standalone-cli.md))
+- [x] `hermes-verify` GitHub Action: the original tests must pass, and changed lines are scanned for secrets
 - [x] `hermes/` pytest suite in CI; the private `hermes_v2` app reports pytest 102/102 and Playwright gates across phone and desktop, light and dark, XSS sanitization
 
 ### PMO

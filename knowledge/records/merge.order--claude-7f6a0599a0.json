@@ -1,0 +1,21 @@
+{
+  "topic": "merge.order",
+  "kind": "decision",
+  "value": "settled",
+  "claim": "PRs 9 and 11 are merged, and main no longer contains the private hostname. No merge order is left to follow from the first round.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/11",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 scripts/check_repo_hygiene.py on main, and a search for ts.net",
+      "result": "OK, and only placeholders are left",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "merge.order--claude-2d881670e3"
+  ]
+}

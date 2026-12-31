@@ -1,0 +1,26 @@
+{
+  "topic": "main.checks-pass",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "All checks pass on main, including Link Check and Markdown Lint.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/actions/runs/52989302057",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "CI on main at 69e7351",
+      "result": "Success",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/52989302057"
+    },
+    {
+      "check": "Controller tests on main at 69e7351",
+      "result": "Success",
+      "ref": "https://github.com/jacattac314/Agent-PMO/actions/runs/52989302064"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "main.checks-pass--gemini-f76f1b76a5"
+  ]
+}

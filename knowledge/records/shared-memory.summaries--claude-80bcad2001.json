@@ -1,0 +1,19 @@
+{
+  "topic": "shared-memory.summaries",
+  "kind": "decision",
+  "value": "records only on branches",
+  "claim": "Pull requests add record files and never edit STATE.json or MEMORY.md. Rebuilding those on main needs the owner's approval. PR 27 removed a workflow that would have pushed them to main by itself.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Read AGENTS.md and .github/workflows on main",
+      "result": "The rule is there and memory-sync.yml is not",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

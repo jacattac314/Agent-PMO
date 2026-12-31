@@ -1,0 +1,19 @@
+{
+  "topic": "cli.agent-reaches-provider",
+  "kind": "defect",
+  "value": "yes",
+  "claim": "Fixed. Claude and Codex use their own confinement and Gemini gets its provider's addresses, so the sandbox no longer cuts them off from their models. Commands given with --exec stay offline. Not tried with a signed-in agent.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27#discussion_r5104264394",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_hermes_cli",
+      "result": "Passed on main",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

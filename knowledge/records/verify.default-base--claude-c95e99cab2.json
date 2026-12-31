@@ -1,0 +1,29 @@
+{
+  "topic": "verify.default-base",
+  "kind": "defect",
+  "value": "compares a commit with itself",
+  "claim": "hermes verify without --base compares HEAD with HEAD once the work is committed, so weakened tests and leaked secrets pass as verified. hermes init writes base = HEAD, and so does the config in PR 29. With --base main it rejects them. The GitHub action is not affected, because it refuses HEAD as the base.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/28#discussion_r5105793261",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Committed a wrong function, a gutted test and a made-up token on a branch, then ran hermes verify",
+      "result": "exit 0, verified, 0 secrets found",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    },
+    {
+      "check": "The same with --base main",
+      "result": "exit 1, rejected",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    },
+    {
+      "check": "The same on PR 29 without --base",
+      "result": "exit 0, verified",
+      "ref": "https://github.com/jacattac314/Agent-PMO/commit/68e718181c"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

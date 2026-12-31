@@ -1,0 +1,19 @@
+{
+  "topic": "agents.start-context",
+  "kind": "decision",
+  "value": "small task packet",
+  "claim": "Agents start from a task packet of at most 8 KB made by hermes packet, not from the full STATE.json or MEMORY.md, and search the memory only when they need it.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "python3 -m unittest tests.test_context_packet",
+      "result": "Passed on main",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

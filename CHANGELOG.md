@@ -18,10 +18,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Run recording:** the hub saves each finished attempt in the ledger, and checks GitHub every hour for what outside hourly automations really did. See `run_watches` in [Runbook 0005](runbooks/0005-asana-delivery-controller.md).
 - **No idle hours:** the hub checks Asana every five minutes (`check_seconds`) and starts the next ready task as soon as one finishes. Approvals and daily limits are unchanged.
 - **Handover:** when an agent reaches its limit, its work is kept and the next agent continues it. No agent reviews a change it worked on. See [Runbook 0005](runbooks/0005-asana-delivery-controller.md#when-an-agent-runs-out).
+- **Layers and a standalone CLI:** `hermes/` is split into seven layers with one-way imports, checked in CI, and `hermes run` and `hermes verify` work on any Git repository without the hub. See [ADR 0010](adrs/0010-one-way-layers-and-standalone-cli.md).
+- **Small task packets:** `hermes packet` gives an agent at most 8 KB of context for one task, instead of the full project memory.
 
 ### Fixed
 - **Asana tasks and hub jobs run the original tests too:** an agent can no longer pass a task, or have a job shown as ready for approval, by changing or deleting the tests that fail.
 - **Hermes can check its own repository:** some tests start a sandbox, which cannot be done inside the one that checks run in. They now use the one they are in, and the Mac sandbox lets checks use `/dev/null` and local ports.
+- **Execution state is fenced:** an old or duplicate attempt can no longer change a task, and a task is verified only together with its evidence and the reviewed commit.
+- `hermes run` and `hermes verify` check a fresh copy of the committed work, so ignored files cannot help it pass.
+- The hub chat no longer calls a reply verified when no check ran.
 - **Any file name works:** files with accented or other special names, and files moved with `git mv`, can be committed and checked.
 - **Seven review findings fixed:** the original tests must pass even if an agent changes them; stalls use up the retry limit; a task is not taken over while its tests run; one failing task no longer stops the loop; a failed commit keeps the work instead of deleting it; a job sent twice runs once; and hub jobs run in their project's folder.
 - An agent's reply no longer counts as verification, and heartbeat alerts are now sent.

@@ -1,0 +1,21 @@
+{
+  "topic": "task.merge-plan",
+  "kind": "task",
+  "value": "done",
+  "claim": "Propose an order for merging or closing all the open pull requests. Only PRs 20 and 29 are still open.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/27",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Listed open pull requests on GitHub",
+      "result": "Only 20 and 29",
+      "ref": "https://github.com/jacattac314/Agent-PMO/pull/27"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "task.merge-plan--gemini-91f4e18fa1"
+  ]
+}

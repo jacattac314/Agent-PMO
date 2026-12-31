@@ -1,0 +1,19 @@
+{
+  "topic": "verify.special-file-names",
+  "kind": "defect",
+  "value": "no",
+  "claim": "Fixed. The scan for secrets in changed lines also reads files with accented names. Found by Codex's review.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/28#discussion_r5105793250",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Committed a made-up token in a file with an accented name, then hermes verify --base main",
+      "result": "exit 1, 1 secret found",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

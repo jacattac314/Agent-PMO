@@ -1,0 +1,21 @@
+{
+  "topic": "shared-memory.copies",
+  "kind": "defect",
+  "value": "1",
+  "claim": "PR 3 is closed, so knowledge/records is the only shared memory. The knowledge-store findings describe code that never reached main.",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/pull/3",
+  "recorded_at": "2026-12-31T16:29:25Z",
+  "confidence": "high",
+  "evidence": [
+    {
+      "check": "Looked for knowledge_store.py and knowledge_mcp.py in assurance/ on main",
+      "result": "Neither exists",
+      "ref": "69e7351820d1194dec2d967fcd01141a9cb94696"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": [
+    "shared-memory.copies--claude-be3486124f"
+  ]
+}

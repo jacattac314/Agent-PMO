@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import threading
 import uuid
 from pathlib import Path
 from typing import Any
@@ -1224,6 +1225,7 @@ def create_hub_app(
     eff_ledger_path = Path(ledger_path).expanduser().resolve() if ledger_path else (default_state_dir / "runs.jsonl")
     eff_repo_path = Path(repo_path).expanduser().resolve() if repo_path else None
     _ont_cache: dict[str, Any] = {"sig": None, "store": None}
+    _run_decision_lock = threading.Lock()
 
     def _get_ontology_store() -> OntologyStore:
         try:
@@ -1375,184 +1377,186 @@ def create_hub_app(
         actor = _authenticate(request, authorization, hermes_session, state_changing=True)
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", task_id):
             raise HTTPException(status_code=400, detail="invalid task_id format")
-        ont = _get_ontology_store()
-        wt_obj = ont.get_object(f"wt:{task_id}")
-        verdict_obj = ont.get_object(f"verdict:{task_id}")
-        if wt_obj is None or verdict_obj is None:
-            raise HTTPException(status_code=404, detail=f"verified worktree/verdict not found for '{task_id}'")
-        v_props = verdict_obj.get("properties") or {}
-        wt_props = wt_obj.get("properties") or {}
-        branch = str(wt_props.get("branch") or "").strip()
-        if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
-            raise HTTPException(status_code=403, detail="refusing to merge non-hermes branch")
+        with _run_decision_lock:
+            ont = _get_ontology_store()
+            wt_obj = ont.get_object(f"wt:{task_id}")
+            verdict_obj = ont.get_object(f"verdict:{task_id}")
+            if wt_obj is None or verdict_obj is None:
+                raise HTTPException(status_code=404, detail=f"verified worktree/verdict not found for '{task_id}'")
+            v_props = verdict_obj.get("properties") or {}
+            wt_props = wt_obj.get("properties") or {}
+            branch = str(wt_props.get("branch") or "").strip()
+            if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
+                raise HTTPException(status_code=403, detail="refusing to merge non-hermes branch")
 
-        # Authoritative governed action check (never trusts client-supplied verdict fields).
-        decision = evaluate_action(
-            ActionProposal(
-                action_type="ApproveAndMerge",
-                actor=actor,
-                target_id=f"wt:{task_id}",
-                params={
-                    "verdict_status": v_props.get("status"),
-                    "secret_findings": v_props.get("secret_findings"),
-                    "approved": True,
-                },
+            # Authoritative governed action check (never trusts client-supplied verdict fields).
+            decision = evaluate_action(
+                ActionProposal(
+                    action_type="ApproveAndMerge",
+                    actor=actor,
+                    target_id=f"wt:{task_id}",
+                    params={
+                        "verdict_status": v_props.get("status"),
+                        "secret_findings": v_props.get("secret_findings"),
+                        "approved": True,
+                    },
+                )
             )
-        )
-        if not decision.allowed:
-            raise HTTPException(status_code=403, detail=decision.reason)
+            if not decision.allowed:
+                raise HTTPException(status_code=403, detail=decision.reason)
 
-        # Bind deferred approval to the exact verified commit SHA and per-run target branch.
-        verified_commit = str(v_props.get("verified_commit") or wt_props.get("verified_commit") or "").strip()
-        if not re.fullmatch(r"[0-9a-fA-F]{40,64}", verified_commit):
-            raise HTTPException(
-                status_code=409,
-                detail="run does not record a pinned verified commit SHA; re-verify before merging",
+            # Bind deferred approval to the exact verified commit SHA and per-run target branch.
+            verified_commit = str(v_props.get("verified_commit") or wt_props.get("verified_commit") or "").strip()
+            if not re.fullmatch(r"[0-9a-fA-F]{40,64}", verified_commit):
+                raise HTTPException(
+                    status_code=409,
+                    detail="run does not record a pinned verified commit SHA; re-verify before merging",
+                )
+            eff_base_branch = str(wt_props.get("base_branch") or "").strip()
+            if not eff_base_branch or eff_base_branch == "HEAD" or ".." in eff_base_branch or eff_base_branch.startswith("-"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="run does not record a valid per-run target branch (base_branch); cannot merge safely",
+                )
+
+            repo_name = ""
+            try:
+                graph = ont.lineage(f"task:{task_id}")
+                for obj in graph.get("objects", []):
+                    if obj.get("object_type") == "MergedCommit":
+                        raise HTTPException(status_code=409, detail=f"run '{task_id}' has already been merged")
+                    if obj.get("object_type") == "Repository":
+                        repo_name = str((obj.get("properties") or {}).get("name") or "")
+            except KeyError:
+                pass
+            target_repo = _resolve_run_repo(repo_name or None)
+            pol_decision, pol_reason = evaluate_merge_policy(project=target_repo.name, repo_path=target_repo)
+            if pol_decision == Decision.DENY:
+                raise HTTPException(status_code=403, detail=pol_reason)
+
+            if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{eff_base_branch}").returncode != 0:
+                raise HTTPException(status_code=409, detail=f"recorded target branch '{eff_base_branch}' does not exist locally")
+
+            tip_proc = run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}")
+            if tip_proc.returncode != 0:
+                raise HTTPException(status_code=404, detail=f"verified branch '{branch}' does not exist locally")
+            tip_sha = tip_proc.stdout.strip()
+            if tip_sha != verified_commit:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"branch '{branch}' tip ({tip_sha[:12]}) no longer matches verified commit "
+                        f"({verified_commit[:12]}); refusing to merge unverified commits"
+                    ),
+                )
+            if run_git(target_repo, "rev-parse", "--verify", f"{verified_commit}^{{commit}}").returncode != 0:
+                raise HTTPException(status_code=409, detail=f"verified commit '{verified_commit[:12]}' not found in repository")
+
+            summary = git_summary(target_repo)
+            current_branch = str(summary.get("branch") or "")
+            if not current_branch or current_branch == "HEAD":
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"base repository is in detached HEAD state; checkout '{eff_base_branch}' before merging",
+                )
+            if current_branch != eff_base_branch:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"repository is currently on '{current_branch}', but this run targets '{eff_base_branch}'; "
+                        f"checkout '{eff_base_branch}' before approving"
+                    ),
+                )
+            if run_git(target_repo, "status", "--porcelain").stdout.strip():
+                raise HTTPException(status_code=409, detail="base repository has uncommitted changes; commit or stash before merging")
+
+            preflight = merge_preflight(target_repo, eff_base_branch, verified_commit)
+            if not preflight.get("clean"):
+                conflicts = ", ".join(preflight.get("conflicts") or [])
+                raise HTTPException(status_code=409, detail=f"merge conflict preflight failed: {conflicts}")
+
+            mg = run_git(target_repo, "merge", "--no-ff", verified_commit, "-m", f"Hermes verified merge ({task_id})")
+            if mg.returncode != 0:
+                run_git(target_repo, "merge", "--abort")
+                raise HTTPException(status_code=409, detail=f"git merge failed: {mg.stderr.strip()[:200]}")
+            if run_git(target_repo, "merge-base", "--is-ancestor", verified_commit, eff_base_branch).returncode != 0:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"post-merge check failed: {eff_base_branch} does not contain verified commit {verified_commit[:12]}",
+                )
+            head_sha = run_git(target_repo, "rev-parse", "HEAD").stdout.strip()
+            # Atomically delete the preserved branch only if it still points to the verified commit.
+            run_git(target_repo, "update-ref", "-d", f"refs/heads/{branch}", verified_commit)
+
+            apr_id = f"approval:console-{uuid.uuid4().hex[:8]}"
+            ont.put_object(
+                OntologyObject(
+                    "ApprovalAction",
+                    apr_id,
+                    {
+                        "action_type": "ApproveAndMerge",
+                        "actor": actor,
+                        "approved": True,
+                        "verified_commit": verified_commit,
+                        "base_branch": eff_base_branch,
+                        "reason": "approved via Ops Console",
+                    },
+                )
             )
-        eff_base_branch = str(wt_props.get("base_branch") or "").strip()
-        if not eff_base_branch or eff_base_branch == "HEAD" or ".." in eff_base_branch or eff_base_branch.startswith("-"):
-            raise HTTPException(
-                status_code=409,
-                detail="run does not record a valid per-run target branch (base_branch); cannot merge safely",
+            ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
+            commit_oid = f"commit:{head_sha[:12]}"
+            ont.put_object(
+                OntologyObject(
+                    "MergedCommit",
+                    commit_oid,
+                    {
+                        "commit_sha": head_sha,
+                        "verified_commit": verified_commit,
+                        "branch": eff_base_branch,
+                        "merged": True,
+                    },
+                )
             )
-
-        repo_name = ""
-        try:
-            graph = ont.lineage(f"task:{task_id}")
-            for obj in graph.get("objects", []):
-                if obj.get("object_type") == "Repository":
-                    repo_name = str((obj.get("properties") or {}).get("name") or "")
-                    break
-        except KeyError:
-            pass
-        target_repo = _resolve_run_repo(repo_name or None)
-        pol_decision, pol_reason = evaluate_merge_policy(project=target_repo.name, repo_path=target_repo)
-        if pol_decision == Decision.DENY:
-            raise HTTPException(status_code=403, detail=pol_reason)
-
-        if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{eff_base_branch}").returncode != 0:
-            raise HTTPException(status_code=409, detail=f"recorded target branch '{eff_base_branch}' does not exist locally")
-
-        tip_proc = run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}")
-        if tip_proc.returncode != 0:
-            raise HTTPException(status_code=404, detail=f"verified branch '{branch}' does not exist locally")
-        tip_sha = tip_proc.stdout.strip()
-        if tip_sha != verified_commit:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"branch '{branch}' tip ({tip_sha[:12]}) no longer matches verified commit "
-                    f"({verified_commit[:12]}); refusing to merge unverified commits"
-                ),
-            )
-        if run_git(target_repo, "rev-parse", "--verify", f"{verified_commit}^{{commit}}").returncode != 0:
-            raise HTTPException(status_code=409, detail=f"verified commit '{verified_commit[:12]}' not found in repository")
-
-        summary = git_summary(target_repo)
-        current_branch = str(summary.get("branch") or "")
-        if not current_branch or current_branch == "HEAD":
-            raise HTTPException(
-                status_code=409,
-                detail=f"base repository is in detached HEAD state; checkout '{eff_base_branch}' before merging",
-            )
-        if current_branch != eff_base_branch:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"repository is currently on '{current_branch}', but this run targets '{eff_base_branch}'; "
-                    f"checkout '{eff_base_branch}' before approving"
-                ),
-            )
-        if run_git(target_repo, "status", "--porcelain").stdout.strip():
-            raise HTTPException(status_code=409, detail="base repository has uncommitted changes; commit or stash before merging")
-
-        preflight = merge_preflight(target_repo, eff_base_branch, verified_commit)
-        if not preflight.get("clean"):
-            conflicts = ", ".join(preflight.get("conflicts") or [])
-            raise HTTPException(status_code=409, detail=f"merge conflict preflight failed: {conflicts}")
-
-        mg = run_git(target_repo, "merge", "--no-ff", verified_commit, "-m", f"Hermes verified merge ({task_id})")
-        if mg.returncode != 0:
-            run_git(target_repo, "merge", "--abort")
-            raise HTTPException(status_code=409, detail=f"git merge failed: {mg.stderr.strip()[:200]}")
-        if run_git(target_repo, "merge-base", "--is-ancestor", verified_commit, eff_base_branch).returncode != 0:
-            raise HTTPException(
-                status_code=500,
-                detail=f"post-merge check failed: {eff_base_branch} does not contain verified commit {verified_commit[:12]}",
-            )
-        head_sha = run_git(target_repo, "rev-parse", "HEAD").stdout.strip()
-        # Atomically delete the preserved branch only if it still points to the verified commit.
-        run_git(target_repo, "update-ref", "-d", f"refs/heads/{branch}", verified_commit)
-
-        apr_id = f"approval:console-{uuid.uuid4().hex[:8]}"
-        ont.put_object(
-            OntologyObject(
-                "ApprovalAction",
-                apr_id,
+            ont.put_link(OntologyLink("produces", apr_id, commit_oid))
+            _invalidate_ontology_cache()
+            _append_run_ledger(
                 {
-                    "action_type": "ApproveAndMerge",
-                    "actor": actor,
-                    "approved": True,
-                    "verified_commit": verified_commit,
+                    "task_id": task_id,
+                    "repo": target_repo.name,
                     "base_branch": eff_base_branch,
-                    "reason": "approved via Ops Console",
-                },
-            )
-        )
-        ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
-        commit_oid = f"commit:{head_sha[:12]}"
-        ont.put_object(
-            OntologyObject(
-                "MergedCommit",
-                commit_oid,
-                {
+                    "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "outcome": "verified",
+                    "status": "merged",
                     "commit_sha": head_sha,
                     "verified_commit": verified_commit,
-                    "branch": eff_base_branch,
-                    "merged": True,
+                    "branch": branch,
+                    "branch_preserved": False,
+                    "approval_id": apr_id,
+                    "actor": actor,
+                }
+            )
+            hub_store.append_audit(
+                event_type="run_approved_merged",
+                actor=actor,
+                details={
+                    "task_id": task_id,
+                    "branch": branch,
+                    "base_branch": eff_base_branch,
+                    "verified_commit": verified_commit,
+                    "commit_sha": head_sha,
+                    "repo": target_repo.name,
                 },
             )
-        )
-        ont.put_link(OntologyLink("produces", apr_id, commit_oid))
-        _invalidate_ontology_cache()
-        _append_run_ledger(
-            {
+            return {
+                "ok": True,
                 "task_id": task_id,
-                "repo": target_repo.name,
-                "base_branch": eff_base_branch,
-                "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "outcome": "verified",
                 "status": "merged",
-                "commit_sha": head_sha,
+                "base_branch": eff_base_branch,
                 "verified_commit": verified_commit,
+                "commit_sha": head_sha,
                 "branch": branch,
-                "branch_preserved": False,
-                "approval_id": apr_id,
                 "actor": actor,
             }
-        )
-        hub_store.append_audit(
-            event_type="run_approved_merged",
-            actor=actor,
-            details={
-                "task_id": task_id,
-                "branch": branch,
-                "base_branch": eff_base_branch,
-                "verified_commit": verified_commit,
-                "commit_sha": head_sha,
-                "repo": target_repo.name,
-            },
-        )
-        return {
-            "ok": True,
-            "task_id": task_id,
-            "status": "merged",
-            "base_branch": eff_base_branch,
-            "verified_commit": verified_commit,
-            "commit_sha": head_sha,
-            "branch": branch,
-            "actor": actor,
-        }
 
     @app.post("/api/runs/{task_id}/discard")
     def discard_run_branch(
@@ -1568,68 +1572,73 @@ def create_hub_app(
         if not decision.allowed:
             raise HTTPException(status_code=403, detail=decision.reason)
 
-        ont = _get_ontology_store()
-        wt_obj = ont.get_object(f"wt:{task_id}")
-        if wt_obj is None:
-            raise HTTPException(status_code=404, detail=f"worktree not found for '{task_id}'")
-        branch = str((wt_obj.get("properties") or {}).get("branch") or "").strip()
-        if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
-            raise HTTPException(status_code=403, detail="refusing to discard non-hermes branch")
+        with _run_decision_lock:
+            ont = _get_ontology_store()
+            wt_obj = ont.get_object(f"wt:{task_id}")
+            if wt_obj is None:
+                raise HTTPException(status_code=404, detail=f"worktree not found for '{task_id}'")
+            branch = str((wt_obj.get("properties") or {}).get("branch") or "").strip()
+            if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
+                raise HTTPException(status_code=403, detail="refusing to discard non-hermes branch")
 
-        repo_name = ""
-        try:
-            graph = ont.lineage(f"task:{task_id}")
-            for obj in graph.get("objects", []):
-                if obj.get("object_type") == "Repository":
-                    repo_name = str((obj.get("properties") or {}).get("name") or "")
-                    break
-        except KeyError:
-            pass
-        target_repo = _resolve_run_repo(repo_name or None)
-        deleted = False
-        if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode == 0:
+            repo_name = ""
+            try:
+                graph = ont.lineage(f"task:{task_id}")
+                for obj in graph.get("objects", []):
+                    if obj.get("object_type") == "MergedCommit":
+                        raise HTTPException(status_code=409, detail=f"run '{task_id}' is already merged and cannot be discarded")
+                    if obj.get("object_type") == "Repository":
+                        repo_name = str((obj.get("properties") or {}).get("name") or "")
+            except KeyError:
+                pass
+            target_repo = _resolve_run_repo(repo_name or None)
+            if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode != 0:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"branch '{branch}' does not exist locally (already discarded or merged)",
+                )
             del_res = run_git(target_repo, "branch", "-D", branch)
             if del_res.returncode != 0:
                 raise HTTPException(status_code=409, detail=f"failed to delete branch {branch}: {del_res.stderr.strip()[:200]}")
             deleted = True
 
-        apr_id = f"approval:discard-{uuid.uuid4().hex[:8]}"
-        ont.put_object(
-            OntologyObject(
-                "ApprovalAction",
-                apr_id,
-                {"action_type": "DiscardWorktree", "actor": actor, "approved": False, "reason": "discarded via Ops Console"},
+            apr_id = f"approval:discard-{uuid.uuid4().hex[:8]}"
+            ont.put_object(
+                OntologyObject(
+                    "ApprovalAction",
+                    apr_id,
+                    {"action_type": "DiscardWorktree", "actor": actor, "approved": False, "reason": "discarded via Ops Console"},
+                )
             )
-        )
-        if ont.get_object(f"verdict:{task_id}") is not None:
-            ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
-        _invalidate_ontology_cache()
-        _append_run_ledger(
-            {
+            if ont.get_object(f"verdict:{task_id}") is not None:
+                ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
+            _invalidate_ontology_cache()
+            _append_run_ledger(
+                {
+                    "task_id": task_id,
+                    "repo": target_repo.name,
+                    "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "outcome": "discarded",
+                    "status": "discarded",
+                    "branch": branch,
+                    "branch_preserved": False,
+                    "approval_id": apr_id,
+                    "actor": actor,
+                }
+            )
+            hub_store.append_audit(
+                event_type="run_discarded",
+                actor=actor,
+                details={"task_id": task_id, "branch": branch, "deleted": deleted, "repo": target_repo.name},
+            )
+            return {
+                "ok": True,
                 "task_id": task_id,
-                "repo": target_repo.name,
-                "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-                "outcome": "discarded",
                 "status": "discarded",
                 "branch": branch,
-                "branch_preserved": False,
-                "approval_id": apr_id,
+                "deleted": deleted,
                 "actor": actor,
             }
-        )
-        hub_store.append_audit(
-            event_type="run_discarded",
-            actor=actor,
-            details={"task_id": task_id, "branch": branch, "deleted": deleted, "repo": target_repo.name},
-        )
-        return {
-            "ok": True,
-            "task_id": task_id,
-            "status": "discarded",
-            "branch": branch,
-            "deleted": deleted,
-            "actor": actor,
-        }
 
     @app.post("/api/actions/evaluate")
     def evaluate_governed_action(

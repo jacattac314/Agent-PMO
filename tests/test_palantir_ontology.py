@@ -567,10 +567,106 @@ class PalantirOntologyAndActionsTests(unittest.TestCase):
             self.assertEqual(disc_out["status"], "discarded")
             self.assertTrue(disc_out["deleted"])
 
+            # 5b. Discarding an already-merged run returns 409; discarding an already-discarded run returns 404.
+            with self.assertRaises(urllib.error.HTTPError) as ctx_dm:
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base_url}/api/runs/{r1['task_id']}/discard", data=b"{}", headers=headers, method="POST"),
+                    timeout=2,
+                )
+            self.assertEqual(ctx_dm.exception.code, 409)
+            with self.assertRaises(urllib.error.HTTPError) as ctx_dd:
+                urllib.request.urlopen(
+                    urllib.request.Request(f"{base_url}/api/runs/{r2['task_id']}/discard", data=b"{}", headers=headers, method="POST"),
+                    timeout=2,
+                )
+            self.assertEqual(ctx_dd.exception.code, 404)
+
             # 6. Neither r1 nor r2 is pending anymore in /api/runs.
             with urllib.request.urlopen(urllib.request.Request(f"{base_url}/api/runs", headers=headers), timeout=2) as r:
                 after = json.loads(r.read().decode("utf-8"))
             self.assertFalse(any(row["can_approve_merge"] for row in after["runs"]))
+        finally:
+            server.should_exit = True
+            th.join(timeout=2)
+
+    def test_concurrent_approve_merge_serializes_without_duplicate_merges(self) -> None:
+        try:
+            import concurrent.futures
+            import uvicorn
+            from hermes.hub import create_hub_app
+            from hermes.storage import HermesStore
+        except ImportError:
+            self.skipTest("fastapi/uvicorn not installed")
+
+        repo = self.tmp / "race_app"
+        repo.mkdir()
+        (repo / "val.py").write_text("X = 1\n", encoding="utf-8")
+        (repo / ".gitignore").write_text(".hermes/\n", encoding="utf-8")
+        for args in (["init", "-q", "-b", "main"], ["add", "."], ["commit", "-qm", "init"]):
+            subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", *args], cwd=repo, check=True, capture_output=True)
+        base_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "checkout", "-q", "-b", "hermes/exec-race1-a1"], cwd=repo, check=True, capture_output=True)
+        (repo / "val.py").write_text("X = 2\n", encoding="utf-8")
+        subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", "commit", "-qam", "fix"], cwd=repo, check=True, capture_output=True)
+        v_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "checkout", "-q", "main"], cwd=repo, check=True, capture_output=True)
+
+        ont_path = repo / ".hermes" / "ontology.jsonl"
+        led_path = repo / ".hermes" / "runs.jsonl"
+        record_run_lineage(
+            ont_path, repo_name=repo.name, base_branch="main", task_id="race1",
+            task_title="Race merge", wt_branch="hermes/exec-race1-a1", base_commit=base_sha,
+            agent_name="exec", agent_exit=0, sandbox_backend="none", verdict_status="verified",
+            secret_findings=0, problems=[], verified_commit=v_sha,
+        )
+        led_path.parent.mkdir(parents=True, exist_ok=True)
+        led_path.write_text(json.dumps({"task_id": "race1", "status": "verified_unmerged", "branch": "hermes/exec-race1-a1", "verified_commit": v_sha}) + "\n", encoding="utf-8")
+
+        token = "race-op-token"
+        port = _free_port()
+        app = create_hub_app(
+            store=HermesStore(self.tmp / "race_hub.db"),
+            allowed_roots=[self.tmp],
+            operator_token=token,
+            allowed_origins=[f"http://127.0.0.1:{port}"],
+            heartbeat_scheduler_enabled=False,
+            ontology_path=ont_path,
+            ledger_path=led_path,
+            repo_path=repo,
+        )
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+        th = threading.Thread(target=server.run, daemon=True)
+        th.start()
+        base_url = f"http://127.0.0.1:{port}"
+        try:
+            for _ in range(40):
+                try:
+                    urllib.request.urlopen(f"{base_url}/ops", timeout=1).read()
+                    break
+                except Exception:
+                    time.sleep(0.05)
+
+            barrier = threading.Barrier(8)
+            def hit(_: int) -> int:
+                barrier.wait()
+                req = urllib.request.Request(
+                    f"{base_url}/api/runs/race1/approve-merge",
+                    data=b"{}",
+                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        return int(r.status)
+                except urllib.error.HTTPError as exc:
+                    return int(exc.code)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+                codes = list(ex.map(hit, range(8)))
+            self.assertEqual(codes.count(200), 1, f"expected exactly 1 successful merge, got {codes}")
+            self.assertEqual(codes.count(409), 7, f"expected 7 already-merged 409 responses, got {codes}")
+            ont_after = OntologyStore(ont_path)
+            self.assertEqual(len(ont_after.list_objects("MergedCommit")), 1)
         finally:
             server.should_exit = True
             th.join(timeout=2)

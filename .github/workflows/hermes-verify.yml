@@ -1,0 +1,45 @@
+name: Hermes Verify Gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      base:
+        description: "Base git ref for original-test comparison"
+        required: false
+        type: string
+        default: ""
+      checks:
+        description: "Newline-separated verification commands"
+        required: false
+        type: string
+        default: ""
+      sandbox:
+        description: "Sandbox mode (off, best_effort, strict)"
+        required: false
+        type: string
+        default: "best_effort"
+
+permissions:
+  contents: read
+
+jobs:
+  hermes-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Hermes Verify
+        uses: ./.github/actions/hermes-verify
+        with:
+          base: ${{ inputs.base || format('origin/{0}', github.base_ref || 'main') }}
+          checks: ${{ inputs.checks || 'python3 -m unittest tests/test_architecture_boundaries.py tests/test_router_verification.py tests/test_hermes_cli.py' }}
+          sandbox: ${{ inputs.sandbox || 'best_effort' }}

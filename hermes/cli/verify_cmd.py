@@ -6,29 +6,69 @@ import json
 import shlex
 from pathlib import Path
 
+from hermes.kernel.config import RepoConfig, load_repo_config, load_repo_config_from_ref
 from hermes.verify.checks import VerificationReport, verify_worktree
+
+
+def _emit_verify_error(msg: str, as_json: bool) -> int:
+    print(json.dumps({"passed": False, "status": "rejected", "error": msg}, indent=2) if as_json else f"Error: {msg}")
+    return 1
+
+
+def _load_trusted_verify_config(repo: str, base: str | None) -> RepoConfig:
+    """Load `.hermes.toml` from trusted `base` ref so PR branches cannot tamper with verification checks."""
+    if base is not None:
+        return load_repo_config_from_ref(repo, base)
+    committed = load_repo_config_from_ref(repo, "HEAD")
+    if committed.checks or committed.base or committed.sandbox or committed.timeout:
+        return committed
+    return load_repo_config(repo)
 
 
 def run_verify_command(
     *,
     repo: str,
-    base: str,
-    checks: list[str],
+    base: str | None = None,
+    checks: list[str] | None = None,
     sandbox_mode: str | None = None,
-    timeout: int = 120,
+    timeout: int | None = None,
     no_secret_scan: bool = False,
     as_json: bool = False,
 ) -> int:
     """Verify a git checkout against original tests and offline secret scanning."""
-    commands = [shlex.split(c) for c in checks if c.strip()]
-    report: VerificationReport = verify_worktree(
-        Path(repo),
-        base_ref=base,
-        check_commands=commands,
-        timeout=timeout,
-        sandbox_mode=sandbox_mode,
-        run_secret_scan=not no_secret_scan,
-    )
+    try:
+        cfg = _load_trusted_verify_config(repo, base)
+    except (ValueError, OSError) as exc:
+        return _emit_verify_error(str(exc), as_json)
+
+    eff_checks = list(checks) if checks else list(cfg.checks)
+    if not eff_checks:
+        return _emit_verify_error("no verification checks provided; pass --check or run `hermes init`", as_json)
+    eff_base = base if base is not None else (cfg.base or "HEAD")
+    eff_sandbox = sandbox_mode if sandbox_mode is not None else cfg.sandbox
+    eff_timeout = timeout if timeout is not None else (cfg.timeout or 120)
+    if eff_timeout < 1:
+        return _emit_verify_error("timeout must be a positive integer (>= 1)", as_json)
+
+    try:
+        commands = [shlex.split(c) for c in eff_checks if c.strip()]
+    except ValueError as exc:
+        return _emit_verify_error(f"invalid --check command syntax: {exc}", as_json)
+    if not commands:
+        return _emit_verify_error("no non-empty verification checks provided", as_json)
+
+    try:
+        report: VerificationReport = verify_worktree(
+            Path(repo),
+            base_ref=eff_base,
+            check_commands=commands,
+            timeout=eff_timeout,
+            sandbox_mode=eff_sandbox,
+            run_secret_scan=not no_secret_scan,
+        )
+    except Exception as exc:
+        return _emit_verify_error(f"verification failed: {exc}", as_json)
+
     if as_json:
         print(json.dumps(report.to_dict(), indent=2))
     else:

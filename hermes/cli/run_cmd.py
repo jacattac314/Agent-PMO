@@ -9,8 +9,16 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - non-POSIX fallback
+    fcntl = None  # type: ignore[assignment]
+
 from hermes.adapters.base import build_agent_argv, run_confined_subprocess
 from hermes.approvals.gate import evaluate_merge_policy, request_cli_approval
+from hermes.kernel.config import load_repo_config
+from hermes.kernel.ontology import record_run_lineage
+from hermes.kernel.redaction import redact_structure
 from hermes.kernel.worktree import (
     commit_worktree_changes,
     create_task_worktree,
@@ -20,20 +28,44 @@ from hermes.kernel.worktree import (
     remove_task_worktree,
     run_git,
 )
+from hermes.policy.actions import ActionProposal, evaluate_action
 from hermes.policy.engine import Decision
 from hermes.policy.guardrails import check_task_authorization
 from hermes.verify.checks import verify_worktree
 
 
-def _append_jsonl_ledger(ledger_path: Path | None, entry: dict[str, Any]) -> None:
+def _append_jsonl_ledger(ledger_path: Path | None, entry: dict[str, Any]) -> str | None:
     if ledger_path is None:
-        return
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    with ledger_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry, sort_keys=True) + "\n")
+        return None
+    try:
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        safe_entry = redact_structure(entry, strip_sensitive_keys=True)
+        line = json.dumps(safe_entry, sort_keys=True) + "\n"
+        with ledger_path.open("a", encoding="utf-8") as fh:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            try:
+                fh.write(line)
+                fh.flush()
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return None
+    except OSError as exc:
+        return f"ledger write failed: {exc}"
+
+
+def _safe_record_lineage(ontology_path: Path | None, **kwargs: Any) -> str | None:
+    try:
+        record_run_lineage(ontology_path, **kwargs)
+        return None
+    except Exception as exc:
+        return f"ontology write failed: {exc}"
 
 
 def _merge_verified_worktree(repo: Path, base_branch: str, branch_name: str, task_id: str) -> tuple[bool, str, str]:
+    if not base_branch or base_branch == "HEAD":
+        return False, "base repository is in detached HEAD state; checkout a branch before merging", ""
     repo_st = run_git(repo, "status", "--porcelain")
     if repo_st.returncode != 0 or repo_st.stdout.strip():
         return False, "base repository has uncommitted changes; commit or stash before merging", ""
@@ -65,13 +97,14 @@ def run_task_command(
     *,
     task: str,
     repo: str,
-    checks: list[str],
+    checks: list[str] | None,
     agent: str = "",
     exec_cmd: str = "",
     sandbox_mode: str | None = None,
-    approve_mode: str = "prompt",
-    timeout: int = 300,
+    approve_mode: str | None = None,
+    timeout: int | None = None,
     ledger_file: str | None = None,
+    ontology_file: str | None = None,
     keep_worktree: bool = False,
     as_json: bool = False,
 ) -> int:
@@ -81,45 +114,74 @@ def run_task_command(
     if not summary.get("is_git"):
         return _emit({"status": "rejected", "merged": False, "error": f"not a git repository: {repo_path}"}, as_json, 1)
 
+    try:
+        cfg = load_repo_config(repo_path)
+    except (ValueError, OSError) as exc:
+        return _emit({"status": "denied", "merged": False, "error": str(exc)}, as_json, 1)
+
+    eff_checks = list(checks) if checks else list(cfg.checks)
+    if not eff_checks:
+        return _emit(
+            {"status": "denied", "merged": False, "error": "no verification checks provided; pass --check or run `hermes init`"},
+            as_json,
+            1,
+        )
+    eff_agent = agent or ("" if exec_cmd.strip() else cfg.agent)
+    eff_sandbox = sandbox_mode if sandbox_mode is not None else cfg.sandbox
+    eff_approve = approve_mode if approve_mode is not None else (cfg.approve or "prompt")
+    eff_timeout = timeout if timeout is not None else (cfg.timeout or 300)
+    if eff_timeout < 1:
+        return _emit({"status": "denied", "merged": False, "error": "timeout must be a positive integer (>= 1)"}, as_json, 1)
+    eff_ledger = ledger_file if ledger_file is not None else cfg.ledger
+    eff_ontology = ontology_file if ontology_file is not None else cfg.ontology
+
     auth_err = check_task_authorization(
         repo_path=repo_path,
         title=task,
-        test_command=" && ".join(checks),
+        test_command=" && ".join(eff_checks),
         allowed_roots=[repo_path.parent, repo_path],
     )
     if auth_err:
         return _emit({"status": "denied", "merged": False, "error": auth_err}, as_json, 1)
 
-    exec_argv = shlex.split(exec_cmd) if exec_cmd.strip() else None
     try:
-        argv = build_agent_argv(agent, task, exec_argv=exec_argv)
+        exec_argv = shlex.split(exec_cmd) if exec_cmd.strip() else None
+        check_commands = [shlex.split(c) for c in eff_checks if c.strip()]
+        if not check_commands:
+            raise ValueError("no non-empty verification checks provided")
+        argv = build_agent_argv(eff_agent, task, exec_argv=exec_argv)
     except ValueError as exc:
         return _emit({"status": "denied", "merged": False, "error": str(exc)}, as_json, 1)
 
     task_id = f"run-{uuid.uuid4().hex[:8]}"
-    base_branch = summary["branch"] or "main"
-    spec = create_task_worktree(repo_path, task_id, attempt_no=1)
-    ledger_path = Path(ledger_file).expanduser().resolve() if ledger_file else None
+    base_branch = summary["branch"] or "HEAD"
+    try:
+        spec = create_task_worktree(repo_path, task_id, attempt_no=1)
+    except Exception as exc:
+        return _emit({"task_id": task_id, "status": "rejected", "merged": False, "error": f"worktree creation failed: {exc}"}, as_json, 1)
+
+    ledger_path = Path(eff_ledger).expanduser().resolve() if eff_ledger else None
+    ontology_path = Path(eff_ontology).expanduser().resolve() if eff_ontology else None
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
     merged = False
     preserve_branch = False
+    warnings: list[str] = []
 
     try:
         agent_res = run_confined_subprocess(
             argv,
             cwd=spec.worktree_dir,
-            agent=agent or "exec",
-            timeout=timeout,
-            sandbox_mode=sandbox_mode,
+            agent=eff_agent or "exec",
+            timeout=eff_timeout,
+            sandbox_mode=eff_sandbox,
         )
         changed_files, diff_stat = inspect_worktree_diff(spec)
-        check_commands = [shlex.split(c) for c in checks if c.strip()]
         verification = verify_worktree(
             spec.worktree_dir,
             base_ref=spec.base_commit,
             check_commands=check_commands,
-            timeout=timeout,
-            sandbox_mode=sandbox_mode,
+            timeout=eff_timeout,
+            sandbox_mode=eff_sandbox,
             run_secret_scan=True,
         )
         if not agent_res.ok:
@@ -135,60 +197,82 @@ def run_task_command(
             verification.status = "rejected"
             verification.problems.append("agent made no file changes")
 
+        secret_findings = int((verification.secret_scan or {}).get("finding_count", 0))
         if not verification.passed:
-            _append_jsonl_ledger(
-                ledger_path,
-                {
-                    "task_id": task_id,
-                    "repo": repo_path.name,
-                    "started_at": started_at,
-                    "outcome": "failed",
-                    "problems": verification.problems,
-                    "changed_files": changed_files,
-                },
-            )
-            return _emit(
-                {
-                    "task_id": task_id,
-                    "status": "rejected",
-                    "merged": False,
-                    "changed_files": changed_files,
-                    "diff_stat": diff_stat,
-                    "agent": {
-                        "name": agent_res.agent,
-                        "exit_code": agent_res.exit_code,
-                        "sandbox": agent_res.sandbox_backend,
-                        "stderr": agent_res.stderr,
-                    },
-                    "verification": verification.to_dict(),
-                },
-                as_json,
-                1,
-            )
+            for w in (
+                _append_jsonl_ledger(
+                    ledger_path,
+                    {"task_id": task_id, "repo": repo_path.name, "started_at": started_at, "outcome": "failed",
+                     "problems": verification.problems, "changed_files": changed_files},
+                ),
+                _safe_record_lineage(
+                    ontology_path, repo_name=repo_path.name, base_branch=base_branch, task_id=task_id, task_title=task,
+                    wt_branch=spec.branch_name, base_commit=spec.base_commit, agent_name=agent_res.agent,
+                    agent_exit=agent_res.exit_code, sandbox_backend=agent_res.sandbox_backend,
+                    verdict_status=verification.status, secret_findings=secret_findings, problems=verification.problems,
+                ),
+            ):
+                if w:
+                    warnings.append(w)
+            payload_rej: dict[str, Any] = {
+                "task_id": task_id,
+                "status": "rejected",
+                "merged": False,
+                "branch_preserved": keep_worktree,
+                "changed_files": changed_files,
+                "diff_stat": diff_stat,
+                "agent": {"name": agent_res.agent, "exit_code": agent_res.exit_code,
+                          "sandbox": agent_res.sandbox_backend, "stderr": agent_res.stderr},
+                "verification": verification.to_dict(),
+            }
+            if warnings:
+                payload_rej["warnings"] = warnings
+            return _emit(payload_rej, as_json, 1)
 
-        commit_sha = commit_worktree_changes(spec, f"Hermes verified task {task_id}: {task[:72]}")
+        try:
+            commit_sha = commit_worktree_changes(spec, f"Hermes verified task {task_id}: {task[:72]}")
+        except Exception as exc:
+            preserve_branch = True
+            return _emit({"task_id": task_id, "status": "rejected", "merged": False,
+                          "branch_preserved": True, "error": f"commit failed: {exc}"}, as_json, 1)
+
         decision, pol_reason = evaluate_merge_policy(project=repo_path.name, repo_path=repo_path)
         if decision == Decision.DENY:
-            _append_jsonl_ledger(
-                ledger_path,
-                {
-                    "task_id": task_id,
-                    "repo": repo_path.name,
-                    "started_at": started_at,
-                    "outcome": "denied",
-                    "status": "denied",
-                    "commit_sha": commit_sha,
-                    "error": pol_reason,
-                    "changed_files": changed_files,
-                },
-            )
-            return _emit({"task_id": task_id, "status": "denied", "merged": False, "error": pol_reason}, as_json, 1)
+            for w in (
+                _append_jsonl_ledger(
+                    ledger_path,
+                    {"task_id": task_id, "repo": repo_path.name, "started_at": started_at, "outcome": "denied",
+                     "status": "denied", "commit_sha": commit_sha, "error": pol_reason, "changed_files": changed_files},
+                ),
+                _safe_record_lineage(
+                    ontology_path, repo_name=repo_path.name, base_branch=base_branch, task_id=task_id, task_title=task,
+                    wt_branch=spec.branch_name, base_commit=spec.base_commit, agent_name=agent_res.agent,
+                    agent_exit=agent_res.exit_code, sandbox_backend=agent_res.sandbox_backend,
+                    verdict_status=verification.status, secret_findings=secret_findings, problems=verification.problems,
+                    approval_id=f"policy-deny-{task_id}", approved=False, approval_actor="policy",
+                    approval_reason=pol_reason, commit_sha=commit_sha, merged=False,
+                ),
+            ):
+                if w:
+                    warnings.append(w)
+            payload_den: dict[str, Any] = {"task_id": task_id, "status": "denied", "merged": False, "error": pol_reason}
+            if warnings:
+                payload_den["warnings"] = warnings
+            return _emit(payload_den, as_json, 1)
 
-        approval = request_cli_approval(mode=approve_mode, worktree_branch=spec.branch_name, diff_stat=diff_stat)
-        merge_note = approval.reason
+        approval = request_cli_approval(mode=eff_approve, worktree_branch=spec.branch_name, diff_stat=diff_stat)
+        action_dec = evaluate_action(
+            ActionProposal(
+                action_type="ApproveAndMerge",
+                actor=approval.actor,
+                target_id=f"wt:{task_id}",
+                params={"verdict_status": verification.status, "secret_findings": secret_findings, "approved": approval.approved},
+            )
+        )
+        merge_note = approval.reason if approval.approved else action_dec.reason
         status = "verified_unmerged"
         exit_code = 0
-        if approval.approved:
+        if approval.approved and action_dec.allowed:
             merged, merge_note, merged_sha = _merge_verified_worktree(repo_path, base_branch, spec.branch_name, task_id)
             if merged:
                 commit_sha = merged_sha or commit_sha
@@ -198,24 +282,32 @@ def run_task_command(
                 status = "merge_blocked"
                 exit_code = 1
 
-        _append_jsonl_ledger(
-            ledger_path,
-            {
-                "task_id": task_id,
-                "repo": repo_path.name,
-                "started_at": started_at,
-                "outcome": "verified",
-                "status": status,
-                "commit_sha": commit_sha,
-                "branch": spec.branch_name,
-                "approval_id": approval.approval_id,
-                "changed_files": changed_files,
-            },
-        )
+        branch_preserved = (not merged) and (preserve_branch or keep_worktree)
+        for w in (
+            _append_jsonl_ledger(
+                ledger_path,
+                {"task_id": task_id, "repo": repo_path.name, "started_at": started_at, "outcome": "verified",
+                 "status": status, "commit_sha": commit_sha, "branch": spec.branch_name,
+                 "branch_preserved": branch_preserved, "approval_id": approval.approval_id,
+                 "changed_files": changed_files},
+            ),
+            _safe_record_lineage(
+                ontology_path, repo_name=repo_path.name, base_branch=base_branch, task_id=task_id, task_title=task,
+                wt_branch=spec.branch_name, base_commit=spec.base_commit, agent_name=agent_res.agent,
+                agent_exit=agent_res.exit_code, sandbox_backend=agent_res.sandbox_backend,
+                verdict_status=verification.status, secret_findings=secret_findings, problems=verification.problems,
+                approval_id=approval.approval_id, approved=approval.approved, approval_actor=approval.actor,
+                approval_reason=merge_note, commit_sha=commit_sha, merged=merged,
+            ),
+        ):
+            if w:
+                warnings.append(w)
+
         payload: dict[str, Any] = {
             "task_id": task_id,
             "status": status,
             "merged": merged,
+            "branch_preserved": branch_preserved,
             "commit_sha": commit_sha,
             "branch": spec.branch_name,
             "changed_files": changed_files,
@@ -225,6 +317,8 @@ def run_task_command(
         }
         if status == "merge_blocked":
             payload["error"] = merge_note
+        if warnings:
+            payload["warnings"] = warnings
         return _emit(payload, as_json, exit_code)
     finally:
         if merged or not keep_worktree:
@@ -238,6 +332,8 @@ def _emit(payload: dict[str, Any], as_json: bool, code: int) -> int:
         print(f"Hermes Run [{payload.get('task_id', '-')}] -> {str(payload.get('status', '')).upper()} (merged={payload.get('merged')})")
         if payload.get("error"):
             print(f"  Error: {payload['error']}")
+        for w in payload.get("warnings") or []:
+            print(f"  Warning: {w}")
         if payload.get("status") == "merge_blocked" and payload.get("branch"):
             print(f"  Preserved verified branch: {payload['branch']} (clean base repo, then run: git merge --no-ff {payload['branch']})")
         if payload.get("diff_stat"):

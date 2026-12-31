@@ -1,7 +1,17 @@
-"""Zero-dependency Hermes kernel primitives (sandbox, worktree, redaction, security, env, ledger)."""
+"""Zero-dependency Hermes kernel primitives (sandbox, worktree, redaction, security, env, ledger, config, ontology)."""
 
+from hermes.kernel.config import (
+    CONFIG_FILENAME,
+    RepoConfig,
+    detect_repo_checks,
+    load_repo_config,
+    load_repo_config_from_ref,
+    parse_repo_config_text,
+    render_default_config,
+)
 from hermes.kernel.env import HERMES_SECRET_VARS, STRIP_ENV_KEYS, STRIPPED_API_KEY_VARS, clean_env, clean_subprocess_env
 from hermes.kernel.ledger import ESCALATE_AFTER, OUTCOMES, record_run
+from hermes.kernel.ontology import LINK_TYPES, OBJECT_TYPES, OntologyLink, OntologyObject, OntologyStore, record_run_lineage
 from hermes.kernel.redaction import bound_text, redact_text
 from hermes.kernel.sandbox import (
     CLAUDE_CONFINED,
@@ -31,9 +41,16 @@ from hermes.kernel.worktree import (
 __all__ = [
     "CLAUDE_CONFINED",
     "CODEX_CONFINED",
+    "CONFIG_FILENAME",
     "ESCALATE_AFTER",
     "HERMES_SECRET_VARS",
+    "LINK_TYPES",
+    "OBJECT_TYPES",
     "OUTCOMES",
+    "OntologyLink",
+    "OntologyObject",
+    "OntologyStore",
+    "RepoConfig",
     "STRIPPED_API_KEY_VARS",
     "STRIP_ENV_KEYS",
     "SandboxPolicy",
@@ -45,14 +62,20 @@ __all__ = [
     "commit_worktree_changes",
     "count_tests",
     "create_task_worktree",
+    "detect_repo_checks",
     "detect_sandbox_runtime",
     "git_summary",
     "inspect_worktree_diff",
+    "load_repo_config",
+    "load_repo_config_from_ref",
     "merge_preflight",
     "original_tests",
+    "parse_repo_config_text",
     "record_run",
+    "record_run_lineage",
     "redact_text",
     "remove_task_worktree",
+    "render_default_config",
     "resolve_sandbox_mode",
     "run_git",
     "snapshot_worktree",

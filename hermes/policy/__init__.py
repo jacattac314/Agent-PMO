@@ -1,5 +1,6 @@
-"""Canonical Hermes policy package (engine + execution guardrails + optional Rego evaluator)."""
+"""Canonical Hermes policy package (engine + execution guardrails + governed actions + optional Rego)."""
 
+from hermes.policy.actions import ACTION_REGISTRY, ActionDecision, ActionProposal, ActionTypeSpec, evaluate_action
 from hermes.policy.engine import (
     AGENT_ACTORS,
     LOW_RISK_ACTIONS,
@@ -24,7 +25,11 @@ from hermes.policy.guardrails import (
 from hermes.policy.rego import RegoPolicyEvaluator, policy_request_to_input
 
 __all__ = [
+    "ACTION_REGISTRY",
     "AGENT_ACTORS",
+    "ActionDecision",
+    "ActionProposal",
+    "ActionTypeSpec",
     "Decision",
     "FORBIDDEN_CLI_FLAGS",
     "Job",
@@ -38,6 +43,7 @@ __all__ = [
     "State",
     "check_task_authorization",
     "clean_subprocess_env",
+    "evaluate_action",
     "get_allowed_roots",
     "is_repo_authorized",
     "policy_request_to_input",

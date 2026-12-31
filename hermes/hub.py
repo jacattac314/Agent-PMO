@@ -26,7 +26,17 @@ from hermes.mcp_hub import HermesMCPGateway, build_external_mcp_configs
 from hermes.notifications import NotificationDispatcher
 from hermes.ops_brief import build_brief, send_digest
 from hermes.pmo import load_config, make_controller
-from hermes.policy import AGENT_ACTORS, PolicyEngine, PolicyRequest, State, resolve_project_by_name
+from hermes.kernel.ontology import OntologyStore
+from hermes.policy import (
+    ACTION_REGISTRY,
+    AGENT_ACTORS,
+    ActionProposal,
+    PolicyEngine,
+    PolicyRequest,
+    State,
+    evaluate_action,
+    resolve_project_by_name,
+)
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.readiness import run_readiness_audit
 from hermes.redaction import redact_text
@@ -129,6 +139,12 @@ class HeartbeatEnableRequest(BaseModel):
     enabled: bool
 
 
+class ActionEvaluateRequest(BaseModel):
+    action_type: str = Field(..., min_length=1, max_length=100)
+    target_id: str = Field(..., min_length=1, max_length=200)
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
 def create_hub_app(
     *,
     store: HermesStore | None = None,
@@ -150,6 +166,8 @@ def create_hub_app(
     pmo_config: dict[str, Any] | None = None,
     pmo_tracker: Any = None,
     clock: Any = None,
+    ontology_path: Path | str | None = None,
+    ledger_path: Path | str | None = None,
 ) -> FastAPI:
     hub_store = store or HermesStore(":memory:")
     hub_store.recover_on_startup()
@@ -349,6 +367,12 @@ def create_hub_app(
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": (
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
+            "form-action 'self'; object-src 'none'"
+        ),
     }
 
     @app.get("/", response_class=HTMLResponse)
@@ -1167,7 +1191,8 @@ def create_hub_app(
         proj_str = ""
         if project:
             proj_str = str(_resolve_project_or_403(project))
-        hub_origin = f"{request.url.scheme}://{request.url.netloc}" if request.url.netloc else "http://127.0.0.1:8765"
+        candidate_origin = f"{request.url.scheme}://{request.url.netloc}" if request.url.netloc else ""
+        hub_origin = candidate_origin if candidate_origin in origins else (origins[0] if origins else "http://127.0.0.1:8765")
         return {
             "local_only": local_only,
             "servers": build_external_mcp_configs(
@@ -1176,6 +1201,162 @@ def create_hub_app(
                 enable_serena_lsp=bool(proj_str),
                 project_path=proj_str,
             ),
+        }
+
+    default_state_dir = (
+        Path(hub_store.db_path).parent
+        if str(hub_store.db_path) != ":memory:"
+        else (Path.cwd() / ".hermes")
+    )
+    eff_ontology_path = Path(ontology_path).expanduser().resolve() if ontology_path else (default_state_dir / "ontology.jsonl")
+    eff_ledger_path = Path(ledger_path).expanduser().resolve() if ledger_path else (default_state_dir / "runs.jsonl")
+    _ont_cache: dict[str, Any] = {"sig": None, "store": None}
+
+    def _get_ontology_store() -> OntologyStore:
+        try:
+            st = eff_ontology_path.stat()
+            sig: tuple[int, int] | None = (st.st_mtime_ns, st.st_size)
+        except OSError:
+            sig = None
+        if _ont_cache["store"] is not None and _ont_cache["sig"] == sig:
+            return _ont_cache["store"]
+        loaded = OntologyStore(eff_ontology_path)
+        _ont_cache["sig"] = sig
+        _ont_cache["store"] = loaded
+        return loaded
+
+    @app.get("/api/ontology")
+    def get_ontology_snapshot(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        try:
+            snap = _get_ontology_store().export_snapshot()
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail=f"ontology store unavailable: {exc}") from exc
+        snap["action_types"] = [
+            {
+                "name": spec.name,
+                "risk_tier": spec.risk_tier,
+                "requires_human_approval": spec.requires_human_approval,
+                "description": spec.description,
+            }
+            for spec in ACTION_REGISTRY.values()
+        ]
+        return snap
+
+    @app.get("/api/ontology/lineage/{object_id:path}")
+    def get_ontology_lineage(
+        object_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        try:
+            return _get_ontology_store().lineage(object_id)
+        except KeyError:
+            safe_id = redact_text(object_id)[:120]
+            raise HTTPException(status_code=404, detail=f"unknown ontology object_id '{safe_id}'")
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail=f"ontology store unavailable: {exc}") from exc
+
+    @app.get("/api/runs")
+    def list_cli_runs(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=200),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        all_runs: list[dict[str, Any]] = []
+        if eff_ledger_path.is_file():
+            try:
+                lines = eff_ledger_path.read_text(encoding="utf-8").splitlines()
+            except OSError as exc:
+                raise HTTPException(status_code=503, detail=f"run ledger unavailable: {exc}") from exc
+            for line in lines:
+                if line.strip():
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(rec, dict):
+                        all_runs.append(rec)
+        total_count = len(all_runs)
+        runs = list(reversed(all_runs[-limit:]))
+        return {
+            "runs": runs,
+            "count": len(runs),
+            "total_count": total_count,
+            "sandbox": detect_sandbox_runtime(),
+        }
+
+    @app.post("/api/actions/evaluate")
+    def evaluate_governed_action(
+        req: ActionEvaluateRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        effective_params = dict(req.params)
+        authoritative_source = "request"
+        if req.action_type == "ApproveAndMerge":
+            try:
+                ont = _get_ontology_store()
+            except OSError:
+                ont = None
+            verdict_obj = None
+            if ont is not None:
+                # Resolve authoritative VerificationVerdict from OntologyStore so callers cannot spoof verdicts.
+                suffix = req.target_id.split(":", 1)[1] if ":" in req.target_id else ""
+                if suffix:
+                    verdict_obj = ont.get_object(f"verdict:{suffix}")
+                if verdict_obj is None and ont.get_object(req.target_id) is not None:
+                    graph = ont.lineage(req.target_id)
+                    for obj in graph.get("objects", []):
+                        if obj.get("object_type") == "VerificationVerdict":
+                            verdict_obj = ont.get_object(str(obj.get("object_id")))
+                            break
+            if verdict_obj is not None:
+                props = verdict_obj.get("properties") or {}
+                effective_params["verdict_status"] = props.get("status")
+                effective_params["secret_findings"] = props.get("secret_findings")
+                authoritative_source = str(verdict_obj.get("object_id") or "ontology")
+
+        decision = evaluate_action(
+            ActionProposal(
+                action_type=req.action_type,
+                actor=actor,
+                target_id=req.target_id,
+                params=effective_params,
+            )
+        )
+        hub_store.append_audit(
+            event_type="action_evaluated",
+            actor=actor,
+            details={
+                "action_type": decision.action_type,
+                "target_id": req.target_id,
+                "allowed": decision.allowed,
+                "risk_tier": decision.risk_tier,
+                "authoritative_source": authoritative_source,
+                "reason": decision.reason,
+            },
+        )
+        return {
+            "action_type": decision.action_type,
+            "actor": actor,
+            "target_id": req.target_id,
+            "allowed": decision.allowed,
+            "risk_tier": decision.risk_tier,
+            "requires_human_approval": decision.requires_human_approval,
+            "reason": decision.reason,
+            "failed_preconditions": list(decision.failed_preconditions),
+            "authoritative_source": authoritative_source,
         }
 
     return app
@@ -1199,12 +1380,16 @@ def _discover_root_projects(roots: list[str]) -> list[Path]:
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entrypoint
     import uvicorn
+    from hermes.kernel.config import load_repo_config
 
     parser = argparse.ArgumentParser(description="Run Hermes Agent PMO control plane hub")
     parser.add_argument("--host", default=os.environ.get("HERMES_HUB_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("HERMES_HUB_PORT", "8765")))
     parser.add_argument("--db", default=os.environ.get("HERMES_DB_PATH", str(Path.home() / ".overseer" / "hermes.sqlite")))
     parser.add_argument("--root", action="append", default=None)
+    parser.add_argument("--repo", default=os.environ.get("HERMES_REPO_PATH", ""), help="Repo path to load .hermes.toml state paths")
+    parser.add_argument("--ontology", default=os.environ.get("HERMES_ONTOLOGY_PATH", ""), help="Path to ontology.jsonl")
+    parser.add_argument("--ledger", default=os.environ.get("HERMES_LEDGER_PATH", ""), help="Path to runs.jsonl")
     parser.add_argument("--demo-fake", action="store_true", help="Use FakeProvider for local demo/testing")
     parser.add_argument(
         "--allow-insecure-no-auth",
@@ -1231,6 +1416,13 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entry
         if origin not in allowed_origins:
             allowed_origins.append(origin)
 
+    eff_ontology = args.ontology.strip() or None
+    eff_ledger = args.ledger.strip() or None
+    if args.repo.strip() and (not eff_ontology or not eff_ledger):
+        repo_cfg = load_repo_config(args.repo.strip())
+        eff_ontology = eff_ontology or repo_cfg.ontology
+        eff_ledger = eff_ledger or repo_cfg.ledger
+
     providers = (
         {"claude": FakeProvider("claude"), "codex": FakeProvider("codex"), "gemini": FakeProvider("gemini"), "local": FakeProvider("local")}
         if args.demo_fake
@@ -1244,6 +1436,8 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entry
         pmo_config=config,
         allowed_origins=allowed_origins,
         allow_unauthenticated=args.allow_insecure_no_auth,
+        ontology_path=eff_ontology,
+        ledger_path=eff_ledger,
     )
     beat = app.state.heartbeat
 

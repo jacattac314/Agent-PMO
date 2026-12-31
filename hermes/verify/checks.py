@@ -24,7 +24,8 @@ from hermes.kernel.env import clean_env
 from hermes.kernel.redaction import bound_text, redact_text
 from hermes.kernel.sandbox import SandboxPolicy, SandboxUnavailableError, resolve_sandbox_mode, wrap_command
 from hermes.kernel.worktree import count_tests, original_tests, run_git, snapshot_worktree
-from hermes.verify.secret_scan import scan_directory_for_secrets
+from hermes.policy.guardrails import FORBIDDEN_CLI_FLAGS
+from hermes.verify.secret_scan import scan_diff_for_secrets
 
 
 def _tail(text: str, max_chars: int = 1500) -> str:
@@ -65,6 +66,21 @@ def run_trusted_checks(
         if not cmd or not isinstance(cmd, list) or not all(isinstance(part, str) for part in cmd):
             all_passed = False
             results.append({"command": str(cmd), "exit_code": 2, "passed": False, "output": "invalid command list"})
+            continue
+        forbidden = [tok for tok in cmd if tok in FORBIDDEN_CLI_FLAGS or tok.split("=", 1)[0] in FORBIDDEN_CLI_FLAGS]
+        if forbidden:
+            all_passed = False
+            results.append(
+                {
+                    "command": " ".join(cmd),
+                    "exit_code": 2,
+                    "passed": False,
+                    "duration_ms": 0.0,
+                    "output": f"forbidden CLI flag rejected by policy: {forbidden[0]}",
+                    "tests_run": 0,
+                    "sandbox_backend": "policy-denied",
+                }
+            )
             continue
         t0 = time.perf_counter()
         tests_run = 0
@@ -172,7 +188,7 @@ def verify_worktree(
     sandbox_mode: str | None = None,
     run_secret_scan: bool = True,
 ) -> VerificationReport:
-    """Run full anti-cheat verification (checks + original-tests swap + secret scan) on `repo_dir`."""
+    """Run full anti-cheat verification (checks + original-tests swap + diff secret scan) on `repo_dir`."""
     repo = Path(repo_dir).expanduser().resolve()
     base_proc = run_git(repo, "rev-parse", base_ref)
     if base_proc.returncode != 0:
@@ -185,7 +201,9 @@ def verify_worktree(
         )
     base_sha = base_proc.stdout.strip()
     candidate_sha = snapshot_worktree(repo)
-    stat_proc = run_git(repo, "diff", "--stat", base_sha, candidate_sha)
+    mb_proc = run_git(repo, "merge-base", base_sha, candidate_sha)
+    effective_base = mb_proc.stdout.strip() if mb_proc.returncode == 0 else base_sha
+    stat_proc = run_git(repo, "diff", "--stat", effective_base, candidate_sha)
     diff_stat = redact_text(stat_proc.stdout.strip())
 
     problems: list[str] = []
@@ -205,14 +223,12 @@ def verify_worktree(
         if mutated:
             problems.append("verification check modified tracked files")
         if run_secret_scan:
-            secret_res = scan_directory_for_secrets(src)
+            secret_res = scan_diff_for_secrets(src, effective_base, candidate_sha)
             if not secret_res.get("passed", True):
                 problems.append(f"pre-merge secret scan detected {secret_res.get('finding_count', 1)} potential secret(s)")
 
     orig_checks: list[dict[str, Any]] = []
     if not problems:
-        mb_proc = run_git(repo, "merge-base", base_sha, candidate_sha)
-        effective_base = mb_proc.stdout.strip() if mb_proc.returncode == 0 else base_sha
         for cmd in check_commands:
             orig_res, problem = rerun_original_tests(
                 repo,

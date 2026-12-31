@@ -1,0 +1,72 @@
+name: "Hermes Verify"
+description: "Run anti-test-weakening verification in a fresh checkout plus offline secret scanning."
+inputs:
+  repo:
+    description: "Target git repository directory"
+    required: false
+    default: "."
+  base:
+    description: "Base git ref containing original unmodified tests (defaults to .hermes.toml or origin/main)"
+    required: false
+    default: ""
+  checks:
+    description: "Newline-separated verification commands (optional if .hermes.toml defines checks)"
+    required: false
+    default: ""
+  sandbox:
+    description: "Sandbox mode: off, best_effort, or strict"
+    required: false
+    default: "best_effort"
+  timeout:
+    description: "Per-check timeout in seconds"
+    required: false
+    default: "180"
+  no-secret-scan:
+    description: "Set to 'true' to skip offline secret scanning"
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Hermes Verify
+      shell: bash
+      env:
+        HERMES_ACTION_ROOT: ${{ github.action_path }}
+        HERMES_INPUT_REPO: ${{ inputs.repo }}
+        HERMES_INPUT_BASE: ${{ inputs.base }}
+        HERMES_INPUT_CHECKS: ${{ inputs.checks }}
+        HERMES_INPUT_SANDBOX: ${{ inputs.sandbox }}
+        HERMES_INPUT_TIMEOUT: ${{ inputs.timeout }}
+        HERMES_INPUT_NO_SECRET_SCAN: ${{ inputs.no-secret-scan }}
+      run: |
+        python3 -I - <<'PY'
+        import os
+        import sys
+        from pathlib import Path
+
+        action_root = Path(os.environ["HERMES_ACTION_ROOT"]).resolve()
+        hermes_repo_root = action_root.parents[2]
+        if (hermes_repo_root / "hermes").is_dir():
+            sys.path.insert(0, str(hermes_repo_root))
+
+        from hermes.cli import main as hermes_main
+
+        argv = ["verify", "--repo", os.environ.get("HERMES_INPUT_REPO", ".")]
+        base = os.environ.get("HERMES_INPUT_BASE", "").strip()
+        if base:
+            argv.extend(["--base", base])
+        sandbox = os.environ.get("HERMES_INPUT_SANDBOX", "").strip()
+        if sandbox:
+            argv.extend(["--sandbox", sandbox])
+        timeout = os.environ.get("HERMES_INPUT_TIMEOUT", "").strip()
+        if timeout:
+            argv.extend(["--timeout", timeout])
+        if os.environ.get("HERMES_INPUT_NO_SECRET_SCAN", "").strip().lower() == "true":
+            argv.append("--no-secret-scan")
+        for line in os.environ.get("HERMES_INPUT_CHECKS", "").splitlines():
+            cmd = line.strip()
+            if cmd:
+                argv.extend(["--check", cmd])
+        sys.exit(hermes_main(argv))
+        PY

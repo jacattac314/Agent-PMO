@@ -35,6 +35,8 @@ runs:
         HERMES_ACTION_ROOT: ${{ github.action_path }}
         HERMES_INPUT_REPO: ${{ inputs.repo }}
         HERMES_INPUT_BASE: ${{ inputs.base }}
+        HERMES_GITHUB_BASE_REF: ${{ github.base_ref }}
+        HERMES_GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         HERMES_INPUT_CHECKS: ${{ inputs.checks }}
         HERMES_INPUT_SANDBOX: ${{ inputs.sandbox }}
         HERMES_INPUT_TIMEOUT: ${{ inputs.timeout }}
@@ -52,10 +54,23 @@ runs:
 
         from hermes.cli import main as hermes_main
 
-        argv = ["verify", "--repo", os.environ.get("HERMES_INPUT_REPO", ".")]
         base = os.environ.get("HERMES_INPUT_BASE", "").strip()
-        if base:
-            argv.extend(["--base", base])
+        if not base:
+            gh_base = os.environ.get("HERMES_GITHUB_BASE_REF", "").strip()
+            gh_before = os.environ.get("HERMES_GITHUB_EVENT_BEFORE", "").strip()
+            if gh_base:
+                base = f"origin/{gh_base}"
+            elif gh_before and set(gh_before) != {"0"}:
+                base = gh_before
+        if not base or base == "HEAD":
+            print(
+                "Error: hermes-verify requires a trusted comparison base ref "
+                "(pass `base` input or run on a pull_request/push event; refusing to compare HEAD against itself).",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        argv = ["verify", "--repo", os.environ.get("HERMES_INPUT_REPO", "."), "--base", base]
         sandbox = os.environ.get("HERMES_INPUT_SANDBOX", "").strip()
         if sandbox:
             argv.extend(["--sandbox", sandbox])

@@ -345,6 +345,50 @@ class RepoConfigAndInitTests(unittest.TestCase):
         ont_raw = (self.repo / ".hermes" / "ontology.jsonl").read_text(encoding="utf-8")
         self.assertNotIn("ghp_" + "C" * 36, ont_raw)
 
+    def test_diff_secret_scan_catches_non_ascii_and_quoted_filenames(self) -> None:
+        from hermes.verify.secret_scan import _parse_diff_plus_header, scan_diff_for_secrets
+
+        # Unit check for C-quoted Git header decoding (octal UTF-8 for 'clé.txt' and embedded quote).
+        self.assertEqual(_parse_diff_plus_header('+++ "b/cl\\303\\251.txt"'), "clé.txt")
+        self.assertEqual(_parse_diff_plus_header('+++ "b/has\\"quote.txt"'), 'has"quote.txt')
+        self.assertEqual(_parse_diff_plus_header("+++ /dev/null"), "")
+
+        base_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(["git", "checkout", "-qb", "unicode-secret"], cwd=self.repo, check=True, capture_output=True)
+        tok = "ghp_" + "U" * 36
+        (self.repo / "clé.txt").write_text(f"TOKEN={tok}\n", encoding="utf-8")
+        for args in (["add", "clé.txt"], ["commit", "-qm", "add unicode file with secret"]):
+            subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@t", *args], cwd=self.repo, check=True, capture_output=True)
+        cand_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=self.repo, check=True, capture_output=True, text=True).stdout.strip()
+
+        res = scan_diff_for_secrets(self.repo, base_sha, cand_sha)
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["files_scanned"], 1)
+        self.assertEqual(res["finding_count"], 1)
+        self.assertEqual(res["findings"][0]["file"], "clé.txt")
+
+    def test_action_resolves_trusted_pr_base_or_fails_closed_when_base_omitted(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        action_text = (root / ".github" / "actions" / "hermes-verify" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn("HERMES_GITHUB_BASE_REF", action_text)
+        self.assertIn("HERMES_GITHUB_EVENT_BEFORE", action_text)
+        # Extract the embedded Python snippet from action.yml and run it without base -> must fail closed (exit 1).
+        py_block = action_text.split("python3 -I - <<'PY'\n", 1)[1].rsplit("\n        PY", 1)[0]
+        script = "\n".join(line[8:] if line.startswith("        ") else line for line in py_block.splitlines())
+        env = {
+            "PATH": "/usr/bin:/bin",
+            "HERMES_ACTION_ROOT": str(root / ".github" / "actions" / "hermes-verify"),
+            "HERMES_INPUT_REPO": str(self.repo),
+            "HERMES_INPUT_BASE": "",
+            "HERMES_GITHUB_BASE_REF": "",
+            "HERMES_GITHUB_EVENT_BEFORE": "",
+            "HERMES_INPUT_CHECKS": "python3 -m unittest discover -s tests",
+            "HERMES_INPUT_SANDBOX": "off",
+        }
+        proc = subprocess.run([sys.executable, "-I", "-c", script], env=env, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("trusted comparison base", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

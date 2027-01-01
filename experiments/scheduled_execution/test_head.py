@@ -1,22 +1,24 @@
-"""Check whether a verification receipt refers to the exact expected commit."""
-import re
+"""Verify exact commit matching through the receipt diagnosis."""
 import unittest
-
-
-def exact_head(expected: str, observed: str) -> bool:
-    """Reject abbreviated, malformed, or mismatched Git SHA-1 receipts."""
-    return bool(re.fullmatch(r"[0-9a-f]{40}", expected) and expected == observed)
+from probe import Receipt, STAGES, diagnose
 
 
 class ExactHeadTests(unittest.TestCase):
+    def check(self, expected, observed):
+        receipts = [Receipt(STAGES[0], "pass", "read"), Receipt(STAGES[1], "pass", "python"), Receipt(STAGES[2], "pass", expected), Receipt(STAGES[3], "pass", observed)]
+        return diagnose(receipts)
+
     def test_match(self):
-        self.assertTrue(exact_head("a" * 40, "a" * 40))
+        self.assertTrue(self.check("a" * 40, "a" * 40).passed)
 
     def test_mismatch(self):
-        self.assertFalse(exact_head("a" * 40, "b" * 40))
+        self.assertEqual(self.check("a" * 40, "b" * 40).first_blocked_stage, STAGES[3])
 
     def test_abbreviation(self):
-        self.assertFalse(exact_head("a" * 7, "a" * 7))
+        self.assertFalse(self.check("a" * 7, "a" * 7).passed)
 
     def test_invalid(self):
-        self.assertFalse(exact_head("z" * 40, "z" * 40))
+        self.assertFalse(self.check("z" * 40, "z" * 40).passed)
+
+    def test_missing(self):
+        self.assertFalse(self.check("a" * 40, "").passed)

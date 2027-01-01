@@ -1,0 +1,26 @@
+{
+  "topic": "shared-memory.graph",
+  "kind": "fact",
+  "value": "hermes graph",
+  "agent": "claude",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/f94b483ffffda99e1a4d9a20efc3e8978774739d/docs/knowledge-graph.md",
+  "claim": "hermes graph connects findings, files, commits, pull requests and agent runs. What it holds is set in knowledge/ontology.json, and the same tool works on another project with only that file changed.",
+  "confidence": "high",
+  "depends_on": [
+    "shared-memory.format"
+  ],
+  "supersedes": [],
+  "evidence": [
+    {
+      "check": "ran the graph tests, and compared the page with Python for every thing in this repository",
+      "result": "all passed, and all 708 answers were the same",
+      "ref": "f94b483ffffd"
+    },
+    {
+      "check": "ran it on JD-Automation-System, first without a setup file and then with one",
+      "result": "83 things and 207 links, then 126 things and 279 links, and no code was changed",
+      "ref": "f94b483ffffd"
+    }
+  ],
+  "recorded_at": "2027-01-01T06:25:15Z"
+}

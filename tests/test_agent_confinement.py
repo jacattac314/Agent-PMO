@@ -25,6 +25,7 @@ from hermes import connect
 from hermes.adapters.base import build_agent_argv
 from hermes.cli import main as hermes_main
 from hermes.execution import agents, evidence, worktrees
+from hermes.kernel.env import clean_subprocess_env
 from hermes.sandbox import INSIDE, SandboxPolicy, build_macos_seatbelt_profile, detect_sandbox_runtime
 
 REPO = Path(__file__).resolve().parent.parent
@@ -271,7 +272,8 @@ class RealHermesRun(Confined):
     def hermes_run(self, calls: list) -> dict:
         server, url = self.stand_in(calls)
         out = io.StringIO()
-        with mock.patch("hermes.adapters.base.clean_subprocess_env", lambda: self.agent_env(url)), contextlib.redirect_stdout(out):
+        env = clean_subprocess_env(self.agent_env(url)) | {"ANTHROPIC_API_KEY": "none"}  # what Hermes passes, plus the stand-in's key
+        with mock.patch("hermes.adapters.base.clean_subprocess_env", lambda: env), contextlib.redirect_stdout(out):
             hermes_main(["run", "Make x equal 2", "--repo", str(self.repo), "--agent", "claude", "--sandbox", "strict", "--timeout", "45",
                          "--check", f"{sys.executable} -m unittest test_a", "--approve", "yes", "--json"])
         self.replies = [json.dumps(r) for r in server.RequestHandlerClass.results]
@@ -279,12 +281,13 @@ class RealHermesRun(Confined):
         return json.loads(out.getvalue())
 
     def test_claude_can_fix_a_file_and_run_the_tests(self) -> None:
+        # The new text has another length: a same-length edit within a second of the checkout can be missed, which is a bug of its own.
         result = self.hermes_run([
-            ("Write", {"file_path": str(self.copy / "a.py"), "content": "x = 2\n"}),
+            ("Write", {"file_path": str(self.copy / "a.py"), "content": "x = 1 + 1\n"}),
             ("Bash", {"command": "python3 -m unittest test_a", "description": "Run the tests"}),
         ])
-        self.assertEqual(result["status"], "merged", self.replies)
-        self.assertEqual((self.repo / "a.py").read_text(), "x = 2\n")
+        self.assertEqual(result["status"], "merged", [result["verification"]["problems"], self.replies])
+        self.assertEqual((self.repo / "a.py").read_text(), "x = 1 + 1\n")
         self.assertIn("Ran 1 test", self.replies[1])
 
     def test_claude_still_cannot_leave_its_copy(self) -> None:

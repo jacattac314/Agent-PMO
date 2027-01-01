@@ -1,7 +1,10 @@
-"""Canonical Hermes control-plane layer (hub, worker, router, dispatcher, orchestrator)."""
+"""Hermes control plane layer (multi-repo registry, telemetry ingest, reliability scorecard)."""
 
-from __future__ import annotations
+from hermes.control.registry import RepoRegistry, ingest_run_telemetry
+from hermes.control.scorecard import compute_reliability_scorecard
 
-__all__ = ["LAYER_NAME"]
-
-LAYER_NAME = "control"
+__all__ = [
+    "RepoRegistry",
+    "compute_reliability_scorecard",
+    "ingest_run_telemetry",
+]

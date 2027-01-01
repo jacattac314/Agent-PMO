@@ -6,32 +6,29 @@ Provides one audited, lock-serialized, fail-closed implementation used by both
 
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import json
 import re
-import shutil
-import threading
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - non-POSIX fallback
-    fcntl = None  # type: ignore[assignment]
-
+from hermes.approvals._helpers import (
+    append_run_ledger,
+    cleanup_linked_branch_worktrees as _cleanup_linked_branch_worktrees,
+    decision_lock as _decision_lock,
+    list_live_hermes_branches,
+    slugify_source as _slugify_source,
+)
 from hermes.approvals.gate import evaluate_merge_policy
 from hermes.kernel.ontology import OntologyLink, OntologyObject, OntologyStore
-from hermes.kernel.redaction import redact_structure
 from hermes.kernel.worktree import git_summary, merge_preflight, run_git
 from hermes.policy.actions import ActionProposal, evaluate_action
 from hermes.policy.engine import Decision
 
 _TASK_ID_RE = re.compile(r"[A-Za-z0-9._-]{1,100}")
 _COMMIT_SHA_RE = re.compile(r"[0-9a-fA-F]{40,64}")
-_PROCESS_LOCK = threading.Lock()
 
 
 class DecisionError(RuntimeError):
@@ -43,92 +40,19 @@ class DecisionError(RuntimeError):
         self.detail = str(detail)
 
 
-def _slugify_source(source_label: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", (source_label or "").strip().lower()).strip("-") or "cli"
-
-
-def _cleanup_linked_branch_worktrees(target_repo: Path, branch: str) -> None:
-    """Remove any linked git worktree checked out on `refs/heads/<branch>` before branch deletion."""
-    proc = run_git(target_repo, "worktree", "list", "--porcelain")
-    if proc.returncode != 0:
-        return
-    repo_resolved = target_repo.resolve()
-    want_ref = f"refs/heads/{branch}"
-    cur_wt: Path | None = None
-    to_remove: list[Path] = []
-    for line in proc.stdout.splitlines() + [""]:
-        if line.startswith("worktree "):
-            cur_wt = Path(line.split(" ", 1)[1].strip()).resolve()
-        elif line.startswith("branch ") and cur_wt is not None:
-            if line.split(" ", 1)[1].strip() == want_ref and cur_wt != repo_resolved:
-                to_remove.append(cur_wt)
-        elif not line.strip():
-            cur_wt = None
-    for wt in to_remove:
-        run_git(target_repo, "worktree", "remove", "--force", str(wt))
-        if wt.exists():
-            shutil.rmtree(wt, ignore_errors=True)
-    if to_remove:
-        run_git(target_repo, "worktree", "prune")
-
-
-@contextlib.contextmanager
-def _decision_lock(ontology_path: Path) -> Iterator[None]:
-    """Serialize decisions across both threads (in-process) and processes (CLI vs Hub)."""
-    lock_file = ontology_path.parent / f".{ontology_path.name}.decision.lock"
-    with _PROCESS_LOCK:
-        lock_file.parent.mkdir(parents=True, exist_ok=True)
-        with lock_file.open("a+", encoding="utf-8") as fh:
-            if fcntl is not None:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                if fcntl is not None:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-
-
-def append_run_ledger(ledger_path: Path, entry: dict[str, Any]) -> None:
-    """Append one redacted JSONL run ledger entry under an exclusive file lock."""
-    ledger_path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(redact_structure(entry, strip_sensitive_keys=True), sort_keys=True) + "\n"
-    with ledger_path.open("a", encoding="utf-8") as fh:
-        if fcntl is not None:
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-        try:
-            fh.write(line)
-            fh.flush()
-        finally:
-            if fcntl is not None:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-
-
-def list_live_hermes_branches(target_repo: Path | None) -> dict[str, str]:
-    """Return `{branch_name: tip_sha}` for all local `refs/heads/hermes/*` branches."""
-    if target_repo is None or not target_repo.is_dir():
-        return {}
-    proc = run_git(target_repo, "for-each-ref", "--format=%(refname:short)\t%(objectname)", "refs/heads/hermes/")
-    if proc.returncode != 0:
-        return {}
-    out: dict[str, str] = {}
-    for line in proc.stdout.splitlines():
-        if "\t" in line:
-            name, sha = line.split("\t", 1)
-            if name.strip() and sha.strip():
-                out[name.strip()] = sha.strip()
-    return out
-
-
 def list_pending_runs(
     repo_path: Path | None,
     ledger_path: Path,
     *,
     limit: int = 50,
     pending_only: bool = False,
+    repo_filter: str | None = None,
+    repo_resolver: Callable[[str | None], Path | None] | None = None,
 ) -> dict[str, Any]:
     """Read runs from `ledger_path` and annotate live branch & pinned-commit eligibility."""
     if limit < 1:
         raise DecisionError(400, "limit must be a positive integer (>= 1)")
+    want_repo = (repo_filter or "").strip()
     all_runs: list[dict[str, Any]] = []
     if ledger_path.is_file():
         try:
@@ -136,41 +60,60 @@ def list_pending_runs(
         except OSError as exc:
             raise DecisionError(503, f"run ledger unavailable: {exc}") from exc
         for line in lines:
-            if line.strip():
-                try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if isinstance(rec, dict):
-                    all_runs.append(rec)
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            rname = str(rec.get("repo") or "unknown").strip() or "unknown"
+            if want_repo and rname != want_repo:
+                continue
+            all_runs.append(rec)
 
     total_count = len(all_runs)
-    latest_status: dict[str, str] = {}
+    latest_status: dict[tuple[str, str], str] = {}
     for rec in all_runs:
         tid = rec.get("task_id")
+        rname = str(rec.get("repo") or "unknown").strip() or "unknown"
         if isinstance(tid, str) and tid:
-            latest_status[tid] = str(rec.get("status") or rec.get("outcome") or "")
+            latest_status[(rname, tid)] = str(rec.get("status") or rec.get("outcome") or "")
 
-    live_branches = list_live_hermes_branches(repo_path)
+    branch_cache: dict[str, dict[str, str]] = {}
+
+    def _branches_for(rname: str) -> dict[str, str]:
+        if rname in branch_cache:
+            return branch_cache[rname]
+        resolved: Path | None = None
+        if repo_resolver is not None:
+            resolved = repo_resolver(rname if rname != "unknown" else None)
+        elif repo_path is not None and (rname in ("", "unknown") or repo_path.name == rname):
+            resolved = repo_path
+        branch_cache[rname] = list_live_hermes_branches(resolved)
+        return branch_cache[rname]
+
     annotated: list[dict[str, Any]] = []
-    seen_pending: set[str] = set()
+    seen_pending: set[tuple[str, str]] = set()
     for rec in reversed(all_runs[-limit:] if not pending_only else all_runs):
         item = dict(rec)
+        rname = str(item.get("repo") or "unknown").strip() or "unknown"
         branch = str(item.get("branch") or "")
         tid = str(item.get("task_id") or "")
         verified_commit = str(item.get("verified_commit") or "").strip()
-        tip_sha = live_branches.get(branch, "")
+        tip_sha = _branches_for(rname).get(branch, "")
         avail = bool(tip_sha)
         tip_matches = bool(verified_commit and tip_sha == verified_commit)
-        cur_st = latest_status.get(tid, str(item.get("status") or ""))
+        cur_st = latest_status.get((rname, tid), str(item.get("status") or ""))
         can_merge = bool(avail and tip_matches and cur_st in ("verified_unmerged", "merge_blocked"))
         item["branch_available"] = avail
         item["branch_tip_matches_verified"] = tip_matches
         item["can_approve_merge"] = can_merge
         if pending_only:
-            if not can_merge or tid in seen_pending:
+            if not can_merge or (rname, tid) in seen_pending:
                 continue
-            seen_pending.add(tid)
+            seen_pending.add((rname, tid))
         annotated.append(item)
         if pending_only and len(annotated) >= limit:
             break
@@ -179,9 +122,7 @@ def list_pending_runs(
 
 
 def _resolve_target_repo(
-    repo_path: Path | None,
-    repo_name: str,
-    repo_resolver: Callable[[str | None], Path] | None,
+    repo_path: Path | None, repo_name: str, repo_resolver: Callable[[str | None], Path] | None
 ) -> Path:
     if repo_resolver is not None:
         return repo_resolver(repo_name or None)
@@ -200,6 +141,9 @@ def approve_and_merge_task(
     reason: str = "",
     source_label: str = "CLI",
     repo_resolver: Callable[[str | None], Path] | None = None,
+    expected_verified_commit: str = "",
+    expected_repo: str = "",
+    expected_base_branch: str = "",
 ) -> dict[str, Any]:
     """Approve and `--no-ff` merge a verified deferred commit SHA onto its recorded base branch."""
     if not _TASK_ID_RE.fullmatch(task_id or ""):
@@ -213,61 +157,57 @@ def approve_and_merge_task(
             raise DecisionError(404, f"verified worktree/verdict not found for '{task_id}'")
         v_props = verdict_obj.get("properties") or {}
         wt_props = wt_obj.get("properties") or {}
+        if v_props.get("authoritative", True) is False:
+            raise DecisionError(403, f"verdict for '{task_id}' is non-authoritative telemetry; re-verify locally before merging")
         branch = str(wt_props.get("branch") or "").strip()
         if not branch.startswith("hermes/") or ".." in branch or branch.startswith("-"):
             raise DecisionError(403, "refusing to merge non-hermes branch")
 
-        decision = evaluate_action(
-            ActionProposal(
-                action_type="ApproveAndMerge",
-                actor=actor,
-                target_id=f"wt:{task_id}",
-                params={
-                    "verdict_status": v_props.get("status"),
-                    "secret_findings": v_props.get("secret_findings"),
-                    "approved": True,
-                },
-            )
-        )
+        decision = evaluate_action(ActionProposal(
+            action_type="ApproveAndMerge", actor=actor, target_id=f"wt:{task_id}",
+            params={"verdict_status": v_props.get("status"), "secret_findings": v_props.get("secret_findings"), "approved": True},
+        ))
         if not decision.allowed:
             raise DecisionError(403, decision.reason)
 
         verified_commit = str(v_props.get("verified_commit") or wt_props.get("verified_commit") or "").strip()
         if not _COMMIT_SHA_RE.fullmatch(verified_commit):
             raise DecisionError(409, "run does not record a pinned verified commit SHA; re-verify before merging")
+        if expected_verified_commit and verified_commit != expected_verified_commit.strip():
+            raise DecisionError(409, "expected verified_commit does not match recorded ontology verdict")
         eff_base_branch = str(wt_props.get("base_branch") or "").strip()
         if not eff_base_branch or eff_base_branch == "HEAD" or ".." in eff_base_branch or eff_base_branch.startswith("-"):
             raise DecisionError(409, "run does not record a valid per-run target branch (base_branch); cannot merge safely")
+        if expected_base_branch and eff_base_branch != expected_base_branch.strip():
+            raise DecisionError(409, "expected base_branch does not match recorded worktree target")
 
         repo_name = ""
         try:
-            graph = ont.lineage(f"task:{task_id}")
-            for obj in graph.get("objects", []):
+            for obj in ont.lineage(f"task:{task_id}").get("objects", []):
                 if obj.get("object_type") == "MergedCommit":
                     raise DecisionError(409, f"run '{task_id}' has already been merged")
                 if obj.get("object_type") == "Repository":
                     repo_name = str((obj.get("properties") or {}).get("name") or "")
         except KeyError:
             pass
+        if expected_repo and repo_name and repo_name != expected_repo.strip():
+            raise DecisionError(409, f"expected repo '{expected_repo}' does not match recorded repo '{repo_name}'")
 
         target_repo = _resolve_target_repo(repo_path, repo_name, repo_resolver)
+        if expected_repo and target_repo.name != expected_repo.strip():
+            raise DecisionError(409, f"resolved repository '{target_repo.name}' does not match expected '{expected_repo}'")
         pol_decision, pol_reason = evaluate_merge_policy(project=target_repo.name, repo_path=target_repo, actor=actor)
         if pol_decision == Decision.DENY:
             raise DecisionError(403, pol_reason)
 
         if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{eff_base_branch}").returncode != 0:
             raise DecisionError(409, f"recorded target branch '{eff_base_branch}' does not exist locally")
-
         tip_proc = run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}")
         if tip_proc.returncode != 0:
             raise DecisionError(404, f"verified branch '{branch}' does not exist locally")
         tip_sha = tip_proc.stdout.strip()
         if tip_sha != verified_commit:
-            raise DecisionError(
-                409,
-                f"branch '{branch}' tip ({tip_sha[:12]}) no longer matches verified commit "
-                f"({verified_commit[:12]}); refusing to merge unverified commits",
-            )
+            raise DecisionError(409, f"branch '{branch}' tip ({tip_sha[:12]}) no longer matches verified commit ({verified_commit[:12]}); refusing to merge unverified commits")
         if run_git(target_repo, "rev-parse", "--verify", f"{verified_commit}^{{commit}}").returncode != 0:
             raise DecisionError(409, f"verified commit '{verified_commit[:12]}' not found in repository")
 
@@ -276,19 +216,14 @@ def approve_and_merge_task(
         if not current_branch or current_branch == "HEAD":
             raise DecisionError(409, f"base repository is in detached HEAD state; checkout '{eff_base_branch}' before merging")
         if current_branch != eff_base_branch:
-            raise DecisionError(
-                409,
-                f"repository is currently on '{current_branch}', but this run targets '{eff_base_branch}'; "
-                f"checkout '{eff_base_branch}' before approving",
-            )
+            raise DecisionError(409, f"repository is currently on '{current_branch}', but this run targets '{eff_base_branch}'; checkout '{eff_base_branch}' before approving")
         st_proc = run_git(target_repo, "status", "--porcelain")
         if st_proc.returncode != 0 or st_proc.stdout.strip():
             raise DecisionError(409, "base repository has uncommitted changes; commit or stash before merging")
 
         preflight = merge_preflight(target_repo, eff_base_branch, verified_commit)
         if not preflight.get("clean"):
-            conflicts = ", ".join(preflight.get("conflicts") or [])
-            raise DecisionError(409, f"merge conflict preflight failed: {conflicts}")
+            raise DecisionError(409, f"merge conflict preflight failed: {', '.join(preflight.get('conflicts') or [])}")
 
         mg = run_git(target_repo, "merge", "--no-ff", verified_commit, "-m", f"Hermes verified merge ({task_id})")
         if mg.returncode != 0:
@@ -336,6 +271,7 @@ def discard_task_branch(
     reason: str = "",
     source_label: str = "CLI",
     repo_resolver: Callable[[str | None], Path] | None = None,
+    expected_repo: str = "",
 ) -> dict[str, Any]:
     """Delete an unmerged `hermes/*` branch and record a governed DiscardWorktree action."""
     if not _TASK_ID_RE.fullmatch(task_id or ""):
@@ -362,8 +298,12 @@ def discard_task_branch(
                     repo_name = str((obj.get("properties") or {}).get("name") or "")
         except KeyError:
             pass
+        if expected_repo and repo_name and repo_name != expected_repo.strip():
+            raise DecisionError(409, f"expected repo '{expected_repo}' does not match recorded repo '{repo_name}'")
 
         target_repo = _resolve_target_repo(repo_path, repo_name, repo_resolver)
+        if expected_repo and target_repo.name != expected_repo.strip():
+            raise DecisionError(409, f"resolved repository '{target_repo.name}' does not match expected '{expected_repo}'")
         if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode != 0:
             raise DecisionError(404, f"branch '{branch}' does not exist locally (already discarded or merged)")
         _cleanup_linked_branch_worktrees(target_repo, branch)

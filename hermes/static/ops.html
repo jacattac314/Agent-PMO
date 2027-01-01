@@ -423,6 +423,18 @@ details:not([open])::details-content { block-size: 0; }
 .risk-HIGH { color: var(--bad); }
 .risk-MEDIUM { color: var(--warn); }
 .risk-LOW { color: var(--good); }
+.repo-select {
+  padding: 4px 8px;
+  background: var(--recess);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  color: var(--text);
+  font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.sc-table { inline-size: 100%; border-collapse: collapse; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+.sc-table th, .sc-table td { padding: 6px 10px; border-block-end: 1px solid var(--line-soft); text-align: start; }
+.sc-table th { color: var(--quiet); font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+.sc-table td.num, .sc-table th.num { text-align: end; }
 </style>
 </head>
 <body>
@@ -432,6 +444,9 @@ details:not([open])::details-content { block-size: 0; }
     <h1>Hermes operations</h1>
   </div>
   <div class="kpis" aria-label="Operational telemetry">
+    <select id="repo-filter" class="repo-select" aria-label="Filter by repository">
+      <option value="">ALL REPOS</option>
+    </select>
     <span class="kpi">URGENT <strong id="kpi-urgent">0</strong></span>
     <span class="kpi">ACTIVE <strong id="kpi-active">0</strong></span>
     <span class="kpi">OBJECTS <strong id="kpi-total">0</strong></span>
@@ -481,6 +496,10 @@ details:not([open])::details-content { block-size: 0; }
         <div id="run-ledger"></div>
       </section>
     </div>
+    <section class="pane" id="scorecard-panel" aria-label="Agent Reliability Scorecard" style="margin-block-start:12px">
+      <div class="pane-head"><span>Agent Reliability Scorecard</span><span class="mono" id="scorecard-summary">TELEMETRY</span></div>
+      <div id="scorecard-body" class="pane-body"></div>
+    </section>
   </div>
 </main>
 <script>
@@ -751,6 +770,60 @@ function renderRuns(data) {
   if (selectedLineageId) inspectLineage(selectedLineageId);
 }
 
+let activeRepo = '', lastReposJson = '', lastScorecardJson = '';
+function renderRepos(data) {
+  const raw = JSON.stringify(data);
+  if (raw === lastReposJson) return;
+  lastReposJson = raw;
+  const sel = $('repo-filter');
+  const repos = data.repos || [];
+  const opts = [Object.assign(make('option', 'ALL REPOS'), { value: '' })];
+  for (const r of repos) {
+    const opt = make('option', r.primary ? `${r.name} (primary)` : r.name);
+    opt.value = r.name;
+    opts.push(opt);
+  }
+  sel.replaceChildren(...opts);
+  sel.value = repos.some((r) => r.name === activeRepo) ? activeRepo : '';
+  activeRepo = sel.value;
+}
+function renderScorecard(data) {
+  const raw = JSON.stringify(data);
+  if (raw === lastScorecardJson) return;
+  lastScorecardJson = raw;
+  const s = data.summary || {};
+  $('scorecard-summary').textContent = `${s.total_tasks || 0} TASKS · ${s.verified_rate_pct || 0}% VERIFIED · ${s.first_pass_rate_pct || 0}% 1ST-PASS`;
+  const body = $('scorecard-body');
+  const agents = data.by_agent || [];
+  if (!agents.length) {
+    body.replaceChildren(make('div', 'No agent runs recorded for this scope yet.', 'quiet'));
+    return;
+  }
+  const tbl = make('table', '', 'sc-table');
+  const thead = make('thead');
+  const hrow = make('tr');
+  for (const [label, num] of [['Agent', false], ['Tasks', true], ['1st-Pass', true], ['Verified', true], ['Merged', true], ['Anti-Cheat', true], ['Secrets', true]]) {
+    hrow.append(make('th', label, num ? 'num' : ''));
+  }
+  thead.append(hrow);
+  const tbody = make('tbody');
+  for (const a of agents) {
+    const tr = make('tr');
+    tr.append(
+      make('td', a.agent),
+      make('td', String(a.total_tasks), 'num'),
+      make('td', `${a.first_pass_rate_pct}%`, 'num'),
+      make('td', `${a.verified_rate_pct}%`, 'num'),
+      make('td', String(a.merged_tasks), 'num'),
+      make('td', String(a.anti_cheat_catches), 'num'),
+      make('td', String(a.secret_blocks), 'num'),
+    );
+    tbody.append(tr);
+  }
+  tbl.append(thead, tbody);
+  body.replaceChildren(tbl);
+}
+
 let locked = false;
 function lock(on) {
   if (locked === on) return;
@@ -758,12 +831,16 @@ function lock(on) {
   t.type = on ? 'password' : 'text'; t.value = ''; t.placeholder = on ? 'Operator access key' : 'Delegate task or query ontology…';
   document.querySelector('label[for=text]').textContent = on ? 'Access key' : 'Ask or delegate';
   if (on) {
-    selectedLineageId = ''; lastOntJson = ''; lastRunsJson = ''; working = [];
+    activeRepo = ''; selectedLineageId = ''; lastOntJson = ''; lastRunsJson = ''; lastReposJson = ''; lastScorecardJson = ''; working = [];
     nodes.clear(); runsByTask.clear();
     $('rows').replaceChildren(); $('rest').replaceChildren(); $('all').hidden = true;
     $('ont-counts').replaceChildren(); $('ont-tasks').replaceChildren();
     $('lineage-view').replaceChildren(); $('lineage-view').hidden = true;
     $('run-ledger').replaceChildren(); $('action-types').replaceChildren();
+    $('scorecard-body').replaceChildren();
+    $('scorecard-summary').textContent = '';
+    const rf = $('repo-filter');
+    if (rf) { const opt = document.createElement('option'); opt.value = ''; opt.textContent = 'ALL REPOS'; rf.replaceChildren(opt); rf.value = ''; }
     $('gate-result').hidden = true; $('gate-result').textContent = '';
     for (const id of ['kpi-urgent', 'kpi-active', 'kpi-total', 'kpi-runs']) $(id).textContent = '0';
   }
@@ -777,21 +854,32 @@ async function unlock(token) {
   load();
 }
 
-let timer = 0, loading = false;
+let timer = 0, loadGen = 0;
 async function load() {
-  if (loading) return;
-  loading = true; clearTimeout(timer);
+  const gen = ++loadGen;
+  clearTimeout(timer);
   let next = 30000;
   try {
-    const [briefRes, ontRes, runsRes] = await Promise.all([
+    const [briefRes, ontRes, runsRes, reposRes, scRes] = await Promise.all([
       fetch('/pmo/brief'),
       fetch('/api/ontology'),
-      fetch('/api/runs'),
+      activeRepo ? fetch('/api/runs?repo=' + encodeURIComponent(activeRepo)) : fetch('/api/runs'),
+      fetch('/api/repos'),
+      activeRepo ? fetch('/api/scorecard?repo=' + encodeURIComponent(activeRepo)) : fetch('/api/scorecard'),
     ]);
-    const unauth = briefRes.status === 401 || ontRes.status === 401 || runsRes.status === 401;
+    if (gen !== loadGen) return;
+    const unauth = briefRes.status === 401 || ontRes.status === 401 || runsRes.status === 401 || reposRes.status === 401 || scRes.status === 401;
     lock(unauth);
     if (locked) throw new Error('Signed out.');
 
+    if (reposRes.ok) renderRepos(await reposRes.json());
+    else lastReposJson = '';
+    if (scRes.ok) renderScorecard(await scRes.json());
+    else {
+      lastScorecardJson = '';
+      $('scorecard-summary').textContent = 'Scorecard unavailable';
+      $('scorecard-body').replaceChildren(make('div', await readErrorDetail(scRes, 'Failed to load scorecard'), 'pane-body NO-GO'));
+    }
     if (ontRes.ok) renderOntology(await ontRes.json());
     else {
       lastOntJson = '';
@@ -805,6 +893,7 @@ async function load() {
 
     if (briefRes.ok) {
       const b = await briefRes.json();
+      if (gen !== loadGen) return;
       const urgent = (r) => ['NO-GO', 'CAUTION'].includes(r.status) || r.held.some((h) => h.reason.includes('operator approval'));
       const urgentRows = b.rows.filter(urgent), restRows = b.rows.filter((r) => !urgent(r));
       const fill = (box, rows) => { const want = rows.map(row); if (want.length !== box.children.length || want.some((e, i) => box.children[i] !== e)) box.replaceChildren(...want); };
@@ -824,13 +913,20 @@ async function load() {
       throw new Error(await readErrorDetail(briefRes, 'Hermes could not answer.'));
     }
   } catch (e) {
+    if (gen !== loadGen) return;
     working = [];
     $('note').textContent = e instanceof TypeError ? 'Hermes hub unreachable. Showing last cached state.' : e.message;
   }
+  if (gen !== loadGen) return;
   showLive();
-  loading = false;
   if (!document.hidden) timer = setTimeout(load, next);
 }
+$('repo-filter').addEventListener('change', () => {
+  activeRepo = $('repo-filter').value;
+  lastRunsJson = '';
+  lastScorecardJson = '';
+  load();
+});
 $('eval-gate').addEventListener('click', async () => {
   const out = $('gate-result');
   if (locked) { out.hidden = false; out.textContent = 'Unlock console first.'; return; }

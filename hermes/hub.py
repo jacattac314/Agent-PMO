@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import datetime as dt
 import html
@@ -13,6 +14,8 @@ import sys
 import uuid
 from pathlib import Path
 from typing import Any
+
+import urllib.parse
 
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
@@ -25,7 +28,9 @@ from hermes.approvals.decision import (
     discard_task_branch,
     list_pending_runs,
 )
+from hermes.approvals.slack import SlackNonceStore, handle_slack_interaction, verify_slack_signature
 from hermes.checklist import ChecklistEngine, VALID_CHECKLIST_AGENTS, VALID_CHECKLIST_STATUSES
+from hermes.control import RepoRegistry, compute_reliability_scorecard, ingest_run_telemetry
 from hermes.dispatcher import NodeDispatcher
 from hermes.events import EventBus
 from hermes.github_readonly import GitHubReadOnlyClient
@@ -154,12 +159,42 @@ class ActionEvaluateRequest(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
+class RepoRegisterRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=80)
+    local_path: str = Field(default="", max_length=500)
+    remote_url: str = Field(default="", max_length=300)
+    default_branch: str = Field(default="main", min_length=1, max_length=120)
+
+
+class RunIngestRequest(BaseModel):
+    task_id: str = Field(..., min_length=1, max_length=100)
+    repo: str = Field(..., min_length=1, max_length=80)
+    status: str = Field(default="", max_length=40)
+    outcome: str = Field(default="", max_length=40)
+    base_branch: str = Field(default="main", max_length=120)
+    base_commit: str = Field(default="unknown", max_length=64)
+    branch: str = Field(default="", max_length=120)
+    agent: str = Field(default="exec", max_length=40)
+    title: str = Field(default="", max_length=200)
+    commit_sha: str = Field(default="", max_length=64)
+    verified_commit: str = Field(default="", max_length=64)
+    attempts: int = Field(default=1, ge=1, le=100)
+    secret_findings: int = Field(default=0, ge=0, le=10000)
+    agent_exit: int | None = Field(default=None, ge=-255, le=255)
+    sandbox_backend: str = Field(default="ci", max_length=40)
+    problems: list[str] = Field(default_factory=list, max_length=20)
+    changed_files: list[str] = Field(default_factory=list, max_length=200)
+    started_at: str = Field(default="", max_length=64)
+    source: str = Field(default="ci-ingest", max_length=60)
+
+
 def create_hub_app(
     *,
     store: HermesStore | None = None,
     allowed_roots: list[str | Path] | None = None,
     providers: dict[str, AgentProvider] | None = None,
     operator_token: str | None = None,
+    ingest_token: str | None = None,
     node_auth_token: str | None = None,
     allowed_origins: list[str] | None = None,
     allow_unauthenticated: bool = False,
@@ -186,6 +221,7 @@ def create_hub_app(
 
     roots = [Path(r) for r in (allowed_roots or [Path.cwd()])]
     op_token = (operator_token if operator_token is not None else os.environ.get("HERMES_ACCESS_TOKEN", "")).strip()
+    ing_token = (ingest_token if ingest_token is not None else os.environ.get("HERMES_INGEST_TOKEN", "")).strip()
     n_token = (node_auth_token if node_auth_token is not None else os.environ.get("NODE_AUTH_TOKEN", "")).strip()
     origins = allowed_origins or ["http://127.0.0.1:8765", "http://localhost:8765"]
     sessions = SessionManager(access_token=op_token)
@@ -353,6 +389,18 @@ def create_hub_app(
             if not ok_csrf:
                 raise HTTPException(status_code=403, detail=csrf_reason)
         return actor
+
+    def _authenticate_ingest(
+        request: Request,
+        authorization: str | None,
+        hermes_session: str | None,
+    ) -> str:
+        """Accept least-privilege HERMES_INGEST_TOKEN (strictly scoped to /api/ingest/run) or operator auth."""
+        if ing_token and authorization and authorization.lower().startswith("bearer "):
+            ok, _, _ = verify_bearer_token(authorization, ing_token)
+            if ok:
+                return "ci-ingest"
+        return _authenticate(request, authorization, hermes_session, state_changing=True)
 
     def _discover_projects() -> list[str]:
         found: set[str] = set()
@@ -1221,6 +1269,8 @@ def create_hub_app(
     eff_ontology_path = Path(ontology_path).expanduser().resolve() if ontology_path else (default_state_dir / "ontology.jsonl")
     eff_ledger_path = Path(ledger_path).expanduser().resolve() if ledger_path else (default_state_dir / "runs.jsonl")
     eff_repo_path = Path(repo_path).expanduser().resolve() if repo_path else None
+    repo_registry = RepoRegistry(default_state_dir / "repos.json", allowed_roots=roots)
+    slack_nonce_store = SlackNonceStore(default_state_dir / "slack_nonces.json")
     _ont_cache: dict[str, Any] = {"sig": None, "store": None}
 
     def _get_ontology_store() -> OntologyStore:
@@ -1241,12 +1291,186 @@ def create_hub_app(
         _ont_cache["store"] = None
 
     def _resolve_run_repo(repo_name: str | None) -> Path:
+        clean = (repo_name or "").strip()
         if eff_repo_path is not None and eff_repo_path.is_dir():
-            if not repo_name or eff_repo_path.name == repo_name:
+            if not clean or eff_repo_path.name == clean:
                 return eff_repo_path
-        if repo_name:
-            return _resolve_project_or_403(repo_name)
+        if clean:
+            if repo_registry.has_repo(clean):
+                reg_path = repo_registry.resolve_local_repo(clean)
+                if reg_path is not None:
+                    return reg_path
+                raise DecisionError(409, f"repository '{clean}' is registered without a valid local checkout")
+            return _resolve_project_or_403(clean)
         raise HTTPException(status_code=400, detail="target repository not configured (start hub with --repo)")
+
+    def _resolve_run_repo_optional(repo_name: str | None) -> Path | None:
+        clean = (repo_name or "").strip()
+        if eff_repo_path is not None and eff_repo_path.is_dir():
+            if not clean or eff_repo_path.name == clean:
+                return eff_repo_path
+        if clean:
+            return repo_registry.resolve_local_repo(clean)
+        return None
+
+    def _scan_ledger_repo_names() -> set[str]:
+        names: set[str] = set()
+        if not eff_ledger_path.is_file():
+            return names
+        try:
+            for line in eff_ledger_path.read_text(encoding="utf-8").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(rec, dict):
+                    rname = str(rec.get("repo") or "").strip()
+                    if rname:
+                        names.add(rname)
+        except OSError:
+            pass
+        return names
+
+    @app.get("/api/repos")
+    def list_registered_repos(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        by_name: dict[str, dict[str, Any]] = {}
+        if eff_repo_path is not None and eff_repo_path.is_dir():
+            by_name[eff_repo_path.name] = {
+                "name": eff_repo_path.name,
+                "local_path": str(eff_repo_path),
+                "default_branch": "main",
+                "is_local_git": (eff_repo_path / ".git").exists(),
+                "primary": True,
+            }
+        for rec in repo_registry.list_repos():
+            if eff_repo_path is not None and rec["name"] == eff_repo_path.name:
+                continue
+            by_name[rec["name"]] = {**rec, "primary": False}
+        for rname in _scan_ledger_repo_names():
+            if rname not in by_name:
+                by_name[rname] = {"name": rname, "local_path": "", "default_branch": "main", "is_local_git": False, "primary": False}
+        repos_out = [by_name[k] for k in sorted(by_name)]
+        return {"repos": repos_out, "count": len(repos_out)}
+
+    @app.post("/api/repos")
+    def register_repo_endpoint(
+        payload: RepoRegisterRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        clean_name = payload.name.strip()
+        if eff_repo_path is not None and clean_name == eff_repo_path.name:
+            if payload.local_path.strip() and Path(payload.local_path).expanduser().resolve(strict=False) != eff_repo_path:
+                raise HTTPException(status_code=409, detail=f"cannot override hub primary repository '{clean_name}'")
+        try:
+            entry = repo_registry.register_repo(
+                clean_name,
+                local_path=payload.local_path,
+                remote_url=payload.remote_url,
+                default_branch=payload.default_branch,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        hub_store.append_audit(event_type="repo_registered", actor=actor, details={"repo": entry["name"], "is_local_git": entry["is_local_git"]})
+        return {"ok": True, "repo": entry}
+
+    @app.get("/api/scorecard")
+    def get_reliability_scorecard(
+        request: Request,
+        repo: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        return compute_reliability_scorecard(eff_ledger_path, eff_ontology_path, repo_filter=repo or "")
+
+    @app.post("/api/ingest/run")
+    def ingest_ci_run(
+        payload: RunIngestRequest,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate_ingest(request, authorization, hermes_session)
+        data = payload.model_dump()
+        if data.get("agent_exit") is None:
+            data.pop("agent_exit", None)
+        try:
+            res = ingest_run_telemetry(eff_ledger_path, eff_ontology_path, data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_ontology_cache()
+        if not res.get("duplicate"):
+            hub_store.append_audit(
+                event_type="run_ingested",
+                actor=actor,
+                details={"task_id": res["task_id"], "repo": res["repo"], "status": res["status"]},
+            )
+        return res
+
+    @app.post("/api/integrations/slack/interactions")
+    async def slack_interactions_endpoint(request: Request) -> dict[str, Any]:
+        signing_secret = os.environ.get("HERMES_SLACK_SIGNING_SECRET", "").strip()
+        if not signing_secret:
+            raise HTTPException(status_code=503, detail="Slack integration not configured (HERMES_SLACK_SIGNING_SECRET unset)")
+        ts = request.headers.get("x-slack-request-timestamp", "")
+        sig = request.headers.get("x-slack-signature", "")
+        if not ts or not sig:
+            raise HTTPException(status_code=401, detail="missing Slack request signature headers")
+
+        max_body_bytes = 256 * 1024
+        buf = bytearray()
+        async for chunk in request.stream():
+            if len(buf) + len(chunk) > max_body_bytes:
+                raise HTTPException(status_code=413, detail="Slack interaction payload exceeds 256 KiB limit")
+            buf.extend(chunk)
+        raw_body = bytes(buf)
+
+        if not verify_slack_signature(signing_secret, ts, raw_body, sig):
+            raise HTTPException(status_code=401, detail="invalid Slack request signature")
+
+        body_text = raw_body.decode("utf-8", errors="replace")
+        content_type = (request.headers.get("content-type") or "").lower()
+        try:
+            if "application/x-www-form-urlencoded" in content_type:
+                parsed = urllib.parse.parse_qs(body_text, keep_blank_values=False)
+                raw_payload = (parsed.get("payload") or [""])[0]
+                slack_payload = json.loads(raw_payload)
+            else:
+                slack_payload = json.loads(body_text)
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail=f"invalid Slack interaction JSON: {exc}") from exc
+
+        try:
+            outcome = await asyncio.to_thread(
+                handle_slack_interaction,
+                slack_payload,
+                signing_secret=signing_secret,
+                seen_nonces=slack_nonce_store,
+                repo_path=eff_repo_path,
+                ontology_path=eff_ontology_path,
+                ledger_path=eff_ledger_path,
+                repo_resolver=_resolve_run_repo,
+            )
+        except DecisionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _invalidate_ontology_cache()
+        res = outcome["result"]
+        hub_store.append_audit(
+            event_type="slack_decision",
+            actor=str(res.get("actor") or "slack"),
+            details={"task_id": res.get("task_id"), "repo": res.get("repo"), "status": res.get("status")},
+        )
+        return outcome["response"]
 
     @app.get("/api/ontology")
     def get_ontology_snapshot(
@@ -1290,12 +1514,19 @@ def create_hub_app(
     def list_cli_runs(
         request: Request,
         limit: int = Query(default=50, ge=1, le=200),
+        repo: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
         hermes_session: str | None = Cookie(default=None),
     ) -> dict[str, Any]:
         _authenticate(request, authorization, hermes_session)
         try:
-            payload = list_pending_runs(eff_repo_path, eff_ledger_path, limit=limit)
+            payload = list_pending_runs(
+                eff_repo_path,
+                eff_ledger_path,
+                limit=limit,
+                repo_filter=repo,
+                repo_resolver=_resolve_run_repo_optional,
+            )
         except DecisionError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
         payload["sandbox"] = detect_sandbox_runtime()

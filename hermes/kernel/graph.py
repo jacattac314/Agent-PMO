@@ -58,6 +58,7 @@ class Graph:
         self._keys: dict[tuple[str, str, str], dict[str, Any]] = {}
         self._short: list[str] = []
         self._hidden: dict[str, str] = {}
+        self._lost_proof: set[str] = set()
 
     # Building
 
@@ -78,7 +79,7 @@ class Graph:
             self._report(name, f"unknown kind: {kind}", case["_where"])
             return True
         name = self._clean_name(name)
-        thing = self.things.setdefault(f"{self.ontology.prefix(known)}:{name}", {"kind": known, "name": name, "title": name, "props": {}, "retired": False, "where": clean(case["_where"])})
+        thing = self.things.setdefault(f"{self.ontology.prefix(known)}:{name}", {"kind": known, "name": name, "title": name, "props": {}, "retired": False, "doubt": "", "where": clean(case["_where"])})
         if not self.ontology.is_a(thing["kind"], known):
             thing["kind"] = known
         if title := _fill(rule.get("title", ""), case):
@@ -126,6 +127,8 @@ class Graph:
             if not (found := self._resolve(kind, name)):
                 if not rule.get("optional"):
                     self._report(f"{rule['link']} -> {kind}:{name}", "leads nowhere: there is no such thing here", case["_where"])
+                    if side == "to" and self.ontology.links[rule["link"]].get("proof") == "to":
+                        self._lost_proof.add(ends[0])
                 return True
             ends.append(found)
         targets = [ends[1]] if len(ends) == 2 else self._mentioned(rule, case, ends[0])
@@ -143,6 +146,14 @@ class Graph:
                 if name and (target := next((t for n in names if (t := self._resolve(kind, n))), None)):
                     found[target] = None
         return list(found)
+
+    def _weigh_claims(self) -> None:
+        """Mark what someone said and nothing in the graph backs up. Proof that is named but missing is not the same as no proof."""
+        for thing, about in self.things.items():
+            if self.ontology.trait(about["kind"], "claim"):
+                proof = [(self.ontology.links[k["link"]].get("proof"), k) for k in self._at.get(thing, [])]
+                if not any(end and k[end] != thing for end, k in proof):
+                    about["doubt"] = "its proof is named but is not in this copy" if thing in self._lost_proof else "only a claim: nothing backs it up"
 
     # Asking
 
@@ -180,14 +191,9 @@ class Graph:
                 if not end or link[end] in seen or self.things[link[end]]["retired"]:
                     continue
                 seen.add(link[end])
-                found.append({"id": link[end], "depth": steps + 1, "because": at, "only_a_claim": self.only_a_claim(link[end]), **link})
+                found.append({"id": link[end], "depth": steps + 1, "because": at, "doubt": self.things[link[end]]["doubt"], **link})
                 queue.append((link[end], steps + 1))
         return found
-
-    def only_a_claim(self, thing: str) -> bool:
-        """True if someone said it and nothing in the graph backs it up."""
-        proof = [(self.ontology.links[k["link"]].get("proof"), k) for k in self._at.get(thing, [])]
-        return bool(self.ontology.trait(self.things[thing]["kind"], "claim")) and not any(end and k[end] != thing for end, k in proof)
 
     def impact(self, thing: str, depth: int = 2) -> list[dict[str, Any]]:
         """What may be wrong once this thing changes, nearest first."""
@@ -240,6 +246,10 @@ def build_graph(repo: Path | str, ontology: Ontology) -> Graph:
         for rule in source["make"]:
             if "link" in rule:
                 used |= {id(rule) for record in records for case in _cases(rule, record) if graph._apply_link(rule, case)}
-    graph.unused = [f"{s['label']}, rule {n} ({r.get('thing') or r['link']})" for s, records in batches if s["own"] and records
-                    for n, r in enumerate(s["make"], 1) if id(r) not in used]
+    graph._weigh_claims()
+    for source, records in batches:
+        if source["own"] and records:
+            graph.unused += [f"{source['label']}, rule {n} ({r.get('thing') or r['link']})" for n, r in enumerate(source["make"], 1) if id(r) not in used]
+        elif source["own"] and source["read"] != "commits":
+            graph.unused.append(f"{source['label']}: no file matches {' or '.join(as_list(source['files']))}, or none has anything to read")
     return graph

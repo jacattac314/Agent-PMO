@@ -11,6 +11,7 @@
     "Fact": {"is_a": "Topic", "about": "Something that was checked and holds."},
     "Failure": {"is_a": "Topic", "about": "An approach that was tried and did not work."},
     "Research": {"is_a": "Topic", "about": "An option that was looked into."},
+    "Overview": {"is_a": "Document", "about": "A list that names almost everything, so sharing it says little.", "hub": true},
     "Decision record": {"is_a": "Document", "about": "An ADR: a design decision with its reasons."},
     "Runbook": {"is_a": "Document", "about": "Steps for running or repairing the system."},
     "Test": {"is_a": "File", "about": "A file of automated tests."},
@@ -54,6 +55,7 @@
       {"link": "depends on", "from": "Topic:{topic}", "to": "Topic:{item}", "each": "depends_on"},
       {"link": "mentions", "from": "Finding:{_path}", "to": ["File", "Pull request", "Job", "Topic"], "mentions_in": ["claim", "value", "evidence"]}
     ]},
+    {"read": "files", "files": ["MEMORY.md", "CHANGELOG.md"], "make": [{"thing": "Overview", "id": "{_path}"}]},
     {"read": "text", "files": "adrs/[0-9]*.md", "make": [{"thing": "Decision record", "id": "{_path}", "title": "{_title}"}]},
     {"read": "text", "files": "runbooks/*.md", "make": [{"thing": "Runbook", "id": "{_path}", "title": "{_title}"}]},
     {"read": "files", "files": ["tests/test_*.py", "hermes_exec/tests/test_*.py"], "make": [{"thing": "Test", "id": "{_path}"}]},

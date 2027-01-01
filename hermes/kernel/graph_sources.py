@@ -45,9 +45,18 @@ def repository_root(folder: Path | str) -> Path:
     return Path(found.stdout.strip()).resolve()
 
 
-def _pattern(glob: str) -> re.Pattern[str]:
+def file_pattern(glob: str) -> re.Pattern[str]:
+    """`*` stays inside one folder, `**` crosses folders, `?` is one character and `[0-9]` one of a set."""
     parts = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*", "?": "[^/]"}
-    return re.compile("".join(parts.get(p) or re.escape(p) for p in re.split(r"(\*\*/|\*\*|\*|\?)", glob) if p))
+    one_of = re.compile(r"\[(!?)(.[^\]]*)\]")
+
+    def translate(part: str) -> str:
+        if found := one_of.fullmatch(part):
+            members = re.sub(r"([\\\[&~|^])", r"\\\1", found[2])
+            return f"[^/{members}]" if found[1] else f"[{members}]"
+        return parts.get(part) or re.escape(part)
+
+    return re.compile("".join(translate(p) for p in re.split(r"(\*\*/|\*\*|\*|\?|\[!?.[^\]]*\])", glob) if p))
 
 
 class Reader:
@@ -71,7 +80,7 @@ class Reader:
             names = [p.relative_to(self.root).as_posix() for p in sorted(self.root.glob(glob))] if source.get("local") else self.known
             for name in names:
                 path = self.root / name
-                if _pattern(glob).fullmatch(name) and not is_private(name) and path.is_file() and path.resolve().is_relative_to(self.root):
+                if file_pattern(glob).fullmatch(name) and not is_private(name) and path.is_file() and path.resolve().is_relative_to(self.root):
                     yield name, path
 
     def _files(self, source: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -93,7 +102,7 @@ class Reader:
 
     def _text(self, _name: str, text: str, about: dict[str, Any]) -> Iterator[dict[str, Any]]:
         heading = re.search(r"^#+ +(.+)", text, re.M)
-        yield {**about, "_text": text, "_title": heading[1].strip() if heading else None}
+        yield {**about, "_text": text, "_title": heading[1].replace("`", "").strip() if heading else None}
 
     def _json(self, name: str, text: str, about: dict[str, Any]) -> Iterator[dict[str, Any]]:
         lines = name.endswith(".jsonl")

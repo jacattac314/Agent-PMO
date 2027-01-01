@@ -238,7 +238,7 @@ class Wave1SecurityAndConcurrencyTests(unittest.TestCase):
             def read(self, n: int = -1) -> bytes:
                 return b"x" * (n if n > 0 else 5 * 1024 * 1024)
 
-        with mock.patch("urllib.request.urlopen", return_value=_HugeResp()):
+        with mock.patch("hermes.dispatcher._NO_REDIRECT_HTTP_OPENER.open", return_value=_HugeResp()):
             with self.assertRaises(ValueError):
                 NodeDispatcher._default_http_call("GET", "http://127.0.0.1:8766/health", None, {}, 2)
 
@@ -434,6 +434,95 @@ class Wave3BwrapSandboxAndGeminiParityTests(unittest.TestCase):
             self.assertIsInstance(captured["sandbox_policy"], SandboxPolicy)
             self.assertEqual(captured["sandbox_policy"].allow_network_domains, GEMINI_PROVIDER_DOMAINS)
             self.assertEqual(captured["sandbox_policy"].worktree_path, root)
+
+
+class AdversarialReviewHardeningTests(unittest.TestCase):
+    def test_python_m_hermes_hub_executes_main_entrypoint(self) -> None:
+        import subprocess
+        import sys
+
+        proc = subprocess.run(
+            [sys.executable, "-m", "hermes.hub", "--help"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("--ontology", proc.stdout)
+        self.assertIn("--port", proc.stdout)
+
+    def test_node_dispatcher_rejects_http_redirect_ssrf(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from hermes.dispatcher import NodeDispatcher
+
+        secret_hit = {"called": False}
+
+        class _RedirectHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                if self.path == "/secret":
+                    secret_hit["called"] = True
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b'{"leaked": true}')
+                    return
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_address[1]}/secret")
+                self.end_headers()
+
+            def log_message(self, *_: Any) -> None:
+                return None
+
+        srv = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.handle_request, daemon=True)
+        th.start()
+        try:
+            status, body = NodeDispatcher._default_http_call("GET", f"http://127.0.0.1:{port}/health", None, {}, 5)
+            self.assertEqual(status, 302)
+            self.assertFalse(secret_hit["called"], "NodeDispatcher followed HTTP 302 redirect!")
+            self.assertNotIn("leaked", json.dumps(body))
+        finally:
+            th.join(timeout=2)
+            srv.server_close()
+
+    def test_ontology_store_handles_concurrent_writers_and_snapshot_readers(self) -> None:
+        from hermes.kernel.ontology import OntologyLink, OntologyObject, OntologyStore
+
+        with tempfile.TemporaryDirectory() as td:
+            store = OntologyStore(Path(td) / "ont.jsonl")
+            store.put_object(OntologyObject("Repository", "repo:demo", {"name": "demo"}))
+            errors: list[Exception] = []
+
+            def writer(wid: int) -> None:
+                try:
+                    for i in range(25):
+                        oid = f"task:w{wid}-{i}"
+                        store.put_object(OntologyObject("Task", oid, {"status": "ok"}))
+                        store.put_link(OntologyLink("targets", oid, "repo:demo"))
+                except Exception as exc:  # pragma: no cover
+                    errors.append(exc)
+
+            def reader() -> None:
+                try:
+                    for _ in range(40):
+                        snap = store.export_snapshot()
+                        self.assertIn("objects", snap)
+                        _ = store.list_objects("Task")
+                        _ = store.lineage("repo:demo")
+                except Exception as exc:  # pragma: no cover
+                    errors.append(exc)
+
+            threads = [threading.Thread(target=writer, args=(w,)) for w in range(3)] + [
+                threading.Thread(target=reader) for _ in range(2)
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+
+            self.assertEqual(errors, [])
+            self.assertEqual(len(store.list_objects("Task")), 75)
 
 
 if __name__ == "__main__":

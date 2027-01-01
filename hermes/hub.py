@@ -46,7 +46,6 @@ from hermes.ops_brief import build_brief, send_digest
 from hermes.pmo import load_config, make_controller
 from hermes.policy import (
     ACTION_REGISTRY,
-    AGENT_ACTORS,
     ActionProposal,
     Decision,
     PolicyEngine,
@@ -554,8 +553,13 @@ def create_hub_app(
         cookie_val = sessions.unlock(req.token, actor=effective_actor)
         if not cookie_val:
             with unlock_lock:
-                if len(unlock_failures) > 4096:
-                    unlock_failures.clear()
+                if len(unlock_failures) >= 4096:
+                    stale = [k for k, ts in unlock_failures.items() if not ts or now_mono - ts[-1] >= 60.0]
+                    for k in stale:
+                        unlock_failures.pop(k, None)
+                    if len(unlock_failures) >= 4096:
+                        oldest_key = min(unlock_failures, key=lambda k: unlock_failures[k][-1])
+                        unlock_failures.pop(oldest_key, None)
                 unlock_failures.setdefault(client_host, []).append(now_mono)
             raise HTTPException(status_code=401, detail="invalid access token")
         with unlock_lock:
@@ -1814,3 +1818,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - CLI entry
     beat.start(projects, device="mac-studio", interval=float((config or {}).get("heartbeat_seconds", 3600)),
                poll=max(60.0, float((config or {}).get("check_seconds", 300))))
     uvicorn.run(app, host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

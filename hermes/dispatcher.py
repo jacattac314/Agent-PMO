@@ -19,6 +19,19 @@ from hermes.telemetry import HermesTracer, format_traceparent
 _MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
+def _build_no_redirect_http_opener() -> urllib.request.OpenerDirector:
+    """Opener supporting only http/https with redirects and file/ftp handlers disabled."""
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.HTTPHandler())
+    opener.add_handler(urllib.request.HTTPSHandler())
+    opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+    opener.add_handler(urllib.request.HTTPErrorProcessor())
+    return opener
+
+
+_NO_REDIRECT_HTTP_OPENER = _build_no_redirect_http_opener()
+
+
 class NodeDispatcher:
     """Routes turns and scoped jobs to the local hub or remote worker nodes (MacBook, Surface)."""
 
@@ -62,7 +75,7 @@ class NodeDispatcher:
             req_headers.setdefault("Content-Type", "application/json")
         req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with _NO_REDIRECT_HTTP_OPENER.open(req, timeout=timeout) as resp:
                 raw_bytes = resp.read(_MAX_HTTP_RESPONSE_BYTES + 1)
                 if len(raw_bytes) > _MAX_HTTP_RESPONSE_BYTES:
                     raise ValueError("worker HTTP response exceeded 2 MiB size limit")

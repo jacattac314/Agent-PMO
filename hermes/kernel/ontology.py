@@ -23,7 +23,7 @@ except ImportError:  # pragma: no cover - Windows fallback
 
 from hermes.kernel.redaction import redact_structure
 
-_ONTOLOGY_LOCK = threading.Lock()
+_ONTOLOGY_LOCK = threading.RLock()
 
 OBJECT_TYPES: frozenset[str] = frozenset(
     {
@@ -116,48 +116,48 @@ class OntologyStore:
                 raw = self.path.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 return
-        for line in raw.splitlines():
-            if not line.strip():
-                continue
-            try:
-                rec = json.loads(line)
-            except (json.JSONDecodeError, TypeError):
-                self.corrupt_lines += 1
-                continue
-            if not isinstance(rec, dict):
-                self.corrupt_lines += 1
-                continue
-            kind = rec.get("kind")
-            if kind == "object":
-                ot = rec.get("object_type")
-                oid = rec.get("object_id")
-                props = rec.get("properties")
-                if not isinstance(ot, str) or ot not in OBJECT_TYPES or not isinstance(oid, str) or not oid.strip():
+            for line in raw.splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                except (json.JSONDecodeError, TypeError):
                     self.corrupt_lines += 1
                     continue
-                if not isinstance(props, dict):
-                    rec = dict(rec, properties={})
-                self._objects[oid] = rec
-            elif kind == "link":
-                lt = rec.get("link_type")
-                src = rec.get("source_id")
-                dst = rec.get("target_id")
-                if (
-                    not isinstance(lt, str)
-                    or lt not in LINK_TYPES
-                    or not isinstance(src, str)
-                    or not isinstance(dst, str)
-                    or not src.strip()
-                    or not dst.strip()
-                ):
+                if not isinstance(rec, dict):
                     self.corrupt_lines += 1
                     continue
-                key = (lt, src, dst)
-                if key not in self._link_keys:
-                    self._link_keys.add(key)
-                    self._links.append(rec)
-            else:
-                self.corrupt_lines += 1
+                kind = rec.get("kind")
+                if kind == "object":
+                    ot = rec.get("object_type")
+                    oid = rec.get("object_id")
+                    props = rec.get("properties")
+                    if not isinstance(ot, str) or ot not in OBJECT_TYPES or not isinstance(oid, str) or not oid.strip():
+                        self.corrupt_lines += 1
+                        continue
+                    if not isinstance(props, dict):
+                        rec = dict(rec, properties={})
+                    self._objects[oid] = rec
+                elif kind == "link":
+                    lt = rec.get("link_type")
+                    src = rec.get("source_id")
+                    dst = rec.get("target_id")
+                    if (
+                        not isinstance(lt, str)
+                        or lt not in LINK_TYPES
+                        or not isinstance(src, str)
+                        or not isinstance(dst, str)
+                        or not src.strip()
+                        or not dst.strip()
+                    ):
+                        self.corrupt_lines += 1
+                        continue
+                    key = (lt, src, dst)
+                    if key not in self._link_keys:
+                        self._link_keys.add(key)
+                        self._links.append(rec)
+                else:
+                    self.corrupt_lines += 1
 
     def _append(self, rec: dict[str, Any]) -> None:
         payload = json.dumps(rec, sort_keys=True) + "\n"
@@ -179,41 +179,48 @@ class OntologyStore:
         if not obj.object_id or not obj.object_id.strip():
             raise ValueError("object_id must be non-empty")
         rec = obj.to_record()
-        self._objects[obj.object_id] = rec
-        self._append(rec)
+        with _ONTOLOGY_LOCK:
+            self._objects[obj.object_id] = rec
+            self._append(rec)
         return obj
 
     def put_link(self, link: OntologyLink) -> OntologyLink:
         if link.link_type not in LINK_TYPES:
             raise ValueError(f"Unknown ontology link_type '{link.link_type}'")
-        if link.source_id not in self._objects:
-            raise ValueError(f"Dangling link source_id '{link.source_id}'")
-        if link.target_id not in self._objects:
-            raise ValueError(f"Dangling link target_id '{link.target_id}'")
-        key = (link.link_type, link.source_id, link.target_id)
-        if key not in self._link_keys:
-            rec = link.to_record()
-            self._link_keys.add(key)
-            self._links.append(rec)
-            self._append(rec)
+        with _ONTOLOGY_LOCK:
+            if link.source_id not in self._objects:
+                raise ValueError(f"Dangling link source_id '{link.source_id}'")
+            if link.target_id not in self._objects:
+                raise ValueError(f"Dangling link target_id '{link.target_id}'")
+            key = (link.link_type, link.source_id, link.target_id)
+            if key not in self._link_keys:
+                rec = link.to_record()
+                self._link_keys.add(key)
+                self._links.append(rec)
+                self._append(rec)
         return link
 
     def get_object(self, object_id: str) -> dict[str, Any] | None:
-        return self._objects.get(object_id)
+        with _ONTOLOGY_LOCK:
+            return self._objects.get(object_id)
 
     def list_objects(self, object_type: str | None = None) -> list[dict[str, Any]]:
-        vals = list(self._objects.values())
+        with _ONTOLOGY_LOCK:
+            vals = list(self._objects.values())
         if object_type:
             return [o for o in vals if o["object_type"] == object_type]
         return vals
 
     def lineage(self, root_id: str) -> dict[str, Any]:
         """Return the hub-isolated operational lineage subgraph reachable from `root_id`."""
-        if root_id not in self._objects:
-            raise KeyError(f"Unknown ontology object_id '{root_id}'")
+        with _ONTOLOGY_LOCK:
+            if root_id not in self._objects:
+                raise KeyError(f"Unknown ontology object_id '{root_id}'")
+            objects_snap = dict(self._objects)
+            links_snap = list(self._links)
         adj: dict[str, list[dict[str, Any]]] = {}
-        for link in self._links:
-            if link["source_id"] in self._objects and link["target_id"] in self._objects:
+        for link in links_snap:
+            if link["source_id"] in objects_snap and link["target_id"] in objects_snap:
                 adj.setdefault(link["source_id"], []).append(link)
                 adj.setdefault(link["target_id"], []).append(link)
 
@@ -226,7 +233,7 @@ class OntologyStore:
             cur = queue.popleft()
             for link in adj.get(cur, ()):
                 nxt = link["target_id"] if link["source_id"] == cur else link["source_id"]
-                if nxt not in self._objects:
+                if nxt not in objects_snap:
                     continue
                 key = (link["link_type"], link["source_id"], link["target_id"])
                 if key not in seen_link_keys:
@@ -234,10 +241,10 @@ class OntologyStore:
                     matched_links.append(link)
                 if nxt not in visited:
                     visited.add(nxt)
-                    if self._objects[nxt].get("object_type") not in HUB_OBJECT_TYPES:
+                    if objects_snap[nxt].get("object_type") not in HUB_OBJECT_TYPES:
                         queue.append(nxt)
 
-        ordered_objects = [self._objects[oid] for oid in sorted(visited)]
+        ordered_objects = [objects_snap[oid] for oid in sorted(visited)]
         return {
             "root_id": root_id,
             "objects": ordered_objects,
@@ -246,16 +253,20 @@ class OntologyStore:
 
     def export_snapshot(self) -> dict[str, Any]:
         """Export full ontology state for CLI inspection or Foundry Workshop UI rendering."""
+        with _ONTOLOGY_LOCK:
+            objs = list(self._objects.values())
+            links = list(self._links)
+            corrupt = self.corrupt_lines
         counts: dict[str, int] = {}
-        for obj in self._objects.values():
+        for obj in objs:
             ot = obj["object_type"]
             counts[ot] = counts.get(ot, 0) + 1
         return {
             "object_types": sorted(OBJECT_TYPES),
             "counts": counts,
-            "objects": list(self._objects.values()),
-            "links": list(self._links),
-            "corrupt_lines": self.corrupt_lines,
+            "objects": objs,
+            "links": links,
+            "corrupt_lines": corrupt,
         }
 
 

@@ -200,5 +200,122 @@ class Task1RegistryIngestAndScorecardTests(unittest.TestCase):
         self.assertEqual(sc_pay["summary"]["verified_rate_pct"], 100.0)
 
 
+class Task2SlackApprovalsTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="hermes-p2-t2-")
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def test_slack_signature_challenge_replay_and_end_to_end_approve_merge(self) -> None:
+        import hashlib
+        import hmac
+        import time
+        from hermes.approvals.decision import DecisionError
+        from hermes.approvals.slack import (
+            build_slack_approval_card,
+            handle_slack_interaction,
+            verify_slack_signature,
+        )
+
+        secret = "slack-test-signing-secret-0123456789"
+        now = int(time.time())
+        body = "payload=%7B%22type%22%3A%22block_actions%22%7D"
+        good_sig = "v0=" + hmac.new(secret.encode(), f"v0:{now}:{body}".encode(), hashlib.sha256).hexdigest()
+
+        # 1. Valid signature passes; tampered body or stale timestamp fails closed
+        self.assertTrue(verify_slack_signature(secret, str(now), body, good_sig, now=now))
+        self.assertFalse(verify_slack_signature(secret, str(now), body + "x", good_sig, now=now))
+        self.assertFalse(verify_slack_signature(secret, str(now - 600), body, good_sig, now=now))
+        self.assertFalse(verify_slack_signature("", str(now), body, good_sig, now=now))
+
+        # 2. Set up verified unmerged branch in a real git repo
+        repo = _init_repo(self.tmp, "billing")
+        base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        _git(repo, "checkout", "-q", "-b", "hermes/exec-slk-1-a1")
+        (repo / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+        _git(repo, "commit", "-qam", "verified fix")
+        v_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        _git(repo, "checkout", "-q", "main")
+
+        ont = repo / ".hermes" / "ontology.jsonl"
+        led = repo / ".hermes" / "runs.jsonl"
+        record_run_lineage(
+            ont,
+            repo_name="billing",
+            base_branch="main",
+            task_id="slk-1",
+            task_title="Fix billing sum",
+            wt_branch="hermes/exec-slk-1-a1",
+            base_commit=base_sha,
+            agent_name="claude",
+            agent_exit=0,
+            sandbox_backend="none",
+            verdict_status="verified",
+            secret_findings=0,
+            problems=[],
+            verified_commit=v_sha,
+        )
+
+        # 3. Build Slack Block Kit card with signed approve/discard buttons
+        card = build_slack_approval_card(
+            {
+                "task_id": "slk-1",
+                "title": "Fix billing sum",
+                "repo": "billing",
+                "base_branch": "main",
+                "branch": "hermes/exec-slk-1-a1",
+                "verified_commit": v_sha,
+                "agent": "claude",
+                "diff_stat": "app.py | 2 +-",
+            },
+            signing_secret=secret,
+        )
+        actions_block = [b for b in card["blocks"] if b.get("type") == "actions"][0]
+        approve_token = actions_block["elements"][0]["value"]
+        discard_token = actions_block["elements"][1]["value"]
+        self.assertNotEqual(approve_token, discard_token)
+
+        seen_nonces: set[str] = set()
+
+        # 4. Agent/bot Slack user MUST be denied with 403 and NOT consume merge
+        with self.assertRaises(DecisionError) as ctx_bot:
+            handle_slack_interaction(
+                {"user": {"username": "claude-bot"}, "actions": [{"action_id": "hermes_approve", "value": approve_token}]},
+                signing_secret=secret,
+                seen_nonces=seen_nonces,
+                repo_path=repo,
+                ontology_path=ont,
+                ledger_path=led,
+            )
+        self.assertEqual(ctx_bot.exception.status_code, 403)
+
+        # 5. Human Slack operator approves & merges cleanly
+        res = handle_slack_interaction(
+            {"user": {"username": "alice"}, "actions": [{"action_id": "hermes_approve", "value": approve_token}]},
+            signing_secret=secret,
+            seen_nonces=seen_nonces,
+            repo_path=repo,
+            ontology_path=ont,
+            ledger_path=led,
+        )
+        self.assertTrue(res["result"]["ok"])
+        self.assertEqual(res["result"]["status"], "merged")
+        self.assertEqual(res["result"]["actor"], "alice")
+        self.assertIn("a + b", (repo / "app.py").read_text(encoding="utf-8"))
+        self.assertTrue(res["response"]["replace_original"])
+
+        # 6. Replaying the same single-use challenge token MUST fail closed with 409
+        with self.assertRaises(DecisionError) as ctx_replay:
+            handle_slack_interaction(
+                {"user": {"username": "alice"}, "actions": [{"action_id": "hermes_approve", "value": approve_token}]},
+                signing_secret=secret,
+                seen_nonces=seen_nonces,
+                repo_path=repo,
+                ontology_path=ont,
+                ledger_path=led,
+            )
+        self.assertEqual(ctx_replay.exception.status_code, 409)
+
+
 if __name__ == "__main__":
     unittest.main()

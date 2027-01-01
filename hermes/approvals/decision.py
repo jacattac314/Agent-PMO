@@ -165,6 +165,7 @@ def approve_and_merge_task(
     task_id: str,
     *,
     actor: str = "operator",
+    reason: str = "",
     source_label: str = "CLI",
     repo_resolver: Callable[[str | None], Path] | None = None,
 ) -> dict[str, Any]:
@@ -266,10 +267,11 @@ def approve_and_merge_task(
         head_sha = run_git(target_repo, "rev-parse", "HEAD").stdout.strip()
         run_git(target_repo, "update-ref", "-d", f"refs/heads/{branch}", verified_commit)
 
+        apr_reason = reason.strip() or f"approved via {source_label}"
         apr_id = f"approval:{source_label.lower()}-{uuid.uuid4().hex[:8]}"
         ont.put_object(OntologyObject("ApprovalAction", apr_id, {
             "action_type": "ApproveAndMerge", "actor": actor, "approved": True,
-            "verified_commit": verified_commit, "base_branch": eff_base_branch, "reason": f"approved via {source_label}",
+            "verified_commit": verified_commit, "base_branch": eff_base_branch, "reason": apr_reason,
         }))
         ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))
         commit_oid = f"commit:{head_sha[:12]}"
@@ -297,6 +299,7 @@ def discard_task_branch(
     task_id: str,
     *,
     actor: str = "operator",
+    reason: str = "",
     source_label: str = "CLI",
     repo_resolver: Callable[[str | None], Path] | None = None,
 ) -> dict[str, Any]:
@@ -333,9 +336,10 @@ def discard_task_branch(
         if del_res.returncode != 0:
             raise DecisionError(409, f"failed to delete branch {branch}: {del_res.stderr.strip()[:200]}")
 
+        apr_reason = reason.strip() or f"discarded via {source_label}"
         apr_id = f"approval:discard-{uuid.uuid4().hex[:8]}"
         ont.put_object(OntologyObject("ApprovalAction", apr_id, {
-            "action_type": "DiscardWorktree", "actor": actor, "approved": False, "reason": f"discarded via {source_label}",
+            "action_type": "DiscardWorktree", "actor": actor, "approved": False, "reason": apr_reason,
         }))
         if ont.get_object(f"verdict:{task_id}") is not None:
             ont.put_link(OntologyLink("authorizes", apr_id, f"verdict:{task_id}"))

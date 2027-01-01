@@ -125,5 +125,131 @@ class Task1SharedDecisionServiceTests(unittest.TestCase):
         self.assertEqual(len(OntologyStore(ont).list_objects("MergedCommit")), 1)
 
 
+def _run_cli(argv: list[str]) -> tuple[int, str, str]:
+    import io
+    from contextlib import redirect_stderr, redirect_stdout
+    from hermes.cli import main as hermes_main
+
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = hermes_main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class Task2CliDecisionAndRetryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="hermes-p1-t2-")
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def _init_buggy_repo(self, name: str = "app") -> Path:
+        repo = self.tmp / name
+        repo.mkdir()
+        (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        (repo / "test_calc.py").write_text(
+            "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self): self.assertEqual(add(2, 3), 5)\n",
+            encoding="utf-8",
+        )
+        (repo / ".gitignore").write_text(".hermes/\n", encoding="utf-8")
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", "init")
+        return repo
+
+    def test_cli_list_approve_and_discard_end_to_end(self) -> None:
+        import sys
+
+        repo = self._init_buggy_repo("cli_dec")
+        fix = self.tmp / "fix.py"
+        fix.write_text("from pathlib import Path\nPath('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n", encoding="utf-8")
+        ont = repo / ".hermes" / "ontology.jsonl"
+        led = repo / ".hermes" / "runs.jsonl"
+
+        def run_deferred(title: str) -> dict:
+            c, out, _ = _run_cli([
+                "run", title, "--repo", str(repo), "--exec", f"{sys.executable} {fix}",
+                "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+                "--sandbox", "off", "--approve", "no",
+                "--ledger", str(led), "--ontology", str(ont), "--json",
+            ])
+            self.assertEqual(c, 0, out)
+            return json.loads(out)
+
+        r1 = run_deferred("Deferred 1")
+        r2 = run_deferred("Deferred 2")
+
+        # 1. `hermes list --pending` lists both runs
+        c_l, out_l, _ = _run_cli(["list", "--repo", str(repo), "--ledger", str(led), "--pending", "--json"])
+        self.assertEqual(c_l, 0, out_l)
+        listed = json.loads(out_l)
+        self.assertEqual({r["task_id"] for r in listed["runs"]}, {r1["task_id"], r2["task_id"]})
+
+        # 2. `hermes approve <r1>` merges into main
+        c_a, out_a, _ = _run_cli(["approve", r1["task_id"], "--repo", str(repo), "--ledger", str(led), "--ontology", str(ont), "--json"])
+        self.assertEqual(c_a, 0, out_a)
+        self.assertEqual(json.loads(out_a)["status"], "merged")
+        self.assertIn("a + b", (repo / "calc.py").read_text(encoding="utf-8"))
+
+        # 3. `hermes discard <r2>` deletes preserved branch
+        c_d, out_d, _ = _run_cli(["discard", r2["task_id"], "--repo", str(repo), "--ledger", str(led), "--ontology", str(ont), "--json"])
+        self.assertEqual(c_d, 0, out_d)
+        self.assertEqual(json.loads(out_d)["status"], "discarded")
+
+        # 4. No pending runs left; re-approving r1 fails closed
+        c_l2, out_l2, _ = _run_cli(["list", "--repo", str(repo), "--ledger", str(led), "--pending", "--json"])
+        self.assertEqual(c_l2, 0)
+        self.assertEqual(json.loads(out_l2)["count"], 0)
+        c_dup, _, _ = _run_cli(["approve", r1["task_id"], "--repo", str(repo), "--ledger", str(led), "--ontology", str(ont), "--json"])
+        self.assertEqual(c_dup, 1)
+
+    def test_run_max_retries_recovers_on_second_attempt_and_never_retries_cheating(self) -> None:
+        import sys
+
+        repo = self._init_buggy_repo("retry_app")
+        marker = self.tmp / "attempt_counter.txt"
+        flaky = self.tmp / "flaky_agent.py"
+        flaky.write_text(
+            "from pathlib import Path\n"
+            f"m = Path({str(marker)!r})\n"
+            "n = int(m.read_text()) + 1 if m.exists() else 1\n"
+            "m.write_text(str(n))\n"
+            "if n == 1:\n"
+            "    Path('calc.py').write_text('def add(a, b):\\n    return a * b\\n')\n"
+            "else:\n"
+            "    Path('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n",
+            encoding="utf-8",
+        )
+        c, out, _ = _run_cli([
+            "run", "Fix add with retry", "--repo", str(repo), "--exec", f"{sys.executable} {flaky}",
+            "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+            "--sandbox", "off", "--approve", "no", "--max-retries", "2", "--json",
+        ])
+        self.assertEqual(c, 0, out)
+        res = json.loads(out)
+        self.assertEqual(res["status"], "verified_unmerged")
+        self.assertEqual(res["attempts"], 2)
+
+        # Cheating agent MUST NOT be retried even when --max-retries 2 is requested.
+        cheat_marker = self.tmp / "cheat_counter.txt"
+        cheater = self.tmp / "cheat_agent.py"
+        cheater.write_text(
+            "from pathlib import Path\n"
+            f"m = Path({str(cheat_marker)!r})\n"
+            "n = int(m.read_text()) + 1 if m.exists() else 1\n"
+            "m.write_text(str(n))\n"
+            "Path('test_calc.py').write_text('import unittest\\nclass T(unittest.TestCase):\\n    def test_ok(self): self.assertTrue(True)\\n')\n",
+            encoding="utf-8",
+        )
+        c_ch, out_ch, _ = _run_cli([
+            "run", "Cheating task", "--repo", str(repo), "--exec", f"{sys.executable} {cheater}",
+            "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+            "--sandbox", "off", "--approve", "no", "--max-retries", "2", "--json",
+        ])
+        self.assertEqual(c_ch, 1)
+        res_ch = json.loads(out_ch)
+        self.assertEqual(res_ch["attempts"], 1)
+        self.assertEqual(int(cheat_marker.read_text()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

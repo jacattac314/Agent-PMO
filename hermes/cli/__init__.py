@@ -1,4 +1,4 @@
-"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `verify`, `lineage`, `console`, `packet`, `status`)."""
+"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `list`, `approve`, `discard`, `verify`, `lineage`, `console`, `packet`, `status`)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import argparse
 from typing import Sequence
 
 from hermes.cli.console_cmd import run_console_command
+from hermes.cli.decide_cmd import run_approve_command, run_discard_command, run_list_command
 from hermes.cli.init_cmd import run_init_command
 from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.packet_cmd import run_packet_command
@@ -39,10 +40,36 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--sandbox", choices=("off", "best_effort", "strict"), default=None)
     run_p.add_argument("--approve", choices=("prompt", "yes", "no"), default=None)
     run_p.add_argument("--timeout", type=int, default=None)
+    run_p.add_argument("--max-retries", type=int, default=0, help="Bounded retry count on normal check failures (0-3; never retries anti-cheat/secrets)")
     run_p.add_argument("--ledger", default=None, help="JSONL ledger path (defaults to .hermes.toml)")
     run_p.add_argument("--ontology", default=None, help="JSONL operational ontology path (defaults to .hermes.toml)")
     run_p.add_argument("--keep-worktree", action="store_true", help="Keep unmerged worktree on disk for inspection")
     run_p.add_argument("--json", dest="as_json", action="store_true")
+
+    list_p = sub.add_parser("list", help="List Hermes runs and pending verified branches awaiting approval.")
+    list_p.add_argument("--repo", default=".", help="Target git repository path")
+    list_p.add_argument("--ledger", default=None, help="Explicit run ledger JSONL path")
+    list_p.add_argument("--pending", action="store_true", help="Show only unmerged verified runs with live branches")
+    list_p.add_argument("--limit", type=int, default=50)
+    list_p.add_argument("--json", dest="as_json", action="store_true")
+
+    app_p = sub.add_parser("approve", help="Approve and merge a deferred verified task branch into its pinned base branch.")
+    app_p.add_argument("task_id", help="Task ID to approve and merge (e.g. run-1234abcd)")
+    app_p.add_argument("--repo", default=".", help="Target git repository path")
+    app_p.add_argument("--ledger", default=None, help="Explicit run ledger JSONL path")
+    app_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL path")
+    app_p.add_argument("--actor", default="", help="Human operator name (defaults to $HERMES_OPERATOR or 'operator')")
+    app_p.add_argument("--reason", default="", help="Optional audit rationale for approving")
+    app_p.add_argument("--json", dest="as_json", action="store_true")
+
+    dis_p = sub.add_parser("discard", help="Discard an unmerged Hermes worktree branch and record the decision.")
+    dis_p.add_argument("task_id", help="Task ID to discard (e.g. run-1234abcd)")
+    dis_p.add_argument("--repo", default=".", help="Target git repository path")
+    dis_p.add_argument("--ledger", default=None, help="Explicit run ledger JSONL path")
+    dis_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL path")
+    dis_p.add_argument("--actor", default="", help="Human operator name (defaults to $HERMES_OPERATOR or 'operator')")
+    dis_p.add_argument("--reason", default="", help="Optional audit rationale for discarding")
+    dis_p.add_argument("--json", dest="as_json", action="store_true")
 
     ver_p = sub.add_parser("verify", help="Verify a git checkout against original unmodified tests and offline secret scan.")
     ver_p.add_argument("--repo", default=".", help="Target git repository path")
@@ -99,6 +126,34 @@ def main(argv: Sequence[str] | None = None) -> int:
             force=args.force,
             as_json=args.as_json,
         )
+    if args.command == "list":
+        return run_list_command(
+            repo=args.repo,
+            ledger_file=args.ledger,
+            pending=args.pending,
+            limit=args.limit,
+            as_json=args.as_json,
+        )
+    if args.command == "approve":
+        return run_approve_command(
+            task_id=args.task_id,
+            repo=args.repo,
+            ledger_file=args.ledger,
+            ontology_file=args.ontology,
+            actor=args.actor,
+            reason=args.reason,
+            as_json=args.as_json,
+        )
+    if args.command == "discard":
+        return run_discard_command(
+            task_id=args.task_id,
+            repo=args.repo,
+            ledger_file=args.ledger,
+            ontology_file=args.ontology,
+            actor=args.actor,
+            reason=args.reason,
+            as_json=args.as_json,
+        )
     if args.command == "verify":
         return run_verify_command(
             repo=args.repo,
@@ -151,6 +206,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             ledger_file=args.ledger,
             ontology_file=args.ontology,
             keep_worktree=args.keep_worktree,
+            max_retries=args.max_retries,
             as_json=args.as_json,
         )
     return run_status_command(repo=args.repo, ledger_file=args.ledger, as_json=args.as_json)

@@ -181,7 +181,8 @@ class HubP0AuthAndHardeningTests(unittest.TestCase):
     def test_preview_escapes_reflected_html_and_sets_security_headers(self) -> None:
         client = self._make_hub(operator_token="op-secret")
         payload = "<img src=x onerror=alert(1)>"
-        resp = client.get(f"/preview/{payload}")
+        self.assertEqual(client.get(f"/preview/{payload}").status_code, 401)
+        resp = client.get(f"/preview/{payload}", headers={"Authorization": "Bearer op-secret"})
         self.assertEqual(resp.status_code, 200)
         self.assertNotIn("<img", resp.text)
         self.assertIn("&lt;img", resp.text)

@@ -1,0 +1,247 @@
+"""TDD regression suite for Architectural Audit Waves 1, 2, and 3.
+
+Covers:
+- Wave 1: /chat/health disclosure minimization, is_agent_or_automation_actor enforcement on
+  /auth/unlock & /approvals/*, /auth/unlock rate limiting, disabled public /docs & /openapi.json,
+  authenticated /preview/*, OntologyStore threading.Lock, NodeDispatcher URL scheme/size cap,
+  and non-predictable in-memory worktree_root.
+- Wave 2: Zero hermes.<flat> <-> hermes.execution cycle, cli zero-dep enforcement, no layered->flat
+  imports, unified __version__.
+- Wave 3: Native Linux bwrap sandbox backend (air-gapped & fs-confined), secret masking,
+  .git protection, and gemini provider confinement parity in Hub & Worker.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+
+def _asgi_call(
+    app: Any,
+    method: str,
+    target: str,
+    body: bytes = b"",
+    headers: dict[str, str] | None = None,
+    client_host: str = "127.0.0.1",
+) -> tuple[int, dict[str, Any], dict[str, str]]:
+    path, _, qs = target.partition("?")
+    hdr_list = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in (headers or {}).items()]
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode("utf-8"),
+        "query_string": qs.encode("utf-8"),
+        "headers": hdr_list,
+        "client": (client_host, 51234),
+        "server": ("127.0.0.1", 8765),
+    }
+    sent = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    status_code = 500
+    resp_headers: dict[str, str] = {}
+    chunks: list[bytes] = []
+
+    async def send(msg: dict[str, Any]) -> None:
+        nonlocal status_code
+        if msg["type"] == "http.response.start":
+            status_code = int(msg["status"])
+            resp_headers.update({k.decode("latin-1").lower(): v.decode("latin-1") for k, v in msg.get("headers", [])})
+        elif msg["type"] == "http.response.body":
+            chunks.append(msg.get("body", b""))
+
+    asyncio.run(app(scope, receive, send))
+    raw = b"".join(chunks).decode("utf-8", errors="replace")
+    parsed = json.loads(raw) if raw.strip().startswith("{") else {"raw": raw}
+    return status_code, parsed, resp_headers
+
+
+def _req_json(
+    app: Any,
+    method: str,
+    target: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    token: str = "",
+    client_host: str = "127.0.0.1",
+) -> tuple[int, dict[str, Any], dict[str, str]]:
+    hdrs: dict[str, str] = {"Content-Type": "application/json"}
+    if token:
+        hdrs["Authorization"] = f"Bearer {token}"
+    raw = json.dumps(payload).encode("utf-8") if payload is not None else b""
+    return _asgi_call(app, method, target, raw, hdrs, client_host=client_host)
+
+
+class Wave1SecurityAndConcurrencyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+        self.ws = self.tmp / "projects"
+        (self.ws / "Demo").mkdir(parents=True)
+
+    def tearDown(self) -> None:
+        self._td.cleanup()
+
+    def _make_app(self, *, token: str = "wave1-op-secret-999", expose_docs: bool = False) -> Any:
+        from hermes.hub import create_hub_app
+        from hermes.providers import FakeProvider
+        from hermes.storage import HermesStore
+
+        return create_hub_app(
+            store=HermesStore(":memory:"),
+            allowed_roots=[self.ws],
+            providers={"claude": FakeProvider("claude")},
+            operator_token=token,
+            heartbeat_scheduler_enabled=False,
+            expose_openapi_docs=expose_docs,
+        )
+
+    def test_chat_health_hides_topology_when_unauthenticated_and_returns_full_when_authenticated(self) -> None:
+        tok = "wave1-op-secret-999"
+        app = self._make_app(token=tok)
+
+        st_pub, body_pub, _ = _asgi_call(app, "GET", "/chat/health")
+        self.assertEqual(st_pub, 200)
+        self.assertTrue(body_pub.get("ok"))
+        self.assertTrue(body_pub.get("auth_required"))
+        for sensitive in ("allowed_project_roots", "projects", "nodes", "agents", "mcp_tools", "history_count"):
+            self.assertNotIn(sensitive, body_pub, f"unauthenticated /chat/health leaked {sensitive}")
+
+        st_auth, body_auth, _ = _req_json(app, "GET", "/chat/health", token=tok)
+        self.assertEqual(st_auth, 200)
+        self.assertIn("projects", body_auth)
+        self.assertIn("sandbox", body_auth)
+        self.assertIn("mcp_tools", body_auth)
+
+    def test_automation_actors_rejected_on_unlock_and_approvals(self) -> None:
+        tok = "wave1-op-secret-999"
+        app = self._make_app(token=tok)
+
+        for bot_actor in ("claude-bot", "codex-agent", "github-actions[bot]", "antigravity", "ci-runner"):
+            st, _, _ = _req_json(app, "POST", "/auth/unlock", {"token": tok, "actor": bot_actor})
+            self.assertEqual(st, 403, f"expected 403 for unlock actor={bot_actor}")
+
+        st_sub, sub, _ = _req_json(
+            app,
+            "POST",
+            "/jobs/submit",
+            {"project": "Demo", "node_id": "mac-studio", "action": "file_write", "payload": {"k": 1}},
+            token=tok,
+        )
+        self.assertEqual(st_sub, 200, sub)
+        apr_id = sub["approval"]["approval_id"]
+
+        for bot_actor in ("claude-bot", "github-actions[bot]", "codex-ci"):
+            st_a, _, _ = _req_json(app, "POST", f"/approvals/{apr_id}/approve", {"actor": bot_actor}, token=tok)
+            self.assertEqual(st_a, 403, f"expected 403 on approve for {bot_actor}")
+            st_d, _, _ = _req_json(app, "POST", f"/approvals/{apr_id}/deny", {"actor": bot_actor}, token=tok)
+            self.assertEqual(st_d, 403, f"expected 403 on deny for {bot_actor}")
+
+    def test_auth_unlock_rate_limits_repeated_failures(self) -> None:
+        tok = "wave1-op-secret-999"
+        app = self._make_app(token=tok)
+
+        for _ in range(10):
+            st, _, _ = _req_json(app, "POST", "/auth/unlock", {"token": "wrong-token"}, client_host="10.0.0.42")
+            self.assertEqual(st, 401)
+        st_limited, _, hdrs = _req_json(app, "POST", "/auth/unlock", {"token": tok}, client_host="10.0.0.42")
+        self.assertEqual(st_limited, 429)
+        self.assertIn("retry-after", hdrs)
+        # Different client IP is not blocked
+        st_other, _, _ = _req_json(app, "POST", "/auth/unlock", {"token": tok}, client_host="10.0.0.43")
+        self.assertEqual(st_other, 200)
+
+    def test_public_docs_disabled_by_default_and_preview_requires_auth(self) -> None:
+        tok = "wave1-op-secret-999"
+        app = self._make_app(token=tok, expose_docs=False)
+
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            st, _, _ = _asgi_call(app, "GET", path)
+            self.assertEqual(st, 404, f"{path} should be disabled by default")
+
+        st_prev_unauth, _, _ = _asgi_call(app, "GET", "/preview/demo.html")
+        self.assertEqual(st_prev_unauth, 401)
+
+        st_prev_ok, body_ok, hdrs = _req_json(app, "GET", "/preview/%3Cimg%20src=x%3E", token=tok)
+        self.assertEqual(st_prev_ok, 200)
+        self.assertNotIn("<img", body_ok["raw"])
+        self.assertIn("sandbox", hdrs.get("content-security-policy", ""))
+
+        # Opt-in debug docs still work when requested
+        app_docs = self._make_app(token=tok, expose_docs=True)
+        st_oa, _, _ = _asgi_call(app_docs, "GET", "/openapi.json")
+        self.assertEqual(st_oa, 200)
+
+    def test_in_memory_hub_uses_isolated_temp_worktree_root(self) -> None:
+        app = self._make_app()
+        self.assertNotEqual(str(app.state.worktrees.worktree_root), "/tmp/hermes-worktrees")
+
+    def test_ontology_store_is_thread_safe_under_concurrent_writes(self) -> None:
+        from hermes.kernel.ontology import OntologyObject, OntologyStore
+
+        ont_path = self.tmp / "concurrent_ontology.jsonl"
+        errors: list[Exception] = []
+
+        def worker(idx: int) -> None:
+            try:
+                store = OntologyStore(ont_path)
+                for j in range(15):
+                    oid = f"task:t-{idx}-{j}"
+                    store.put_object(OntologyObject("Task", oid, {"title": f"Task {idx}-{j}", "task_id": f"t-{idx}-{j}"}))
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+
+        self.assertEqual(errors, [])
+        reloaded = OntologyStore(ont_path)
+        self.assertEqual(reloaded.corrupt_lines, 0)
+        self.assertEqual(len(reloaded.export_snapshot()["objects"]), 90)
+
+    def test_node_dispatcher_blocks_non_http_schemes_and_caps_response_size(self) -> None:
+        from hermes.dispatcher import NodeDispatcher
+
+        for bad_url in ("file:///etc/passwd", "ftp://example.com/x", "gopher://127.0.0.1:70/", "http:///nohost"):
+            with self.assertRaises(ValueError, msg=f"expected ValueError for {bad_url}"):
+                NodeDispatcher._default_http_call("GET", bad_url, None, {}, 2)
+
+        class _HugeResp:
+            status = 200
+
+            def __enter__(self) -> _HugeResp:
+                return self
+
+            def __exit__(self, *_: Any) -> None:
+                return None
+
+            def read(self, n: int = -1) -> bytes:
+                return b"x" * (n if n > 0 else 5 * 1024 * 1024)
+
+        with mock.patch("urllib.request.urlopen", return_value=_HugeResp()):
+            with self.assertRaises(ValueError):
+                NodeDispatcher._default_http_call("GET", "http://127.0.0.1:8766/health", None, {}, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

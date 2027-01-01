@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
@@ -14,6 +15,8 @@ from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
 from hermes.storage import HermesStore
 from hermes.telemetry import HermesTracer, format_traceparent
+
+_MAX_HTTP_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
 class NodeDispatcher:
@@ -50,6 +53,9 @@ class NodeDispatcher:
         headers: dict[str, str],
         timeout: int,
     ) -> tuple[int, dict[str, Any]]:
+        parsed = urllib.parse.urlparse(str(url or "").strip())
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError(f"disallowed or invalid worker URL scheme '{parsed.scheme}'")
         data = json.dumps(payload).encode("utf-8") if payload is not None else None
         req_headers = dict(headers)
         if data is not None:
@@ -57,10 +63,14 @@ class NodeDispatcher:
         req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read().decode("utf-8", errors="replace")
+                raw_bytes = resp.read(_MAX_HTTP_RESPONSE_BYTES + 1)
+                if len(raw_bytes) > _MAX_HTTP_RESPONSE_BYTES:
+                    raise ValueError("worker HTTP response exceeded 2 MiB size limit")
+                raw = raw_bytes.decode("utf-8", errors="replace")
                 return int(resp.status), json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
-            raw = exc.read().decode("utf-8", errors="replace")
+            raw_bytes = exc.read(_MAX_HTTP_RESPONSE_BYTES)
+            raw = raw_bytes.decode("utf-8", errors="replace")
             try:
                 body = json.loads(raw) if raw else {"detail": str(exc)}
             except Exception:

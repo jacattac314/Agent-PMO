@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import threading
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +22,8 @@ except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None  # type: ignore[assignment]
 
 from hermes.kernel.redaction import redact_structure
+
+_ONTOLOGY_LOCK = threading.Lock()
 
 OBJECT_TYPES: frozenset[str] = frozenset(
     {
@@ -108,10 +111,11 @@ class OntologyStore:
             self._load()
 
     def _load(self) -> None:
-        try:
-            raw = self.path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            return
+        with _ONTOLOGY_LOCK:
+            try:
+                raw = self.path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                return
         for line in raw.splitlines():
             if not line.strip():
                 continue
@@ -156,17 +160,18 @@ class OntologyStore:
                 self.corrupt_lines += 1
 
     def _append(self, rec: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = json.dumps(rec, sort_keys=True) + "\n"
-        with self.path.open("a", encoding="utf-8") as fh:
-            if fcntl is not None:
-                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
-            try:
-                fh.write(payload)
-                fh.flush()
-            finally:
+        with _ONTOLOGY_LOCK:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("a", encoding="utf-8") as fh:
                 if fcntl is not None:
-                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    fh.write(payload)
+                    fh.flush()
+                finally:
+                    if fcntl is not None:
+                        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
     def put_object(self, obj: OntologyObject) -> OntologyObject:
         if obj.object_type not in OBJECT_TYPES:

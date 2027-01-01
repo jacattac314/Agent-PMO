@@ -11,6 +11,9 @@ import json
 import os
 import re
 import sys
+import tempfile
+import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -21,6 +24,7 @@ from fastapi import Cookie, FastAPI, Header, HTTPException, Query, Request, Resp
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from hermes import __version__
 from hermes.antigravity_adapter import AntigravityAdapter
 from hermes.approvals.decision import (
     DecisionError,
@@ -49,6 +53,7 @@ from hermes.policy import (
     PolicyRequest,
     State,
     evaluate_action,
+    is_agent_or_automation_actor,
     resolve_project_by_name,
 )
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
@@ -213,6 +218,7 @@ def create_hub_app(
     ontology_path: Path | str | None = None,
     ledger_path: Path | str | None = None,
     repo_path: Path | str | None = None,
+    expose_openapi_docs: bool | None = None,
 ) -> FastAPI:
     hub_store = store or HermesStore(":memory:")
     hub_store.recover_on_startup()
@@ -225,6 +231,13 @@ def create_hub_app(
     n_token = (node_auth_token if node_auth_token is not None else os.environ.get("NODE_AUTH_TOKEN", "")).strip()
     origins = allowed_origins or ["http://127.0.0.1:8765", "http://localhost:8765"]
     sessions = SessionManager(access_token=op_token)
+    expose_docs = (
+        bool(expose_openapi_docs)
+        if expose_openapi_docs is not None
+        else os.environ.get("HERMES_EXPOSE_DOCS", "0").strip() == "1"
+    )
+    unlock_lock = threading.Lock()
+    unlock_failures: dict[str, list[float]] = {}
 
     # Load nodes into persistent store
     initial_nodes = nodes_config
@@ -245,7 +258,11 @@ def create_hub_app(
     authorized_devices = {n["node_id"] for n in hub_store.list_nodes()}
     policy = PolicyEngine(allowed_roots=roots, authorized_devices=authorized_devices)
 
-    wt_dir = worktree_root or (Path(hub_store.db_path).parent / "worktrees" if str(hub_store.db_path) != ":memory:" else Path("/tmp/hermes-worktrees"))
+    wt_dir = worktree_root or (
+        Path(hub_store.db_path).parent / "worktrees"
+        if str(hub_store.db_path) != ":memory:"
+        else Path(tempfile.mkdtemp(prefix="hermes-worktrees-"))
+    )
     worktrees = WorktreeManager(store=hub_store, worktree_root=wt_dir)
     mcp_gateway = HermesMCPGateway(
         store=hub_store,
@@ -324,7 +341,13 @@ def create_hub_app(
         digest_fn=(lambda: send_digest(pmo)) if pmo else None,
     )
 
-    app = FastAPI(title="Hermes Agent PMO Hub", version="2.1.0")
+    app = FastAPI(
+        title="Hermes Agent PMO Hub",
+        version=__version__,
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
+    )
     app.state.store = hub_store
     app.state.policy = policy
     app.state.router = router
@@ -479,7 +502,13 @@ def create_hub_app(
         return JSONResponse(content=manifest, media_type="application/manifest+json")
 
     @app.get("/preview/{artifact_name}")
-    def serve_sandboxed_preview(artifact_name: str) -> Response:
+    def serve_sandboxed_preview(
+        artifact_name: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> Response:
+        _authenticate(request, authorization, hermes_session)
         if ".." in artifact_name or "/" in artifact_name or "\\" in artifact_name:
             raise HTTPException(status_code=403, detail="invalid preview artifact name")
         safe = html.escape(redact_text(artifact_name), quote=True)
@@ -499,14 +528,33 @@ def create_hub_app(
             if not allow_unauthenticated:
                 raise HTTPException(status_code=503, detail="HERMES_ACCESS_TOKEN not configured (fail-closed)")
             return {"ok": True, "auth_enabled": False}
-        client_host = request.client.host if request.client else None
+        client_host = request.client.host if request.client else "unknown"
+        now_mono = time.monotonic()
+        with unlock_lock:
+            recent = [t for t in unlock_failures.get(client_host, []) if now_mono - t < 60.0]
+            if recent:
+                unlock_failures[client_host] = recent
+            else:
+                unlock_failures.pop(client_host, None)
+            if len(recent) >= 10:
+                raise HTTPException(
+                    status_code=429,
+                    detail="too many failed unlock attempts; try again in 60 seconds",
+                    headers={"Retry-After": "60"},
+                )
         ts_login = extract_tailscale_identity(request.headers, client_host)
         effective_actor = (ts_login or req.actor).strip()
-        if not effective_actor or effective_actor.lower() in AGENT_ACTORS:
+        if not effective_actor or is_agent_or_automation_actor(effective_actor):
             raise HTTPException(status_code=403, detail="model/agent actor cannot unlock operator session")
         cookie_val = sessions.unlock(req.token, actor=effective_actor)
         if not cookie_val:
+            with unlock_lock:
+                if len(unlock_failures) > 4096:
+                    unlock_failures.clear()
+                unlock_failures.setdefault(client_host, []).append(now_mono)
             raise HTTPException(status_code=401, detail="invalid access token")
+        with unlock_lock:
+            unlock_failures.pop(client_host, None)
         secure_cookie = is_secure_request(
             scheme=request.url.scheme,
             forwarded_proto=request.headers.get("x-forwarded-proto"),
@@ -555,10 +603,21 @@ def create_hub_app(
         )
 
     @app.get("/chat/health")
-    def chat_health() -> dict[str, Any]:
+    def chat_health(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        if op_token:
+            try:
+                _authenticate(request, authorization, hermes_session)
+            except HTTPException:
+                return {"ok": True, "version": __version__, "auth_required": True}
+        elif not allow_unauthenticated:
+            return {"ok": True, "version": __version__, "auth_required": True}
         return {
             "ok": True,
-            "version": "2.1.0",
+            "version": __version__,
             "node_id": hub_node_id,
             "agents": {name: prov.health() for name, prov in hub_providers.items()},
             "allowed_project_roots": [redact_text(str(r)) for r in roots],
@@ -834,7 +893,7 @@ def create_hub_app(
     ) -> dict[str, Any]:
         auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
         req_actor = req.actor.strip()
-        if not req_actor or req_actor.lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
+        if not req_actor or is_agent_or_automation_actor(req_actor) or is_agent_or_automation_actor(auth_actor):
             raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
         # Prevent actor spoofing: bind to authenticated identity whenever auth is enabled (Bearer or session cookie).
         effective_actor = auth_actor if op_token else req_actor
@@ -867,7 +926,7 @@ def create_hub_app(
     ) -> dict[str, Any]:
         auth_actor = _authenticate(request, authorization, hermes_session, state_changing=True)
         req_actor = req.actor.strip()
-        if not req_actor or req_actor.lower() in AGENT_ACTORS or auth_actor.strip().lower() in AGENT_ACTORS:
+        if not req_actor or is_agent_or_automation_actor(req_actor) or is_agent_or_automation_actor(auth_actor):
             raise HTTPException(status_code=403, detail="model/agent actor cannot authorize approval")
         effective_actor = auth_actor if op_token else req_actor
         apr = hub_store.decide_approval(approval_id, decision="denied", actor=effective_actor, reason=req.reason)

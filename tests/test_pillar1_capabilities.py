@@ -251,5 +251,68 @@ class Task2CliDecisionAndRetryTests(unittest.TestCase):
         self.assertEqual(int(cheat_marker.read_text()), 1)
 
 
+class Task3GitHubFormatterAndReleaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="hermes-p1-t3-")
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def test_format_github_pr_markdown_and_cli_report_file(self) -> None:
+        import sys
+        from hermes.verify.formatters import HERMES_PR_MARKER, format_github_pr_markdown
+
+        repo, base_sha, v_sha = _make_verified_repo(self.tmp, "gh_pr_demo")
+        _git(repo, "checkout", "-q", "hermes/exec-run-t1-a1")
+        out_md = self.tmp / "card.md"
+
+        code, stdout, _ = _run_cli([
+            "verify", "--repo", str(repo), "--base", base_sha,
+            "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+            "--sandbox", "off", "--format", "github-pr", "--report-file", str(out_md),
+        ])
+        self.assertEqual(code, 0, stdout)
+        self.assertTrue(out_md.is_file())
+        card = out_md.read_text(encoding="utf-8")
+        self.assertEqual(card.strip(), stdout.strip())
+        self.assertIn(HERMES_PR_MARKER, card)
+        self.assertIn("VERIFIED", card)
+        self.assertIn("Candidate SHA:", card)
+        self.assertIn(base_sha[:12], card)
+        self.assertIn("Secret Scan", card)
+
+        # Rejected report renders REJECTED badge and problem list
+        from hermes.verify.checks import VerificationReport
+
+        bad = VerificationReport(
+            passed=False,
+            status="rejected",
+            base_sha=base_sha,
+            candidate_sha=v_sha,
+            checks=[{"command": "pytest", "passed": True, "exit_code": 0, "tests_run": 1, "duration_ms": 12.0}],
+            original_test_checks=[{"command": "pytest", "passed": False, "exit_code": 1}],
+            secret_scan={"passed": True, "finding_count": 0, "engine": "builtin"},
+            problems=["check 'pytest' passes with the agent's tests and fails with the original tests."],
+        )
+        bad_md = format_github_pr_markdown(bad, base_ref="origin/main")
+        self.assertIn("REJECTED", bad_md)
+        self.assertIn("fails with the original tests", bad_md)
+        self.assertIn("origin/main", bad_md)
+
+    def test_github_action_marketplace_branding_and_pypi_release_workflow(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        action_yml = (root / ".github" / "actions" / "hermes-verify" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn("branding:", action_yml)
+        self.assertIn("post-pr-comment:", action_yml)
+        self.assertIn("GITHUB_STEP_SUMMARY", action_yml)
+        self.assertIn("github-pr", action_yml)
+
+        release_path = root / ".github" / "workflows" / "release.yml"
+        self.assertTrue(release_path.is_file(), "release.yml must exist")
+        release_yml = release_path.read_text(encoding="utf-8")
+        self.assertIn("v*", release_yml)
+        self.assertIn("pypa/gh-action-pypi-publish", release_yml)
+        self.assertIn("hermes/static/ops.html", release_yml)
+
+
 if __name__ == "__main__":
     unittest.main()

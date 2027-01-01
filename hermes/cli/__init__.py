@@ -78,6 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     ver_p.add_argument("--sandbox", choices=("off", "best_effort", "strict"), default=None)
     ver_p.add_argument("--timeout", type=int, default=None)
     ver_p.add_argument("--no-secret-scan", action="store_true")
+    ver_p.add_argument("--format", dest="output_format", choices=("text", "json", "github-pr"), default="text")
+    ver_p.add_argument("--report-file", default=None, help="Optional file path to also write the rendered report")
     ver_p.add_argument("--json", dest="as_json", action="store_true")
 
     lin_p = sub.add_parser("lineage", help="Inspect operational ontology objects and Task -> Commit lineage graphs.")
@@ -162,6 +164,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             sandbox_mode=args.sandbox,
             timeout=args.timeout,
             no_secret_scan=args.no_secret_scan,
+            output_format=args.output_format,
+            report_file=args.report_file,
             as_json=args.as_json,
         )
     if args.command == "lineage":

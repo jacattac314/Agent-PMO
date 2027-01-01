@@ -1,5 +1,8 @@
 name: "Hermes Verify"
-description: "Run anti-test-weakening verification in a fresh checkout plus offline secret scanning."
+description: "Run anti-test-weakening verification in a fresh checkout plus offline secret scanning with PR verification cards."
+branding:
+  icon: "shield"
+  color: "blue"
 inputs:
   repo:
     description: "Target git repository directory"
@@ -25,6 +28,14 @@ inputs:
     description: "Set to 'true' to skip offline secret scanning"
     required: false
     default: "false"
+  post-pr-comment:
+    description: "Set to 'true' to upsert a sticky Hermes verification card comment on pull requests"
+    required: false
+    default: "false"
+  github-token:
+    description: "GitHub token used when post-pr-comment is enabled (requires pull-requests: write)"
+    required: false
+    default: ${{ github.token }}
 
 runs:
   using: "composite"
@@ -37,14 +48,24 @@ runs:
         HERMES_INPUT_BASE: ${{ inputs.base }}
         HERMES_GITHUB_BASE_REF: ${{ github.base_ref }}
         HERMES_GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        HERMES_GITHUB_EVENT_NAME: ${{ github.event_name }}
+        HERMES_GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        HERMES_GITHUB_REPOSITORY: ${{ github.repository }}
+        HERMES_GITHUB_API_URL: ${{ github.api_url }}
         HERMES_INPUT_CHECKS: ${{ inputs.checks }}
         HERMES_INPUT_SANDBOX: ${{ inputs.sandbox }}
         HERMES_INPUT_TIMEOUT: ${{ inputs.timeout }}
         HERMES_INPUT_NO_SECRET_SCAN: ${{ inputs.no-secret-scan }}
+        HERMES_INPUT_POST_PR_COMMENT: ${{ inputs.post-pr-comment }}
+        HERMES_GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         python3 -I - <<'PY'
+        import json
         import os
         import sys
+        import tempfile
+        import urllib.error
+        import urllib.request
         from pathlib import Path
 
         action_root = Path(os.environ["HERMES_ACTION_ROOT"]).resolve()
@@ -53,6 +74,7 @@ runs:
             sys.path.insert(0, str(hermes_repo_root))
 
         from hermes.cli import main as hermes_main
+        from hermes.verify.formatters import HERMES_PR_MARKER
 
         base = os.environ.get("HERMES_INPUT_BASE", "").strip()
         if not base:
@@ -70,18 +92,80 @@ runs:
             )
             sys.exit(1)
 
-        argv = ["verify", "--repo", os.environ.get("HERMES_INPUT_REPO", "."), "--base", base]
-        sandbox = os.environ.get("HERMES_INPUT_SANDBOX", "").strip()
-        if sandbox:
-            argv.extend(["--sandbox", sandbox])
-        timeout = os.environ.get("HERMES_INPUT_TIMEOUT", "").strip()
-        if timeout:
-            argv.extend(["--timeout", timeout])
-        if os.environ.get("HERMES_INPUT_NO_SECRET_SCAN", "").strip().lower() == "true":
-            argv.append("--no-secret-scan")
-        for line in os.environ.get("HERMES_INPUT_CHECKS", "").splitlines():
-            cmd = line.strip()
-            if cmd:
-                argv.extend(["--check", cmd])
-        sys.exit(hermes_main(argv))
+        with tempfile.TemporaryDirectory(prefix="hermes-action-") as td:
+            report_path = Path(td) / "hermes-verify-card.md"
+            argv = [
+                "verify",
+                "--repo", os.environ.get("HERMES_INPUT_REPO", "."),
+                "--base", base,
+                "--format", "github-pr",
+                "--report-file", str(report_path),
+            ]
+            sandbox = os.environ.get("HERMES_INPUT_SANDBOX", "").strip()
+            if sandbox:
+                argv.extend(["--sandbox", sandbox])
+            timeout = os.environ.get("HERMES_INPUT_TIMEOUT", "").strip()
+            if timeout:
+                argv.extend(["--timeout", timeout])
+            if os.environ.get("HERMES_INPUT_NO_SECRET_SCAN", "").strip().lower() == "true":
+                argv.append("--no-secret-scan")
+            for line in os.environ.get("HERMES_INPUT_CHECKS", "").splitlines():
+                cmd = line.strip()
+                if cmd:
+                    argv.extend(["--check", cmd])
+
+            exit_code = int(hermes_main(argv))
+            card_md = report_path.read_text(encoding="utf-8") if report_path.is_file() else ""
+
+            summary_file = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+            if summary_file and card_md:
+                try:
+                    with open(summary_file, "a", encoding="utf-8") as sf:
+                        sf.write(card_md + "\n")
+                except OSError as exc:
+                    print(f"Warning: could not write GITHUB_STEP_SUMMARY: {exc}", file=sys.stderr)
+
+            if (
+                os.environ.get("HERMES_INPUT_POST_PR_COMMENT", "").strip().lower() == "true"
+                and card_md
+                and os.environ.get("HERMES_GITHUB_PR_NUMBER", "").strip().isdigit()
+                and os.environ.get("HERMES_GITHUB_TOKEN", "").strip()
+                and os.environ.get("HERMES_GITHUB_REPOSITORY", "").strip()
+            ):
+                api_url = (os.environ.get("HERMES_GITHUB_API_URL") or "https://api.github.com").rstrip("/")
+                repo_slug = os.environ["HERMES_GITHUB_REPOSITORY"].strip()
+                pr_num = os.environ["HERMES_GITHUB_PR_NUMBER"].strip()
+                headers = {
+                    "Authorization": f"Bearer {os.environ['HERMES_GITHUB_TOKEN'].strip()}",
+                    "Accept": "application/vnd.github+json",
+                    "User-Agent": "hermes-verify-action",
+                    "Content-Type": "application/json",
+                }
+                comments_url = f"{api_url}/repos/{repo_slug}/issues/{pr_num}/comments?per_page=100"
+                try:
+                    req = urllib.request.Request(comments_url, headers=headers, method="GET")
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        existing = json.loads(resp.read().decode("utf-8"))
+                    sticky_id = None
+                    for item in existing if isinstance(existing, list) else []:
+                        if HERMES_PR_MARKER in str(item.get("body") or ""):
+                            sticky_id = item.get("id")
+                            break
+                    payload = json.dumps({"body": card_md}).encode("utf-8")
+                    if sticky_id is not None:
+                        upd_url = f"{api_url}/repos/{repo_slug}/issues/comments/{sticky_id}"
+                        urllib.request.urlopen(
+                            urllib.request.Request(upd_url, data=payload, headers=headers, method="PATCH"),
+                            timeout=15,
+                        ).read()
+                    else:
+                        post_url = f"{api_url}/repos/{repo_slug}/issues/{pr_num}/comments"
+                        urllib.request.urlopen(
+                            urllib.request.Request(post_url, data=payload, headers=headers, method="POST"),
+                            timeout=15,
+                        ).read()
+                except (urllib.error.URLError, OSError, ValueError) as exc:
+                    print(f"Warning: could not post PR verification comment: {exc}", file=sys.stderr)
+
+            sys.exit(exit_code)
         PY

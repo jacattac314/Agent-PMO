@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-pmo"
-version = "2.2.0"
+version = "2.4.0"
 description = "Verifiable execution, Palantir-style operational ontology, and approval layer for AI coding agents."
 readme = "README.md"
 requires-python = ">=3.10"

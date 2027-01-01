@@ -243,5 +243,53 @@ class Wave1SecurityAndConcurrencyTests(unittest.TestCase):
                 NodeDispatcher._default_http_call("GET", "http://127.0.0.1:8766/health", None, {}, 2)
 
 
+class Wave2CycleBoundaryAndVersionTests(unittest.TestCase):
+    def test_boundary_checker_enforces_cli_zero_dep_and_blocks_layered_to_flat_imports(self) -> None:
+        from tests import test_architecture_boundaries as ab
+
+        self.assertIn("cli", ab.ZERO_DEP_LAYERS)
+
+        v_cli = ab.check_source_violations("import fastapi\n", rel_path="hermes/cli/main.py", layer="cli")
+        self.assertTrue(any("forbidden third-party import" in v for v in v_cli), v_cli)
+
+        v_flat = ab.check_source_violations(
+            "from hermes.hub import create_hub_app\n", rel_path="hermes/control/registry.py", layer="control"
+        )
+        self.assertTrue(any("non-layer" in v or "flat" in v for v in v_flat), v_flat)
+
+        v_exec = ab.check_source_violations(
+            "from hermes.execution.agents import run_claude_agent\n", rel_path="hermes/adapters/claude.py", layer="adapters"
+        )
+        self.assertTrue(any("non-layer" in v or "flat" in v for v in v_exec), v_exec)
+
+    def test_full_hermes_package_graph_has_zero_cycles(self) -> None:
+        from tests import test_architecture_boundaries as ab
+
+        cycles = ab.find_hermes_package_cycles()
+        self.assertEqual(cycles, [], f"Package import cycles detected: {cycles}")
+
+    def test_version_is_unified_across_package_pyproject_hub_and_worker(self) -> None:
+        import hermes
+        from hermes.hub import create_hub_app
+        from hermes.worker import create_worker_app
+
+        self.assertEqual(hermes.__version__, "2.4.0")
+        root = Path(__file__).resolve().parents[1]
+        pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('version = "2.4.0"', pyproj)
+
+        from hermes.storage import HermesStore
+
+        hub_app = create_hub_app(
+            store=HermesStore(":memory:"),
+            operator_token="v-check-tok",
+            allowed_roots=[root],
+            heartbeat_scheduler_enabled=False,
+        )
+        worker_app = create_worker_app(node_id="w1", allowed_roots=[root], auth_token="v-check-tok")
+        self.assertEqual(hub_app.version, "2.4.0")
+        self.assertEqual(worker_app.version, "2.4.0")
+
+
 if __name__ == "__main__":
     unittest.main()

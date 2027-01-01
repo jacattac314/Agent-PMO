@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from hermes.sandbox import SandboxPolicy, SandboxUnavailableError, wrap_command
+from hermes.kernel.sandbox import SandboxPolicy, SandboxUnavailableError, wrap_command
 
 from .agents import normalize_agent_family, run_agy_independent_audit
 from .policy import clean_subprocess_env

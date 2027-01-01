@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from hermes import __version__
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State, resolve_project_by_name
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.redaction import redact_text
@@ -96,7 +97,7 @@ def create_worker_app(
     router = MultiAgentRouter(providers=worker_providers, store=worker_store, node_id=node_id)
     policy = policy_engine or PolicyEngine(allowed_roots=roots, authorized_devices={node_id})
 
-    app = FastAPI(title=f"Hermes Worker ({node_id})", version="2.1.0")
+    app = FastAPI(title=f"Hermes Worker ({node_id})", version=__version__)
     app.state.store = worker_store
     app.state.router = router
     app.state.policy = policy

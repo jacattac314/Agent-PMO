@@ -16,7 +16,7 @@ from typing import Any, Iterator
 
 from hermes.aeil import verify_manifest
 from hermes.contract import STANDING, Contract, path_allowed
-from hermes.execution.worktrees import original_tests
+from hermes.kernel.worktree import original_tests
 from hermes.redaction import bound_text, redact_text
 from hermes.worktree import _run_git, run_trusted_checks
 

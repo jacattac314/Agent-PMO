@@ -238,6 +238,8 @@ class SubscriptionCLIProvider(AgentProvider):
         plan_args: list[str] | None = None,
         runner: SubprocessRunner | None = None,
         max_output_chars: int = 4000,
+        sandbox_domains: tuple[str, ...] | None = None,
+        sandbox_mode: str | None = None,
     ) -> None:
         self.name = name
         self.binary = binary
@@ -246,6 +248,8 @@ class SubscriptionCLIProvider(AgentProvider):
         self.plan_args = list(plan_args) if plan_args is not None else self.base_args
         self.runner = runner or default_subprocess_runner
         self.max_output_chars = max_output_chars
+        self.sandbox_domains = tuple(sandbox_domains) if sandbox_domains is not None else None
+        self.sandbox_mode = sandbox_mode
         self._active_cancels: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
 
@@ -295,9 +299,21 @@ class SubscriptionCLIProvider(AgentProvider):
         full_prompt = f"{context}\n\n[{mode.upper()}][project={project}]\n{prompt}".strip()
         argv = [self.binary, *(self.plan_args if mode == "plan" else self.base_args), full_prompt]
         env = clean_env()
+        sandbox_policy = None
+        if self.sandbox_domains is not None:
+            from hermes.kernel.sandbox import SandboxPolicy, resolve_sandbox_mode
+
+            sandbox_policy = SandboxPolicy(
+                worktree_path=Path(cwd),
+                mode=resolve_sandbox_mode(self.sandbox_mode),
+                allow_network_domains=self.sandbox_domains,
+            )
         t0 = time.perf_counter()
         try:
-            code, stdout, stderr = self.runner(argv, env, cwd, timeout, ev)
+            if sandbox_policy is not None and self._runner_accepts_sandbox_policy():
+                code, stdout, stderr = self.runner(argv, env, cwd, timeout, ev, sandbox_policy=sandbox_policy)  # type: ignore[call-arg]
+            else:
+                code, stdout, stderr = self.runner(argv, env, cwd, timeout, ev)
         except FileNotFoundError:
             return ProviderResult(
                 agent=self.name,
@@ -329,6 +345,14 @@ class SubscriptionCLIProvider(AgentProvider):
         exhausted = (code != 0 or not redacted_out) and detect_quota_exhaustion(combined)
         cancelled = code == 130 or ev.is_set()
         ok = code == 0 and bool(redacted_out) and not exhausted and not cancelled
+        evidence: dict[str, Any] = {
+            "binary": self.binary,
+            "mode": mode,
+            "exit_code": code,
+            "subscription_clean_env": True,
+        }
+        if sandbox_policy is not None:
+            evidence["sandbox_domains"] = list(sandbox_policy.allow_network_domains)
         return ProviderResult(
             agent=self.name,
             ok=ok,
@@ -339,8 +363,22 @@ class SubscriptionCLIProvider(AgentProvider):
             cancelled=cancelled,
             duration_ms=duration_ms,
             run_id=run_id,
-            evidence={"binary": self.binary, "mode": mode, "exit_code": code, "subscription_clean_env": True},
+            evidence=evidence,
         )
+
+    def _runner_accepts_sandbox_policy(self) -> bool:
+        if self.runner is default_subprocess_runner:
+            return True
+        import inspect
+
+        try:
+            sig = inspect.signature(self.runner)
+        except (TypeError, ValueError):
+            return False
+        for param in sig.parameters.values():
+            if param.name == "sandbox_policy" or param.kind == inspect.Parameter.VAR_KEYWORD:
+                return True
+        return False
 
     def plan(self, prompt: str, *, project: str, cwd: str = ".", timeout: int = 60, context: str = "") -> ProviderResult:
         return self._run(prompt, mode="plan", project=project, cwd=cwd, timeout=timeout, context=context)

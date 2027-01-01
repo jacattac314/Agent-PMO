@@ -19,11 +19,12 @@ from typing import Any
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
+from hermes import __version__
 from hermes.policy import Decision, PolicyEngine, PolicyRequest, State, resolve_project_by_name
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
-from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED, GEMINI_PROVIDER_DOMAINS
 from hermes.security import verify_bearer_token
 from hermes.storage import HermesStore
 from hermes.worktree import run_trusted_checks
@@ -90,13 +91,18 @@ def create_worker_app(
     worker_providers = providers or {
         "claude": SubscriptionCLIProvider(name="claude", binary="claude", base_args=["-p", *CLAUDE_CONFINED]),
         "codex": SubscriptionCLIProvider(name="codex", binary="codex", base_args=["exec", *CODEX_CONFINED]),
-        "gemini": SubscriptionCLIProvider(name="gemini", binary="gemini"),
+        "gemini": SubscriptionCLIProvider(
+            name="gemini",
+            binary="gemini",
+            base_args=["-p"],
+            sandbox_domains=GEMINI_PROVIDER_DOMAINS,
+        ),
         "local": LocalModelProvider(),
     }
     router = MultiAgentRouter(providers=worker_providers, store=worker_store, node_id=node_id)
     policy = policy_engine or PolicyEngine(allowed_roots=roots, authorized_devices={node_id})
 
-    app = FastAPI(title=f"Hermes Worker ({node_id})", version="2.1.0")
+    app = FastAPI(title=f"Hermes Worker ({node_id})", version=__version__)
     app.state.store = worker_store
     app.state.router = router
     app.state.policy = policy

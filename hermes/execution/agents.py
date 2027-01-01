@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
+from hermes.kernel.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
 
 from .policy import FORBIDDEN_CLI_FLAGS, clean_subprocess_env
 

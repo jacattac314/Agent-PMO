@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -95,8 +96,9 @@ def run_console_command(
         )
         return 2
 
-    from hermes import hub as hermes_hub
-
     print(f"Launching Hermes Operations Console at http://{host}:{port}/ops")
-    hermes_hub.main(hub_argv)
-    return 0
+    try:
+        proc = subprocess.run([sys.executable, "-m", "hermes.hub", *hub_argv], check=False)
+        return int(proc.returncode)
+    except KeyboardInterrupt:
+        return 0

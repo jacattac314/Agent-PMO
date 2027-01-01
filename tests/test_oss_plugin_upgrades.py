@@ -457,8 +457,11 @@ class Wave3DAGDurableVoiceSSETelemetryTests(unittest.TestCase):
             client = TestClient(app)
             auth = {"Authorization": "Bearer secret-op"}
 
-            # 1. Health exposes sandbox and MCP tools.
-            health = client.get("/chat/health").json()
+            # 1. Unauthenticated health stays minimal; authenticated health exposes sandbox and MCP tools.
+            pub_health = client.get("/chat/health").json()
+            self.assertTrue(pub_health.get("ok"))
+            self.assertNotIn("mcp_tools", pub_health)
+            health = client.get("/chat/health", headers=auth).json()
             self.assertIn("sandbox", health)
             self.assertIn("run_project_checks", health["mcp_tools"])
 

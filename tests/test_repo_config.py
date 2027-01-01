@@ -415,8 +415,10 @@ class RepoConfigAndInitTests(unittest.TestCase):
 
         # Packaging bundles hermes/static/*.html and root .hermes.toml parses cleanly.
         root = Path(__file__).resolve().parents[1]
+        import hermes
+
         pyproj = (root / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "2.2.0"', pyproj)
+        self.assertIn(f'version = "{hermes.__version__}"', pyproj)
         self.assertIn("static/*.html", pyproj)
         root_cfg = load_repo_config(root)
         self.assertTrue(root_cfg.checks)

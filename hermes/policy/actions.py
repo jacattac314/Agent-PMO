@@ -25,6 +25,8 @@ _NON_HUMAN_TOKENS = frozenset(
         "system",
         "worker",
         "automation",
+        "ci",
+        "runner",
     }
 )
 

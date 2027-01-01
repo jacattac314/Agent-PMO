@@ -217,19 +217,20 @@ class VoiceNtfyGitHubE2ETests(unittest.TestCase):
                 )
 
                 with _LiveASGI(hub_app) as hub_srv:
-                    # 1. PWA & manifest & sandboxed preview CSP
+                    # 1. PWA & manifest & authenticated sandboxed preview CSP
                     st_pwa, pwa_body, _ = _http_json("GET", f"{hub_srv.url}/chat")
                     self.assertEqual(st_pwa, 200)
                     self.assertIn("HERMES", pwa_body["raw"])
-                    st_prev, _, prev_headers = _http_json("GET", f"{hub_srv.url}/preview/demo.html")
+                    st_prev_unauth, _, _ = _http_json("GET", f"{hub_srv.url}/preview/demo.html")
+                    self.assertEqual(st_prev_unauth, 401)
+                    auth_headers = {"Authorization": "Bearer op-secret-token"}
+                    st_prev, _, prev_headers = _http_json("GET", f"{hub_srv.url}/preview/demo.html", headers=auth_headers)
                     self.assertEqual(st_prev, 200)
                     self.assertIn("sandbox", prev_headers.get("content-security-policy", prev_headers.get("Content-Security-Policy", "")))
 
                     # 2. Unauthenticated chat write rejected (401); wrong CSRF Origin rejected (403)
                     st_unauth, _, _ = _http_json("POST", f"{hub_srv.url}/chat/send", body={"message": "hi"})
                     self.assertEqual(st_unauth, 401)
-
-                    auth_headers = {"Authorization": "Bearer op-secret-token"}
                     st_csrf, _, _ = _http_json(
                         "POST",
                         f"{hub_srv.url}/chat/send",

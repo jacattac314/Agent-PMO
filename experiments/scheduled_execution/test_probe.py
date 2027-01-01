@@ -4,7 +4,7 @@ from probe import Receipt, STAGES, diagnose
 
 
 def passes():
-    return [Receipt(stage, "pass", f"receipt-{i}") for i, stage in enumerate(STAGES)]
+    return [Receipt(stage, "pass", "a" * 40 if i >= 2 else f"receipt-{i}") for i, stage in enumerate(STAGES)]
 
 
 class ProbeTests(unittest.TestCase):

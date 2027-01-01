@@ -14,6 +14,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+import urllib.parse
+
 from fastapi import Cookie, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -25,7 +27,9 @@ from hermes.approvals.decision import (
     discard_task_branch,
     list_pending_runs,
 )
+from hermes.approvals.slack import handle_slack_interaction, verify_slack_signature
 from hermes.checklist import ChecklistEngine, VALID_CHECKLIST_AGENTS, VALID_CHECKLIST_STATUSES
+from hermes.control import RepoRegistry, compute_reliability_scorecard, ingest_run_telemetry
 from hermes.dispatcher import NodeDispatcher
 from hermes.events import EventBus
 from hermes.github_readonly import GitHubReadOnlyClient
@@ -1221,6 +1225,8 @@ def create_hub_app(
     eff_ontology_path = Path(ontology_path).expanduser().resolve() if ontology_path else (default_state_dir / "ontology.jsonl")
     eff_ledger_path = Path(ledger_path).expanduser().resolve() if ledger_path else (default_state_dir / "runs.jsonl")
     eff_repo_path = Path(repo_path).expanduser().resolve() if repo_path else None
+    repo_registry = RepoRegistry(default_state_dir / "repos.json", allowed_roots=allowed_roots)
+    _slack_seen_nonces: set[str] = set()
     _ont_cache: dict[str, Any] = {"sig": None, "store": None}
 
     def _get_ontology_store() -> OntologyStore:
@@ -1241,12 +1247,137 @@ def create_hub_app(
         _ont_cache["store"] = None
 
     def _resolve_run_repo(repo_name: str | None) -> Path:
+        if repo_name:
+            reg_path = repo_registry.resolve_local_repo(repo_name)
+            if reg_path is not None:
+                return reg_path
         if eff_repo_path is not None and eff_repo_path.is_dir():
             if not repo_name or eff_repo_path.name == repo_name:
                 return eff_repo_path
         if repo_name:
             return _resolve_project_or_403(repo_name)
         raise HTTPException(status_code=400, detail="target repository not configured (start hub with --repo)")
+
+    @app.get("/api/repos")
+    def list_registered_repos(
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        by_name: dict[str, dict[str, Any]] = {}
+        if eff_repo_path is not None and eff_repo_path.is_dir():
+            by_name[eff_repo_path.name] = {
+                "name": eff_repo_path.name,
+                "local_path": str(eff_repo_path),
+                "default_branch": "main",
+                "is_local_git": (eff_repo_path / ".git").exists(),
+                "primary": True,
+            }
+        for rec in repo_registry.list_repos():
+            by_name[rec["name"]] = {**rec, "primary": bool(eff_repo_path and rec["name"] == eff_repo_path.name)}
+        sc = compute_reliability_scorecard(eff_ledger_path, eff_ontology_path)
+        for row in sc.get("by_repo") or []:
+            rname = str(row.get("repo") or "").strip()
+            if rname and rname not in by_name:
+                by_name[rname] = {"name": rname, "local_path": "", "default_branch": "main", "is_local_git": False, "primary": False}
+        repos_out = [by_name[k] for k in sorted(by_name)]
+        return {"repos": repos_out, "count": len(repos_out)}
+
+    @app.post("/api/repos")
+    def register_repo_endpoint(
+        payload: dict[str, Any],
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        try:
+            entry = repo_registry.register_repo(
+                str(payload.get("name") or ""),
+                local_path=str(payload.get("local_path") or ""),
+                remote_url=str(payload.get("remote_url") or ""),
+                default_branch=str(payload.get("default_branch") or "main"),
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        hub_store.append_audit(event_type="repo_registered", actor=actor, details={"repo": entry["name"], "is_local_git": entry["is_local_git"]})
+        return {"ok": True, "repo": entry}
+
+    @app.get("/api/scorecard")
+    def get_reliability_scorecard(
+        request: Request,
+        repo: str | None = Query(default=None),
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        _authenticate(request, authorization, hermes_session)
+        return compute_reliability_scorecard(eff_ledger_path, eff_ontology_path, repo_filter=repo or "")
+
+    @app.post("/api/ingest/run")
+    def ingest_ci_run(
+        payload: dict[str, Any],
+        request: Request,
+        authorization: str | None = Header(default=None),
+        hermes_session: str | None = Cookie(default=None),
+    ) -> dict[str, Any]:
+        actor = _authenticate(request, authorization, hermes_session, state_changing=True)
+        try:
+            res = ingest_run_telemetry(eff_ledger_path, eff_ontology_path, payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_ontology_cache()
+        if not res.get("duplicate"):
+            hub_store.append_audit(
+                event_type="run_ingested",
+                actor=actor,
+                details={"task_id": res["task_id"], "repo": res["repo"], "status": res["status"]},
+            )
+        return res
+
+    @app.post("/api/integrations/slack/interactions")
+    async def slack_interactions_endpoint(request: Request) -> dict[str, Any]:
+        signing_secret = os.environ.get("HERMES_SLACK_SIGNING_SECRET", "").strip()
+        if not signing_secret:
+            raise HTTPException(status_code=503, detail="Slack integration not configured (HERMES_SLACK_SIGNING_SECRET unset)")
+        raw_body = await request.body()
+        ts = request.headers.get("x-slack-request-timestamp", "")
+        sig = request.headers.get("x-slack-signature", "")
+        if not verify_slack_signature(signing_secret, ts, raw_body, sig):
+            raise HTTPException(status_code=401, detail="invalid Slack request signature")
+
+        body_text = raw_body.decode("utf-8", errors="replace")
+        content_type = (request.headers.get("content-type") or "").lower()
+        try:
+            if "application/x-www-form-urlencoded" in content_type:
+                parsed = urllib.parse.parse_qs(body_text, keep_blank_values=False)
+                raw_payload = (parsed.get("payload") or [""])[0]
+                slack_payload = json.loads(raw_payload)
+            else:
+                slack_payload = json.loads(body_text)
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise HTTPException(status_code=400, detail=f"invalid Slack interaction JSON: {exc}") from exc
+
+        try:
+            outcome = handle_slack_interaction(
+                slack_payload,
+                signing_secret=signing_secret,
+                seen_nonces=_slack_seen_nonces,
+                repo_path=eff_repo_path,
+                ontology_path=eff_ontology_path,
+                ledger_path=eff_ledger_path,
+                repo_resolver=_resolve_run_repo,
+            )
+        except DecisionError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _invalidate_ontology_cache()
+        res = outcome["result"]
+        hub_store.append_audit(
+            event_type="slack_decision",
+            actor=str(res.get("actor") or "slack"),
+            details={"task_id": res.get("task_id"), "repo": res.get("repo"), "status": res.get("status")},
+        )
+        return outcome["response"]
 
     @app.get("/api/ontology")
     def get_ontology_snapshot(
@@ -1290,14 +1421,20 @@ def create_hub_app(
     def list_cli_runs(
         request: Request,
         limit: int = Query(default=50, ge=1, le=200),
+        repo: str | None = Query(default=None),
         authorization: str | None = Header(default=None),
         hermes_session: str | None = Cookie(default=None),
     ) -> dict[str, Any]:
         _authenticate(request, authorization, hermes_session)
+        target_repo = repo_registry.resolve_local_repo(repo) if repo else eff_repo_path
         try:
-            payload = list_pending_runs(eff_repo_path, eff_ledger_path, limit=limit)
+            payload = list_pending_runs(target_repo or eff_repo_path, eff_ledger_path, limit=limit)
         except DecisionError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        if repo:
+            filtered = [r for r in payload.get("runs") or [] if str(r.get("repo") or "") == repo]
+            payload["runs"] = filtered
+            payload["count"] = len(filtered)
         payload["sandbox"] = detect_sandbox_runtime()
         return payload
 

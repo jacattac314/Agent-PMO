@@ -11,6 +11,7 @@ from hermes.cli.init_cmd import run_init_command
 from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.packet_cmd import run_packet_command
 from hermes.cli.run_cmd import run_task_command
+from hermes.cli.scorecard_cmd import run_scorecard_command
 from hermes.cli.status_cmd import run_status_command
 from hermes.cli.verify_cmd import run_verify_command
 from hermes.kernel.packet import DEFAULT_MAX_PACKET_BYTES
@@ -108,6 +109,13 @@ def build_parser() -> argparse.ArgumentParser:
     pkt_p.add_argument("--max-bytes", type=int, default=DEFAULT_MAX_PACKET_BYTES)
     pkt_p.add_argument("--json", dest="as_json", action="store_true")
 
+    sc_p = sub.add_parser("scorecard", help="Show Agent Reliability Scorecard (first-pass rate, anti-cheat catches, secret blocks).")
+    sc_p.add_argument("--repo", default=".", help="Target repository path to resolve .hermes.toml ledger/ontology")
+    sc_p.add_argument("--ledger", default=None, help="Explicit run ledger JSONL path")
+    sc_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL path")
+    sc_p.add_argument("--filter-repo", default="", help="Filter metrics to a specific repository name")
+    sc_p.add_argument("--json", dest="as_json", action="store_true")
+
     st_p = sub.add_parser("status", help="Show sandbox runtime availability, installed agent CLIs, and repo state.")
     st_p.add_argument("--repo", default=".")
     st_p.add_argument("--ledger", default=None)
@@ -195,6 +203,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             base_ref=args.base,
             failure_log=args.failure_log,
             max_bytes=args.max_bytes,
+            as_json=args.as_json,
+        )
+    if args.command == "scorecard":
+        return run_scorecard_command(
+            repo=args.repo,
+            ledger_file=args.ledger,
+            ontology_file=args.ontology,
+            filter_repo=args.filter_repo,
             as_json=args.as_json,
         )
     if args.command == "run":

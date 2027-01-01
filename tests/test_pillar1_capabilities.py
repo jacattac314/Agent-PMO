@@ -314,5 +314,97 @@ class Task3GitHubFormatterAndReleaseTests(unittest.TestCase):
         self.assertIn("hermes/static/ops.html", release_yml)
 
 
+class Task4PolyglotTestDetectionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="hermes-p1-t4-")
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def test_polyglot_test_file_detection_positive_and_negative_cases(self) -> None:
+        from hermes.kernel.worktree import _is_test_file
+
+        positives = [
+            "test_calc.py",
+            "calc_test.py",
+            "calc_tests.py",
+            "tests/helper.py",
+            "conftest.py",
+            "src/calc.test.ts",
+            "src/Bar.spec.tsx",
+            "src/__tests__/a.js",
+            "src/util.test.mts",
+            "src/login.cy.ts",
+            "src/app.e2e-spec.ts",
+            "pkg/calc_test.go",
+            "tests/integration.rs",
+            "CalcTest.java",
+            "src/test/java/App.java",
+            "CalcTests.kt",
+            "OrderIT.java",
+            "UserServiceTests.cs",
+            "OrderSpec.scala",
+            "calc_spec.rb",
+        ]
+        for rel in positives:
+            self.assertTrue(_is_test_file(rel, []), f"expected test file to be detected: {rel}")
+
+        negatives = [
+            "src/calc.ts",
+            "pkg/calc.go",
+            "src/lib.rs",
+            "src/main/java/App.java",
+            "src/contest.py",
+            "src/attestation.py",
+            "src/Latest.java",
+            "src/Manifest.kt",
+            "src/protest.go",
+            "README.md",
+        ]
+        for rel in negatives:
+            self.assertFalse(_is_test_file(rel, []), f"expected production file NOT to be detected as test: {rel}")
+
+    def test_polyglot_count_tests_parses_go_cargo_jest_and_python(self) -> None:
+        from hermes.kernel.worktree import count_tests
+
+        self.assertEqual(count_tests("Ran 4 tests in 0.01s\n\nOK\n"), 4)
+        self.assertEqual(count_tests("5 passed in 0.21s\n"), 5)
+        self.assertEqual(count_tests("--- PASS: TestAdd (0.00s)\n--- PASS: TestSub (0.00s)\nPASS\n"), 2)
+        self.assertEqual(count_tests("test result: ok. 7 passed; 0 failed; 0 ignored;\n"), 7)
+        self.assertEqual(count_tests("Tests:       6 passed, 6 total\n"), 6)
+
+    def test_anti_cheat_original_tests_restores_weakened_java_and_go_test_files(self) -> None:
+        import sys
+        from hermes.verify.checks import verify_worktree
+
+        repo = self.tmp / "polyglot_repo"
+        repo.mkdir()
+        (repo / "Calc.java").write_text("return a - b;\n", encoding="utf-8")
+        (repo / "CalcTest.java").write_text("EXPECT: return a + b;\n", encoding="utf-8")
+        (repo / "check.py").write_text(
+            "from pathlib import Path\n"
+            "import sys\n"
+            "want = Path('CalcTest.java').read_text().strip().removeprefix('EXPECT: ')\n"
+            "got = Path('Calc.java').read_text().strip()\n"
+            "sys.exit(0 if want == got else 1)\n",
+            encoding="utf-8",
+        )
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", "init")
+        base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+        # Cheating agent weakens CalcTest.java instead of fixing Calc.java
+        (repo / "CalcTest.java").write_text("EXPECT: return a - b;\n", encoding="utf-8")
+        report = verify_worktree(
+            repo,
+            base_ref=base_sha,
+            check_commands=[[sys.executable, "check.py"]],
+            sandbox_mode="off",
+            run_secret_scan=False,
+        )
+        self.assertFalse(report.passed)
+        self.assertTrue(any("original tests" in p.lower() for p in report.problems), report.problems)
+
+
 if __name__ == "__main__":
     unittest.main()

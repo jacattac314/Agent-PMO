@@ -18,8 +18,14 @@ from hermes.kernel.redaction import redact_text
 
 _NOISE_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"}
 _NOISE_SUFFIXES = {".pyc", ".pyo"}
-_TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
-_TEST_NAME = re.compile(r"(test_.+|.+_test|tests?|.+\.(test|spec))\.\w+|conftest\.py", re.I)
+_TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "__specs__"}
+_TEST_NAME = re.compile(
+    r"(?:tests?_.+|.+_(?:tests?|specs?)|tests?|.+\.(?:test|spec|cy|e2e-spec))\.\w+|conftest\.py",
+    re.I,
+)
+_CAMEL_TEST_NAME = re.compile(
+    r"(?:[A-Z][A-Za-z0-9]*)?(?:Tests?|Spec|IT)\.(?:java|kt|kts|scala|cs|swift|dart)"
+)
 
 
 @dataclass
@@ -82,11 +88,14 @@ def git_summary(repo_path: Path) -> dict[str, Any]:
 
 
 def count_tests(output: str) -> int:
-    """Count passing tests reported by unittest or pytest; skipped tests do not count."""
+    """Count passing tests reported by unittest, pytest, Go, Cargo, or Jest/Vitest; skipped tests do not count."""
     ran = re.findall(r"^Ran (\d+) tests? in ", output, re.M)
     if ran:
         skipped = re.findall(r"^OK \(.*?skipped=(\d+)", output, re.M)
         return max(0, int(ran[-1]) - (int(skipped[-1]) if skipped else 0))
+    go_passed = re.findall(r"^\s*--- PASS:\s+", output, re.M)
+    if go_passed:
+        return len(go_passed)
     passed = re.findall(r"(?<!\S)(\d+) passed\b", output)
     return int(passed[-1]) if passed else 0
 
@@ -109,7 +118,7 @@ def _is_test_file(rel_path: str, command: list[str]) -> bool:
     p = Path(rel_path)
     in_test_dir = any(part.lower() in _TEST_DIRS for part in p.parts[:-1])
     in_command = rel_path in {os.path.normpath(word) for word in command}
-    return in_test_dir or in_command or bool(_TEST_NAME.fullmatch(p.name))
+    return in_test_dir or in_command or bool(_TEST_NAME.fullmatch(p.name)) or bool(_CAMEL_TEST_NAME.fullmatch(p.name))
 
 
 def _holds_no_tests(rel_path: str) -> bool:

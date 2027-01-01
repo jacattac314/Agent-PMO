@@ -242,7 +242,7 @@ class OntologyFile(GraphCase):
         (self.repo / "recipes").mkdir(exist_ok=True)
         (self.repo / "recipes" / "link.json").symlink_to(self.repo.parent / "secret.json")
         self.write({"knowledge/ontology.json": RECIPES})
-        self.git("add", "-A")
+        self.git("add", "recipes")  # not everything: the Mac sandbox lets nobody read .env files
         self.assertNotIn("recipe:link", self.graph().things)
 
 

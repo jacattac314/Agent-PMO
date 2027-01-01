@@ -14,6 +14,7 @@ from hermes.approvals.gate import (
     request_cli_approval,
 )
 from hermes.approvals.slack import (
+    SlackNonceStore,
     build_slack_approval_card,
     handle_slack_interaction,
     sign_challenge_token,
@@ -24,6 +25,7 @@ from hermes.approvals.slack import (
 __all__ = [
     "ApprovalDecision",
     "DecisionError",
+    "SlackNonceStore",
     "approve_and_merge_task",
     "build_approval_record",
     "build_slack_approval_card",

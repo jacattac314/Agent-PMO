@@ -276,6 +276,8 @@ def record_run_lineage(
     commit_sha: str = "",
     verified_commit: str = "",
     merged: bool = False,
+    authoritative: bool = True,
+    source: str = "",
 ) -> None:
     """Persist a complete Task -> Worktree -> AgentRun -> Verdict -> Approval -> Commit lineage graph."""
     if ontology_path is None:
@@ -306,7 +308,14 @@ def record_run_lineage(
             {"agent": agent_name, "exit_code": agent_exit, "sandbox_backend": sandbox_backend},
         )
     )
-    ver_props: dict[str, Any] = {"status": verdict_status, "secret_findings": secret_findings, "problems": list(problems)}
+    ver_props: dict[str, Any] = {
+        "status": verdict_status,
+        "secret_findings": secret_findings,
+        "problems": list(problems),
+        "authoritative": bool(authoritative),
+    }
+    if source:
+        ver_props["source"] = source
     if verified_commit:
         ver_props["verified_commit"] = verified_commit
     store.put_object(OntologyObject("VerificationVerdict", ver_id, ver_props))

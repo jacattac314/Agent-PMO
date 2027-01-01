@@ -445,12 +445,12 @@ class Task3HubTeamApisCliAndUiTests(unittest.TestCase):
             self.assertEqual(st_ls, 200)
             self.assertTrue({"alpha", "beta"}.issubset({r["name"] for r in ls_res["repos"]}))
 
-            # 2. Ingest verified_unmerged run on `beta`
+            # 2. Ingest CI telemetry run `beta-ci-1` on `beta`
             st_ing, ing_res = req_json(
                 "POST",
                 "/api/ingest/run",
                 {
-                    "task_id": "beta-1",
+                    "task_id": "beta-ci-1",
                     "repo": "beta",
                     "base_branch": "main",
                     "base_commit": base_b,
@@ -466,19 +466,40 @@ class Task3HubTeamApisCliAndUiTests(unittest.TestCase):
             self.assertEqual(st_ing, 200, ing_res)
             self.assertTrue(ing_res["ingested"])
 
+            # Ingested telemetry is non-authoritative and MUST NOT be mergeable locally (C2)
+            st_block, block_res = req_json("POST", "/api/runs/beta-ci-1/approve-merge", {})
+            self.assertEqual(st_block, 403, block_res)
+
             # 3. Scorecard reflects ingested run and supports ?repo=beta
             st_sc, sc_res = req_json("GET", "/api/scorecard?repo=beta")
             self.assertEqual(st_sc, 200, sc_res)
             self.assertEqual(sc_res["summary"]["total_tasks"], 1)
             self.assertEqual(sc_res["by_agent"][0]["agent"], "claude")
 
-            # 4. Signed Slack callback approves & merges `beta-1` into `beta`'s main branch
+            # 4. Record an authoritative local verification on secondary repo `beta`, then approve via Slack
+            from hermes.kernel.ontology import record_run_lineage
+            record_run_lineage(
+                ont,
+                repo_name="beta",
+                base_branch="main",
+                task_id="beta-local-1",
+                task_title="Local verified fix on beta",
+                wt_branch="hermes/exec-beta-1-a1",
+                base_commit=base_b,
+                agent_name="claude",
+                agent_exit=0,
+                sandbox_backend="docker",
+                verdict_status="verified",
+                secret_findings=0,
+                problems=[],
+                verified_commit=v_sha_b,
+            )
             card = build_slack_approval_card(
-                {"task_id": "beta-1", "repo": "beta", "base_branch": "main", "branch": "hermes/exec-beta-1-a1", "verified_commit": v_sha_b},
+                {"task_id": "beta-local-1", "repo": "beta", "base_branch": "main", "branch": "hermes/exec-beta-1-a1", "verified_commit": v_sha_b},
                 signing_secret=slack_secret,
             )
             tok = [b for b in card["blocks"] if b["type"] == "actions"][0]["elements"][0]["value"]
-            slack_payload = json.dumps({"user": {"username": "carol"}, "actions": [{"action_id": "hermes_approve", "value": tok}]})
+            slack_payload = json.dumps({"type": "block_actions", "user": {"username": "carol"}, "actions": [{"action_id": "hermes_approve", "value": tok}]})
             form_body = urllib.parse.urlencode({"payload": slack_payload})
             ts = str(int(time.time()))
             sig = "v0=" + hmac.new(slack_secret.encode(), f"v0:{ts}:{form_body}".encode(), hashlib.sha256).hexdigest()
@@ -508,6 +529,340 @@ class Task3HubTeamApisCliAndUiTests(unittest.TestCase):
                     os.environ.pop(k, None)
                 else:
                     os.environ[k] = v
+
+
+class Pillar2HardeningAndRegressionTests(unittest.TestCase):
+    """Security & correctness regression tests covering all C1-C3 and I1-I7 audit findings."""
+
+    def setUp(self) -> None:
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+
+    def tearDown(self) -> None:
+        self._td.cleanup()
+
+    def test_c1_i6_registry_fails_closed_without_allowed_roots_hides_paths_and_protects_corrupt_json(self) -> None:
+        from hermes.control.registry import RepoRegistry
+
+        ws = self.tmp / "ws"
+        outside = self.tmp / "outside"
+        ws.mkdir()
+        outside.mkdir()
+        repo_a = _init_repo(ws, "alpha")
+        secret_dir = outside / "secret-target"
+        secret_dir.mkdir()
+        symlink_escape = ws / "escape-link"
+        symlink_escape.symlink_to(secret_dir)
+
+        # C1: empty allowed_roots MUST fail closed for any local_path
+        reg_empty = RepoRegistry(self.tmp / "empty.json")
+        with self.assertRaises(ValueError):
+            reg_empty.register_repo("alpha", local_path=str(repo_a))
+
+        # I6: symlink escape error must NOT leak resolved host path and must fail before existence check
+        reg = RepoRegistry(self.tmp / "repos.json", allowed_roots=[ws])
+        with self.assertRaises(ValueError) as ctx:
+            reg.register_repo("escape", local_path=str(symlink_escape))
+        self.assertNotIn("secret-target", str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx_missing:
+            reg.register_repo("outside-missing", local_path=str(outside / "does-not-exist"))
+        self.assertIn("outside allowed workspace roots", str(ctx_missing.exception))
+
+        # I6: corrupt repos.json must NOT be silently overwritten on write
+        corrupt_path = self.tmp / "corrupt_repos.json"
+        corrupt_path.write_text("{not valid json", encoding="utf-8")
+        reg_corrupt = RepoRegistry(corrupt_path, allowed_roots=[ws])
+        with self.assertRaises(ValueError):
+            reg_corrupt.register_repo("alpha", local_path=str(repo_a))
+        self.assertEqual(corrupt_path.read_text(encoding="utf-8"), "{not valid json")
+
+    def test_c2_i5_ingest_cannot_overwrite_local_verdict_uses_least_privilege_token_and_validates_types(self) -> None:
+        import asyncio
+        import os
+
+        from hermes.control.registry import ingest_run_telemetry
+        from hermes.hub import create_hub_app
+        from hermes.kernel.ontology import OntologyStore, record_run_lineage
+        from hermes.storage import HermesStore
+
+        ws = self.tmp / "ws"
+        ws.mkdir()
+        repo_a = _init_repo(ws, "alpha")
+        state = self.tmp / "state"
+        state.mkdir()
+        ont = state / "ontology.jsonl"
+        led = state / "runs.jsonl"
+
+        # Local rejected run with 2 secrets
+        record_run_lineage(
+            ont,
+            repo_name="alpha",
+            base_branch="main",
+            task_id="local-reject-1",
+            task_title="Rejected run",
+            wt_branch="hermes/exec-local-reject-1",
+            base_commit="1" * 40,
+            agent_name="codex",
+            agent_exit=0,
+            sandbox_backend="docker",
+            verdict_status="rejected",
+            secret_findings=2,
+            problems=["secret scan found 2 secrets"],
+        )
+
+        # Ingest attempting to overwrite local rejected verdict -> MUST raise ValueError
+        with self.assertRaises(ValueError):
+            ingest_run_telemetry(
+                led,
+                ont,
+                {
+                    "task_id": "local-reject-1",
+                    "repo": "alpha",
+                    "status": "verified_unmerged",
+                    "secret_findings": 0,
+                    "verified_commit": "a" * 40,
+                },
+            )
+        # Verify ontology verdict remained rejected with 2 secret findings
+        v = OntologyStore(ont).get_object("verdict:local-reject-1")
+        self.assertEqual(v["properties"]["status"], "rejected")
+        self.assertEqual(v["properties"]["secret_findings"], 2)
+
+        # I5: bad types (list/bool/None) and path traversal raise ValueError (not TypeError)
+        for bad in (
+            {"task_id": "ok-1", "repo": "alpha", "status": "verified", "attempts": []},
+            {"task_id": "ok-1", "repo": "alpha", "status": "verified", "attempts": True},
+            {"task_id": "ok-1", "repo": "alpha", "status": "verified", "agent_exit": None},
+            {"task_id": "bad..id", "repo": "alpha", "status": "verified"},
+            {"task_id": "ok-2", "repo": "alpha", "status": "verified", "branch": "-badflag"},
+            {"task_id": "ok-3", "repo": "alpha", "status": "verified", "verified_commit": "not-a-sha!"},
+        ):
+            with self.assertRaises(ValueError, msg=f"expected ValueError for {bad}"):
+                ingest_run_telemetry(led, ont, bad)
+
+        # C2: least-privilege HERMES_INGEST_TOKEN works on /api/ingest/run and is DENIED on /api/repos & /approve-merge
+        op_tok = "op-secret-token-123456"
+        ing_tok = "ingest-only-token-654321"
+        app = create_hub_app(
+            store=HermesStore(state / "hub.sqlite"),
+            allowed_roots=[ws],
+            operator_token=op_tok,
+            ingest_token=ing_tok,
+            heartbeat_scheduler_enabled=False,
+            repo_path=repo_a,
+            ontology_path=ont,
+            ledger_path=led,
+        )
+
+        def call(method: str, path: str, body: dict, bearer: str) -> tuple[int, dict]:
+            raw = json.dumps(body).encode("utf-8")
+            scope = {
+                "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                "method": method, "scheme": "http", "path": path, "raw_path": path.encode("utf-8"),
+                "query_string": b"",
+                "headers": [(b"authorization", f"Bearer {bearer}".encode()), (b"content-type", b"application/json")],
+                "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8765),
+            }
+            sent = False
+            async def receive() -> dict:
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": raw, "more_body": False}
+                return {"type": "http.disconnect"}
+            code, chunks = 500, []
+            async def send(msg: dict) -> None:
+                nonlocal code
+                if msg["type"] == "http.response.start":
+                    code = int(msg["status"])
+                elif msg["type"] == "http.response.body":
+                    chunks.append(msg.get("body", b""))
+            asyncio.run(app(scope, receive, send))
+            txt = b"".join(chunks).decode("utf-8")
+            return code, json.loads(txt) if txt.strip().startswith("{") else {"raw": txt}
+
+        st_ok, _ = call("POST", "/api/ingest/run", {"task_id": "ci-tok-1", "repo": "alpha", "status": "verified", "verified_commit": "b" * 40}, ing_tok)
+        self.assertEqual(st_ok, 200)
+        st_deny_repo, _ = call("POST", "/api/repos", {"name": "rogue", "local_path": str(repo_a)}, ing_tok)
+        self.assertEqual(st_deny_repo, 401)
+        st_deny_merge, _ = call("POST", "/api/runs/ci-tok-1/approve-merge", {}, ing_tok)
+        self.assertEqual(st_deny_merge, 401)
+
+    def test_c3_i1_slack_claim_binding_bot_rejection_nonce_persistence_and_body_cap(self) -> None:
+        import asyncio
+        import hashlib
+        import hmac
+        import os
+        import time
+
+        from hermes.approvals.decision import DecisionError
+        from hermes.approvals.slack import SlackNonceStore, handle_slack_interaction, sign_challenge_token, verify_challenge_token
+        from hermes.hub import create_hub_app
+        from hermes.kernel.ontology import record_run_lineage
+        from hermes.storage import HermesStore
+
+        ws = self.tmp / "ws"
+        ws.mkdir()
+        repo = _init_repo(ws, "alpha")
+        base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        _git(repo, "checkout", "-q", "-b", "hermes/exec-s1")
+        (repo / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+        _git(repo, "commit", "-qam", "fix s1")
+        v_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+        _git(repo, "checkout", "-q", "main")
+
+        ont = self.tmp / "ontology.jsonl"
+        led = self.tmp / "runs.jsonl"
+        record_run_lineage(
+            ont, repo_name="alpha", base_branch="main", task_id="s1", task_title="S1",
+            wt_branch="hermes/exec-s1", base_commit=base_sha, agent_name="claude", agent_exit=0,
+            sandbox_backend="docker", verdict_status="verified", secret_findings=0, problems=[], verified_commit=v_sha,
+        )
+        secret = "slack-hardening-secret-12345"
+
+        # C3: approve token MUST require a non-empty valid commit SHA and bind repo/base_branch
+        with self.assertRaises(ValueError):
+            sign_challenge_token(secret, task_id="s1", verified_commit="", action="approve", repo="alpha", base_branch="main")
+
+        tok = sign_challenge_token(secret, task_id="s1", verified_commit=v_sha, action="approve", repo="alpha", base_branch="main")
+        claims = verify_challenge_token(secret, tok)
+        self.assertEqual(claims["repo"], "alpha")
+        self.assertEqual(claims["base_branch"], "main")
+
+        # I1: non-dict payload and bot flags (`is_bot: True`, `is_app_user: True`, `bot_id`) must be rejected
+        nonces = SlackNonceStore(self.tmp / "nonces.json")
+        with self.assertRaises(DecisionError) as c_nd:
+            handle_slack_interaction(["not", "a", "dict"], signing_secret=secret, seen_nonces=nonces, repo_path=repo, ontology_path=ont, ledger_path=led)  # type: ignore[arg-type]
+        self.assertEqual(c_nd.exception.status_code, 400)
+
+        for bot_payload in (
+            {"type": "block_actions", "user": {"username": "alice", "is_bot": True}, "actions": [{"value": tok}]},
+            {"type": "block_actions", "user": {"username": "alice", "is_app_user": True}, "actions": [{"value": tok}]},
+            {"type": "block_actions", "bot_id": "B123", "user": {"username": "alice"}, "actions": [{"value": tok}]},
+            {"type": "block_actions", "user": {"username": "alice", "name": "claude-bot"}, "actions": [{"value": tok}]},
+        ):
+            with self.assertRaises(DecisionError) as c_bot:
+                handle_slack_interaction(bot_payload, signing_secret=secret, seen_nonces=nonces, repo_path=repo, ontology_path=ont, ledger_path=led)
+            self.assertEqual(c_bot.exception.status_code, 403)
+
+        # C3: durable nonce store survives reload & never wipes active unexpired nonces
+        wrong_repo_tok = sign_challenge_token(secret, task_id="s1", verified_commit=v_sha, action="approve", repo="other-repo", base_branch="main")
+        with self.assertRaises(DecisionError) as c_repo:
+            handle_slack_interaction(
+                {"type": "block_actions", "user": {"username": "alice"}, "actions": [{"value": wrong_repo_tok}]},
+                signing_secret=secret, seen_nonces=nonces, repo_path=repo, ontology_path=ont, ledger_path=led,
+            )
+        self.assertEqual(c_repo.exception.status_code, 409)
+
+        # Valid approve succeeds and persists nonce to disk
+        res = handle_slack_interaction(
+            {"type": "block_actions", "user": {"username": "alice"}, "actions": [{"value": tok}]},
+            signing_secret=secret, seen_nonces=nonces, repo_path=repo, ontology_path=ont, ledger_path=led,
+        )
+        self.assertEqual(res["result"]["status"], "merged")
+        reloaded_nonces = SlackNonceStore(self.tmp / "nonces.json")
+        with self.assertRaises(DecisionError) as c_rep:
+            handle_slack_interaction(
+                {"type": "block_actions", "user": {"username": "alice"}, "actions": [{"value": tok}]},
+                signing_secret=secret, seen_nonces=reloaded_nonces, repo_path=repo, ontology_path=ont, ledger_path=led,
+            )
+        self.assertEqual(c_rep.exception.status_code, 409)
+
+        # C3: oversized Slack request body fails with 413
+        old_s = os.environ.get("HERMES_SLACK_SIGNING_SECRET")
+        os.environ["HERMES_SLACK_SIGNING_SECRET"] = secret
+        try:
+            app = create_hub_app(
+                store=HermesStore(self.tmp / "h.sqlite"), allowed_roots=[ws],
+                operator_token="tok-12345", heartbeat_scheduler_enabled=False,
+                repo_path=repo, ontology_path=ont, ledger_path=led,
+            )
+            big_body = b"x" * (300 * 1024)
+            ts = str(int(time.time()))
+            sig = "v0=" + hmac.new(secret.encode(), b"v0:" + ts.encode() + b":" + big_body, hashlib.sha256).hexdigest()
+            scope = {
+                "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                "method": "POST", "scheme": "http", "path": "/api/integrations/slack/interactions",
+                "raw_path": b"/api/integrations/slack/interactions", "query_string": b"",
+                "headers": [(b"x-slack-request-timestamp", ts.encode()), (b"x-slack-signature", sig.encode())],
+                "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8765),
+            }
+            sent = False
+            async def receive() -> dict:
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": big_body, "more_body": False}
+                return {"type": "http.disconnect"}
+            code = 500
+            async def send(msg: dict) -> None:
+                nonlocal code
+                if msg["type"] == "http.response.start":
+                    code = int(msg["status"])
+            asyncio.run(app(scope, receive, send))
+            self.assertEqual(code, 413)
+        finally:
+            if old_s is None:
+                os.environ.pop("HERMES_SLACK_SIGNING_SECRET", None)
+            else:
+                os.environ["HERMES_SLACK_SIGNING_SECRET"] = old_s
+
+    def test_i2_i3_i4_runs_repo_filter_pagination_cross_repo_task_ids_and_scorecard_math(self) -> None:
+        from hermes.approvals.decision import append_run_ledger, list_pending_runs
+        from hermes.control.scorecard import compute_reliability_scorecard
+
+        ws = self.tmp / "ws"
+        ws.mkdir()
+        repo_a = _init_repo(ws, "alpha")
+        repo_b = _init_repo(ws, "beta")
+        _git(repo_b, "checkout", "-q", "-b", "hermes/exec-b1")
+        (repo_b / "app.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+        _git(repo_b, "commit", "-qam", "b1")
+        v_sha_b = _git(repo_b, "rev-parse", "HEAD").stdout.strip()
+        _git(repo_b, "checkout", "-q", "main")
+
+        led = self.tmp / "runs.jsonl"
+        # Older run on beta
+        append_run_ledger(led, {"task_id": "dup-1", "repo": "beta", "agent": "claude", "status": "verified_unmerged", "outcome": "verified", "branch": "hermes/exec-b1", "verified_commit": v_sha_b})
+        # 5 newer runs on alpha (including same task_id `dup-1`, plus discarded-only and multi-row retry + malformed problems)
+        append_run_ledger(led, {"task_id": "dup-1", "repo": "alpha", "agent": "codex", "status": "merged", "outcome": "verified"})
+        append_run_ledger(led, {"task_id": "disc-only", "repo": "alpha", "agent": "codex", "status": "discarded", "outcome": "discarded"})
+        append_run_ledger(led, {"task_id": "retry-rows", "repo": "alpha", "agent": "gemini", "status": "rejected", "outcome": "rejected", "attempts": 1, "problems": 123})
+        append_run_ledger(led, {"task_id": "retry-rows", "repo": "alpha", "agent": "gemini", "status": "verified_unmerged", "outcome": "verified", "attempts": 1})
+        for i in range(4):
+            append_run_ledger(led, {"task_id": f"pad-{i}", "repo": "alpha", "agent": "claude", "status": "verified", "outcome": "verified"})
+
+        # I2: filtering by repo=beta MUST happen BEFORE limit=2 and report beta's total_count=1
+        resolver = lambda r: {"alpha": repo_a, "beta": repo_b}.get(r or "")
+        out_b = list_pending_runs(repo_a, led, limit=2, repo_filter="beta", repo_resolver=resolver)
+        self.assertEqual(out_b["total_count"], 1)
+        self.assertEqual(len(out_b["runs"]), 1)
+        self.assertTrue(out_b["runs"][0]["can_approve_merge"])
+
+        # I2: in ALL REPOS mode, secondary repo `beta` run ALSO resolves can_approve_merge=True via resolver
+        out_all = list_pending_runs(repo_a, led, limit=20, repo_resolver=resolver)
+        beta_row = [r for r in out_all["runs"] if r["repo"] == "beta"][0]
+        self.assertTrue(beta_row["can_approve_merge"])
+
+        # I3 + I4: scorecard keys by (repo, task_id), does NOT count discarded-only as verified,
+        # does NOT count multi-row retry as 1st-pass, and survives non-list `problems: 123`
+        sc = compute_reliability_scorecard(led)
+        self.assertEqual(sc["summary"]["total_tasks"], 8)  # 1 beta + 7 alpha (dup-1 not collapsed!)
+        sc_alpha = compute_reliability_scorecard(led, repo_filter="alpha")
+        self.assertEqual(sc_alpha["summary"]["total_tasks"], 7)
+        self.assertEqual(sc_alpha["summary"]["verified_tasks"], 6)  # disc-only is NOT verified
+        self.assertEqual(sc_alpha["summary"]["discarded_tasks"], 1)
+        self.assertEqual(sc_alpha["summary"]["pending_tasks"], 5)  # 1 verified_unmerged + 4 verified
+        by_ag = {r["agent"]: r for r in sc_alpha["by_agent"]}
+        self.assertEqual(by_ag["gemini"]["first_pass_rate_pct"], 0.0)  # failed first row -> not 1st-pass!
+        self.assertGreaterEqual(by_ag["gemini"]["avg_attempts"], 2.0)
+
+    def test_i7_ops_html_guards_stale_repo_switch_and_clears_state_on_lock(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "hermes" / "static" / "ops.html").read_text(encoding="utf-8")
+        self.assertIn("loadGen", html)
+        self.assertIn("$('scorecard-summary').textContent = ''", html)
+        self.assertIn("activeRepo = ''", html)
 
 
 if __name__ == "__main__":

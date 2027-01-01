@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>__NAME__: knowledge graph</title>
+<style>
+:root {
+  --bg: #F6F7F9; --panel: #FFFFFF; --line: #D3D8DE; --text: #1C2127; --soft: #5F6B7C; --thread: #2D72D2; --tint: #E3EDFB; --doubt: #935610;
+  --gap: 4.5rem;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111418; --panel: #1C2127; --line: #2F343C; --text: #F6F7F9; --soft: #ABB3BF; --thread: #6EA6F5; --tint: #1B2C45; --doubt: #EC9A3C; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.45 "Avenir Next", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--thread); outline-offset: 2px; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+.bar { position: sticky; top: 0; z-index: 3; display: flex; gap: 1.25rem; align-items: center; padding: .75rem 1.5rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.home { border: 0; background: none; padding: 0; font-weight: 600; font-size: 1.0625rem; cursor: pointer; white-space: nowrap; }
+.find { position: relative; flex: 1; max-width: 38rem; }
+.find input { width: 100%; padding: .5rem .75rem; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.hits { position: absolute; inset: calc(100% + 4px) 0 auto; max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.hits:empty { display: none; }
+.hits .row { padding: .4rem .75rem; }
+
+main { max-width: 84rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+.row { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 4px; padding: .25rem .5rem; cursor: pointer; overflow-wrap: anywhere; }
+.row:hover { background: var(--tint); }
+.row small { display: block; color: var(--soft); font-size: .8125rem; }
+.row.old { text-decoration: line-through; color: var(--soft); }
+.more { border: 0; background: none; color: var(--thread); padding: .25rem .5rem; cursor: pointer; }
+.doubt { color: var(--doubt); }
+
+.focus { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); column-gap: var(--gap); align-items: start; }
+.threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.threads path { fill: none; stroke: var(--thread); stroke-width: 1.5; opacity: .55; }
+.side { display: grid; gap: 1.5rem; position: relative; }
+.side h3, .steps h3 { font-size: .9375rem; font-weight: 600; color: var(--thread); padding: 0 .5rem .2rem; }
+.side h3 span { color: var(--soft); font-weight: 400; }
+.thing { position: sticky; top: 5.5rem; padding: 1.5rem; background: var(--panel); border: 1px solid var(--thread); border-radius: 10px; }
+.thing h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; overflow-wrap: anywhere; }
+.thing p { margin-top: .5rem; color: var(--soft); overflow-wrap: anywhere; }
+.thing p.doubt { color: var(--doubt); }
+.thing dl { margin: 1rem 0 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem 1rem; font-size: .9375rem; }
+.thing dt { color: var(--soft); }
+.thing dd { margin: 0; overflow-wrap: anywhere; }
+
+.views { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+.views button { padding: .4rem .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.views button[aria-pressed="true"] { border-color: var(--thread); background: var(--tint); }
+.lead { max-width: 44rem; margin: 0 0 1.25rem; }
+.steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(15rem, 1fr); gap: 1.5rem; overflow-x: auto; }
+
+.start { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; }
+.start h2, .kind h2 { font-size: 1.25rem; font-weight: 600; margin-bottom: .75rem; }
+.start li { padding: .15rem 0; }
+.sentence { padding: .4rem .5rem; }
+.sentence b { color: var(--thread); font-weight: 600; }
+.sentence small { display: block; color: var(--soft); font-size: .8125rem; }
+.note { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--soft); overflow-wrap: anywhere; }
+.note li { padding: .1rem 0; font-size: .875rem; }
+
+@media (max-width: 54rem) {
+  .bar { padding: .75rem 1rem; }
+  main { padding: 1.25rem 1rem 3rem; }
+  .focus, .start { grid-template-columns: minmax(0, 1fr); row-gap: 1.75rem; }
+  .thing { position: static; grid-row: 1; }
+  .threads { display: none; }
+  .steps { grid-auto-flow: row; }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="home" id="home">__NAME__</button>
+  <div class="find" role="search">
+    <input id="query" type="search" autocomplete="off" placeholder="Find a file, finding, commit or topic" aria-label="Find a thing">
+    <div class="hits" id="hits"></div>
+  </div>
+</header>
+<main id="main"></main>
+<script type="application/json" id="graph">__GRAPH__</script>
+<script>
+"use strict";
+const G = JSON.parse(document.getElementById("graph").textContent);
+const main = document.getElementById("main"), query = document.getElementById("query"), hits = document.getElementById("hits");
+const FIRST = 12, at = new Map();
+for (const link of G.links) for (const end of [link.from, link.to]) at.has(end) ? at.get(end).push(link) : at.set(end, [link]);
+const linksOf = id => at.get(id) || [];
+
+// Text from the project is only ever added as text, never as HTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(child => child !== null));
+  return node;
+}
+const isHash = name => /^[0-9a-f]{40}$/.test(name);
+const shortName = id => isHash(G.things[id].name) ? G.things[id].name.slice(0, 10) : G.things[id].name;
+const title = id => G.things[id].title === G.things[id].name ? shortName(id) : G.things[id].title;
+const short = text => text.length > 60 ? `${text.slice(0, 57).trimEnd()}...` : text;
+const word = (link, id) => link.from === id ? link.link : G.link_kinds[link.link].reverse;
+
+function row(id, detail = "", doubt = false) {
+  const thing = G.things[id];
+  const second = detail || (thing.title === thing.name ? thing.kind : `${thing.kind} ${shortName(id)}`);
+  return el("button", {className: thing.retired ? "row old" : "row", onclick: () => go(id)}, title(id), el("small", {className: doubt ? "doubt" : ""}, second));
+}
+function list(ids, draw) {
+  const box = el("ul", {}, ...ids.slice(0, FIRST).map(item => el("li", {}, draw(item))));
+  if (ids.length > FIRST) {
+    const more = el("button", {className: "more", onclick: () => { more.remove(); box.append(...ids.slice(FIRST).map(item => el("li", {}, draw(item)))); }}, `Show ${ids.length - FIRST} more`);
+    return el("div", {}, box, more);
+  }
+  return box;
+}
+
+// The same rules as Graph._follow in hermes/kernel/graph.py.
+function follow(start, meaning, depth) {
+  const seen = new Set([start]), found = [], queue = [[start, 0]];
+  for (const [id, steps] of queue) {
+    if (steps >= depth) continue;
+    for (const link of linksOf(id)) {
+      const end = G.link_kinds[link.link][meaning], next = end && link[end];
+      if (!next || seen.has(next) || G.things[next].retired) continue;
+      seen.add(next);
+      found.push({id: next, step: steps + 1, because: id, link});
+      queue.push([next, steps + 1]);
+    }
+  }
+  return found;
+}
+function side(id, outgoing) {
+  const groups = new Map();
+  for (const link of linksOf(id)) {
+    if ((link.from === id) !== outgoing) continue;
+    const name = word(link, id);
+    groups.has(name) ? groups.get(name).push(link) : groups.set(name, [link]);
+  }
+  return el("div", {className: "side"}, ...[...groups].map(([name, links]) => el("section", {},
+    el("h3", {}, `${name} `, el("span", {}, String(links.length))),
+    list(links, link => { const button = row(outgoing ? link.to : link.from); button.title = `From ${link.where.join(", ")}`; return button; }))));
+}
+function card(id) {
+  const thing = G.things[id], details = Object.entries(thing.props);
+  return el("article", {className: "thing"}, el("h1", {}, title(id)),
+    el("p", {}, `${thing.kind}${thing.title === thing.name ? "" : ` ${shortName(id)}`}. ${G.kinds[thing.kind].about}`),
+    thing.retired ? el("p", {className: "doubt"}, "Replaced by something newer.") : null,
+    thing.doubt ? el("p", {className: "doubt"}, `${thing.doubt[0].toUpperCase()}${thing.doubt.slice(1)}.`) : null,
+    details.length ? el("dl", {}, ...details.flatMap(([key, value]) => [el("dt", {}, key), el("dd", {}, value)])) : null);
+}
+function threads(focus) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "threads");
+  svg.setAttribute("aria-hidden", "true");
+  const draw = () => {
+    svg.replaceChildren();
+    const box = focus.getBoundingClientRect(), middle = focus.querySelector(".thing").getBoundingClientRect();
+    focus.querySelectorAll(".side").forEach((column, index) => column.querySelectorAll("h3").forEach(heading => {
+      const edge = heading.getBoundingClientRect(), y1 = edge.top - box.top + edge.height / 2;
+      const x1 = (index ? edge.left : edge.right) - box.left, x2 = (index ? middle.right : middle.left) - box.left;
+      const y2 = Math.min(Math.max(y1, middle.top - box.top + 24), middle.bottom - box.top - 24), bend = (x1 + x2) / 2;
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M${x1} ${y1} C${bend} ${y1} ${bend} ${y2} ${x2} ${y2}`);
+      svg.append(path);
+    }));
+  };
+  new ResizeObserver(draw).observe(focus);
+  addEventListener("scroll", () => focus.isConnected && draw(), {passive: true});
+  focus.prepend(svg);
+}
+
+function steps(id, meaning, depth, lead, none) {
+  const found = follow(id, meaning, depth);
+  if (!found.length) return el("p", {className: "lead"}, none);
+  const columns = [...new Set(found.map(item => item.step))].map(step => el("section", {}, el("h3", {}, step === 1 ? "1 step away" : `${step} steps away`),
+    list(found.filter(item => item.step === step), item => {
+      const doubt = meaning === "proof" && G.things[item.id].doubt;
+      return row(item.id, `${word(item.link, item.id)} ${short(title(item.because))}${doubt ? ` (${doubt})` : ""}`, doubt);
+    })));
+  return el("div", {}, el("p", {className: "lead"}, lead), el("div", {className: "steps"}, ...columns));
+}
+function showThing(id, view) {
+  const name = title(id), impact = follow(id, "affects", 3), proof = follow(id, "proof", 8);
+  const tab = (key, text) => { const button = el("button", {onclick: () => go(id, key)}, text); button.setAttribute("aria-pressed", String(view === key)); return button; };
+  const tabs = el("div", {className: "views"}, tab("", `Links (${linksOf(id).length})`), tab("impact", `If this changes (${impact.length})`), tab("proof", `Proof (${proof.length})`));
+  if (view === "impact") return [tabs, steps(id, "affects", 3, `If ${name} changes, these may be wrong or break. Three steps are followed.`, `Nothing here depends on ${name}.`)];
+  if (view === "proof") return [tabs, steps(id, "proof", 8, `Why believe ${name}: what backs it up, and what backs that up.`, `There is no proof of ${name} in the graph.`)];
+  const focus = el("div", {className: "focus"}, side(id, false), card(id), side(id, true));
+  threads(focus);
+  return [tabs, focus];
+}
+function showKind(kind) {
+  const ids = Object.keys(G.things).filter(id => G.things[id].kind === kind).sort((a, b) => G.things[a].retired - G.things[b].retired || title(a).localeCompare(title(b)));
+  return [el("section", {className: "kind"}, el("h2", {}, `${kind} (${ids.length})`), el("p", {className: "lead"}, G.kinds[kind].about), list(ids, id => row(id)))];
+}
+function showStart() {
+  const counts = new Map(), used = new Set(G.links.map(link => link.link));
+  for (const thing of Object.values(G.things)) counts.set(thing.kind, (counts.get(thing.kind) || 0) + 1);
+  const some = kinds => [].concat(kinds).join(" or ");
+  return [el("div", {className: "start"},
+    el("section", {}, el("h2", {}, "What is in here"), el("ul", {}, ...[...counts].sort((a, b) => b[1] - a[1]).map(([kind, count]) =>
+      el("li", {}, el("button", {className: "row", onclick: () => go("", `kind:${kind}`)}, `${kind} (${count})`, el("small", {}, G.kinds[kind].about)))))),
+    el("section", {}, el("h2", {}, "How it can be connected"), el("ul", {}, ...Object.entries(G.link_kinds).filter(([name]) => used.has(name)).map(([name, link]) =>
+      el("li", {className: "sentence"}, `${some(link.from)} `, el("b", {}, name), ` ${some(link.to)}`, el("small", {}, link.about)))))),
+    G.left_out.length || G.notes.length ? el("section", {className: "note"}, ...G.notes.map(note => el("p", {}, note)),
+      G.left_out.length ? el("p", {}, `${G.left_out.length} left out because they could not be read or lead nowhere:`) : null,
+      el("ul", {}, ...G.left_out.slice(0, 50).map(item => el("li", {}, `${item.what}, in ${item.where}`)))) : null];
+}
+
+function go(id, view = "") { location.hash = new URLSearchParams({...(id && {id}), ...(view && {view})}).toString(); }
+function render() {
+  const where = new URLSearchParams(location.hash.slice(1)), id = where.get("id") || "", view = where.get("view") || "", kind = view.replace(/^kind:/, "");
+  hits.replaceChildren();
+  main.replaceChildren(...(Object.hasOwn(G.things, id) ? showThing(id, view) : kind !== view && Object.hasOwn(G.kinds, kind) ? showKind(kind) : showStart()).filter(Boolean));
+  scrollTo(0, 0);
+}
+query.addEventListener("input", () => {
+  const words = query.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const score = id => G.things[id].retired * 2 + !G.things[id].name.toLowerCase().includes(words[0]);
+  const found = words.length ? Object.keys(G.things).filter(id => { const text = `${id} ${G.things[id].title}`.toLowerCase(); return words.every(w => text.includes(w)); }) : [];
+  hits.replaceChildren(...found.sort((a, b) => score(a) - score(b)).slice(0, 30).map(id => row(id)));
+  if (words.length && !found.length) hits.append(el("p", {className: "sentence"}, "Nothing matches. Try part of a file name or a word from a finding."));
+});
+query.addEventListener("keydown", event => {
+  if (event.key === "Enter") hits.querySelector("button")?.click();
+  if (event.key === "Escape") { query.value = ""; hits.replaceChildren(); }
+});
+document.addEventListener("click", event => { if (!event.target.closest(".find")) hits.replaceChildren(); });
+document.getElementById("home").onclick = () => go("");
+addEventListener("hashchange", render);
+render();
+</script>
+</body>
+</html>

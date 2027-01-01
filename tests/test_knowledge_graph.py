@@ -10,6 +10,7 @@ from unittest import mock
 
 from hermes.kernel.graph import build_graph
 from hermes.kernel.graph_schema import OntologyError, load_ontology
+from hermes.kernel.graph_sources import file_pattern
 from hermes.kernel.ontology import record_run_lineage
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,7 +110,7 @@ class AnyProject(GraphCase):
 
     def test_why_shows_the_proof_and_says_when_it_is_only_a_claim(self) -> None:
         graph = self.graph()
-        self.assertEqual([(n["id"], n["only_a_claim"]) for n in graph.why("recipe:chicken-stock")], [("tasting:chicken-stock/ben", True)])
+        self.assertEqual([(n["id"], n["doubt"]) for n in graph.why("recipe:chicken-stock")], [("tasting:chicken-stock/ben", "only a claim: nothing backs it up")])
         self.assertEqual(graph.why("recipe:garlic-bread"), [])
 
     def test_path_goes_through_a_shared_hub_only_as_a_last_resort(self) -> None:
@@ -223,6 +224,12 @@ class OntologyFile(GraphCase):
         with self.assertRaisesRegex(OntologyError, "not valid JSON"):
             load_ontology(self.repo)
 
+    def test_file_patterns_mean_what_they_mean_elsewhere(self) -> None:
+        names = ["adrs/0001-a.md", "adrs/README.md", "adrs/old/0002-b.md", "a.md", "x[1].md"]
+        for glob, wanted in (("adrs/[0-9]*.md", names[:1]), ("adrs/[!0-9]*.md", names[1:2]), ("**/*.md", names), ("adrs/**", names[:3]), ("?.md", ["a.md"]), ("x[[]1].md", names[4:])):
+            with self.subTest(glob):
+                self.assertEqual([n for n in names if file_pattern(glob).fullmatch(n)], wanted)
+
     def test_it_cannot_read_outside_the_project(self) -> None:
         for files in ("../*.json", "/etc/*.json", "recipes/../../*.json"):
             self.refuses(lambda s, f=files: s["sources"][0].update(files=f), "outside")
@@ -239,9 +246,17 @@ class OntologyFile(GraphCase):
         self.assertNotIn("recipe:link", self.graph().things)
 
 
+    def test_the_example_in_the_guide_works(self) -> None:
+        guide = (ROOT / "docs" / "knowledge-graph.md").read_text(encoding="utf-8")
+        self.write({"knowledge/ontology.json": guide.split("```json\n")[1].split("```")[0], "api/main.py": '@app.get("/api/cart")\n', "ui/cart.js": "fetch('/api/cart')"})
+        graph = self.graph()
+        self.assertEqual([n["id"] for n in graph.impact("file:api/main.py")], ["route:/api/cart", "file:ui/cart.js"])
+        self.assertEqual(graph.unused, [])
+
+
 class CodeProject(GraphCase):
     def test_without_an_ontology_file_a_repository_still_gets_a_graph(self) -> None:
-        self.write({"app.py": "x = 1\n", "odd näme.py": "", "docs/guide.md": "# The guide\n\nThis is docs/guide.md. See #7, then start with app.py.\n",
+        self.write({"app.py": "x = 1\n", "odd näme.py": "", "docs/guide.md": "# The `guide`\n\nThis is docs/guide.md. See #7, then start with app.py.\n",
                     "old.py": "", ".gitignore": "*.log\n", "debug.log": ""})
         first = self.commit("Add the app (#7)")
         self.git("checkout", "-qb", "work")
@@ -356,13 +371,24 @@ class AgentPmo(GraphCase):
         graph = self.graph()
         self.assertEqual(graph.things["topic:calc.adds"]["kind"], "Fact")
         self.assertEqual(graph.things["topic:calc.adds"]["title"], "calc.adds", "agents may disagree, so a topic does not show one answer as the truth")
-        self.assertEqual([n["only_a_claim"] for n in graph.why("topic:task.ship")], [True])
-        self.assertFalse(any(n["only_a_claim"] for n in graph.why("topic:calc.adds")))
+        self.assertEqual([n["doubt"] for n in graph.why("topic:task.ship")], ["only a claim: nothing backs it up"])
+        self.assertFalse(any(n["doubt"] for n in graph.why("topic:calc.adds")))
         proof = [n["id"] for n in graph.why("topic:calc.adds")]
         self.assertEqual(proof, ["file:knowledge/records/calc.adds--claude-2.json", f"commit:{merged}", "approval:ap-1", "check:run-1234abcd",
                                  "agent-run:run-1234abcd", "job:run-1234abcd"])
         self.assertIn("topic:task.ship", {n["id"] for n in graph.impact("file:calc.py", depth=3)})
         self.assertEqual(graph.left_out, [])
+
+    def test_proof_that_cannot_be_seen_here_is_not_called_no_proof(self) -> None:
+        proof = {"check": "the tests", "result": "pass"}
+        self.write({"knowledge/ontology.json": (ROOT / "knowledge" / "ontology.json").read_text(encoding="utf-8"), "a.py": ""})
+        here = self.commit()
+        self.write({"knowledge/records/a--claude-1.json": self.finding(topic="a.one", evidence=[{**proof, "ref": "0123abc"}]),
+                    "knowledge/records/b--claude-2.json": self.finding(topic="b.two", evidence=[{**proof, "ref": "0123abc"}, {**proof, "ref": here}])})
+        self.git("add", "-A")
+        graph = self.graph()
+        self.assertEqual([n["doubt"] for n in graph.why("topic:a.one")], ["its proof is named but is not in this copy"])
+        self.assertEqual([n["doubt"] for n in graph.why("topic:b.two")], ["", ""])
 
     def test_this_repository_builds_and_its_findings_are_connected(self) -> None:
         graph = build_graph(ROOT, load_ontology(ROOT))

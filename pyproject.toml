@@ -55,3 +55,7 @@ hermes-worker = "hermes.worker:main"
 
 [tool.setuptools.packages.find]
 include = ["hermes*", "assurance*"]
+
+[tool.setuptools.package-data]
+"hermes.kernel" = ["graph_packs/*.json"]
+"hermes.cli" = ["graph_page.html"]

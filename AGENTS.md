@@ -5,7 +5,7 @@ For Claude, Gemini, ChatGPT, and Codex working on Hermes (`Agent-PMO`). Keep thi
 ## Context Discipline (Before You Start)
 
 1. **Do NOT load full `STATE.json` or `MEMORY.md` upfront.** Start from a bounded task packet (`python3 -m hermes.cli packet "<goal>" --layer <layer> --check "<cmd>"`), this file, and the target layer's local `AGENTS.md`.
-2. **Query history only on demand:** use `python3 scripts/knowledge.py search <words>` or `rg` when answering a specific question.
+2. **Query history only on demand:** use `python3 scripts/knowledge.py search <words>` or `rg` when answering a specific question. Before changing a file, `python3 -m hermes.cli graph impact <file>` lists what depends on it ([guide](docs/knowledge-graph.md)).
 3. **One layer, small PRs:** keep each PR scoped to one layer (<=500 net lines where practical) and avoid stacks deeper than two.
 4. **Fresh windows on retry:** never carry old chat transcripts across retries — start fresh with the diff and the last 100 lines of failure output.
 

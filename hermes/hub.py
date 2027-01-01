@@ -60,7 +60,7 @@ from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, Su
 from hermes.readiness import run_readiness_audit
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
-from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED, detect_sandbox_runtime
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED, GEMINI_PROVIDER_DOMAINS, detect_sandbox_runtime
 from hermes.security import (
     PREVIEW_CSP,
     SessionManager,
@@ -277,7 +277,12 @@ def create_hub_app(
     hub_providers = providers or {
         "claude": SubscriptionCLIProvider(name="claude", binary="claude", base_args=["-p", *CLAUDE_CONFINED]),
         "codex": SubscriptionCLIProvider(name="codex", binary="codex", base_args=["exec", *CODEX_CONFINED]),
-        "gemini": SubscriptionCLIProvider(name="gemini", binary="gemini"),
+        "gemini": SubscriptionCLIProvider(
+            name="gemini",
+            binary="gemini",
+            base_args=["-p"],
+            sandbox_domains=GEMINI_PROVIDER_DOMAINS,
+        ),
         "local": LocalModelProvider(mcp_gateway=mcp_gateway),
         "antigravity": AntigravityAdapter(policy_engine=policy, device_id=hub_node_id, live_enabled=False),
     }

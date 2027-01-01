@@ -24,7 +24,7 @@ from hermes.policy import Decision, PolicyEngine, PolicyRequest, State, resolve_
 from hermes.providers import AgentProvider, FakeProvider, LocalModelProvider, SubscriptionCLIProvider
 from hermes.redaction import redact_text
 from hermes.router import MultiAgentRouter
-from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
+from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED, GEMINI_PROVIDER_DOMAINS
 from hermes.security import verify_bearer_token
 from hermes.storage import HermesStore
 from hermes.worktree import run_trusted_checks
@@ -91,7 +91,12 @@ def create_worker_app(
     worker_providers = providers or {
         "claude": SubscriptionCLIProvider(name="claude", binary="claude", base_args=["-p", *CLAUDE_CONFINED]),
         "codex": SubscriptionCLIProvider(name="codex", binary="codex", base_args=["exec", *CODEX_CONFINED]),
-        "gemini": SubscriptionCLIProvider(name="gemini", binary="gemini"),
+        "gemini": SubscriptionCLIProvider(
+            name="gemini",
+            binary="gemini",
+            base_args=["-p"],
+            sandbox_domains=GEMINI_PROVIDER_DOMAINS,
+        ),
         "local": LocalModelProvider(),
     }
     router = MultiAgentRouter(providers=worker_providers, store=worker_store, node_id=node_id)

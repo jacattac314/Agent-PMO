@@ -81,6 +81,12 @@ CODEX_CONFINED: tuple[str, ...] = (
     "-c",
     "sandbox_workspace_write.writable_roots=[]",
 )
+GEMINI_PROVIDER_DOMAINS: tuple[str, ...] = (
+    "generativelanguage.googleapis.com",
+    "oauth2.googleapis.com",
+    "cloudcode-pa.googleapis.com",
+    "accounts.google.com",
+)
 
 
 # Set for a confined command. No system starts a sandbox inside another, so what that command runs stays in the one it has.
@@ -185,6 +191,86 @@ def build_macos_seatbelt_profile(policy: SandboxPolicy) -> str:
     return "\n".join(lines) + "\n"
 
 
+_MAX_BWRAP_ENV_MASKS = 256
+
+
+def build_bwrap_argv(
+    argv: list[str],
+    policy: SandboxPolicy,
+    *,
+    bwrap_bin: str = "bwrap",
+) -> tuple[list[str], str]:
+    """Build a native Linux Bubblewrap (`bwrap`) sandbox command without requiring Node.js/`srt`.
+
+    Mount order is security-critical: `--tmpfs /tmp` is applied BEFORE `--bind <wt>`,
+    and `.git` read-only protection plus secret masks are applied AFTER `--bind <wt>`
+    so later mounts always take precedence.
+    """
+    wt_resolved = Path(policy.worktree_path).resolve(strict=False)
+    wt_str = str(wt_resolved)
+    cmd: list[str] = [
+        str(bwrap_bin),
+        "--die-with-parent",
+        "--ro-bind",
+        "/",
+        "/",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+    ]
+    if policy.allow_tmp:
+        cmd.extend(["--tmpfs", "/tmp"])
+    cmd.extend(["--bind", wt_str, wt_str])
+
+    for extra in policy.extra_allow_write_paths:
+        if not extra:
+            continue
+        extra_path = Path(os.path.expanduser(extra)).resolve(strict=False)
+        if extra_path.exists():
+            cmd.extend(["--bind", str(extra_path), str(extra_path)])
+
+    git_entry = wt_resolved / ".git"
+    if git_entry.exists():
+        cmd.extend(["--ro-bind", str(git_entry), str(git_entry)])
+
+    deny_env = False
+    for deny_raw in policy.deny_read_paths:
+        if ".env" in deny_raw:
+            deny_env = True
+        if "*" in deny_raw:
+            continue
+        target = Path(os.path.expanduser(deny_raw)).resolve(strict=False)
+        if target.is_dir():
+            cmd.extend(["--tmpfs", str(target)])
+        elif target.is_file():
+            cmd.extend(["--ro-bind", "/dev/null", str(target)])
+
+    if deny_env and wt_resolved.is_dir():
+        masked = 0
+        for dirpath, dirnames, filenames in os.walk(wt_resolved, followlinks=False):
+            dirnames[:] = [d for d in dirnames if d not in (".git", "node_modules", ".venv", "__pycache__")]
+            for fname in sorted(filenames):
+                if fname == ".env" or fname.startswith(".env."):
+                    fpath = os.path.join(dirpath, fname)
+                    if os.path.isfile(fpath) and not os.path.islink(fpath):
+                        cmd.extend(["--ro-bind", "/dev/null", fpath])
+                        masked += 1
+                        if masked >= _MAX_BWRAP_ENV_MASKS:
+                            break
+            if masked >= _MAX_BWRAP_ENV_MASKS:
+                break
+
+    if not policy.allow_network_domains:
+        cmd.append("--unshare-net")
+        backend = "bwrap"
+    else:
+        backend = "bwrap-fs"
+
+    cmd.extend(["--setenv", INSIDE, "1", "--chdir", wt_str, "--", *argv])
+    return cmd, backend
+
+
 def detect_sandbox_runtime(
     *,
     which_fn: Any = None,
@@ -196,7 +282,7 @@ def detect_sandbox_runtime(
     has_srt = bool(which("srt"))
     has_seatbelt = sys_name == "darwin" and bool(which("sandbox-exec"))
     has_bwrap = sys_name == "linux" and bool(which("bwrap"))
-    preferred = "srt" if has_srt else ("seatbelt" if has_seatbelt else ("none"))
+    preferred = "srt" if has_srt else ("seatbelt" if has_seatbelt else ("bwrap" if has_bwrap else "none"))
     return {
         "srt_available": has_srt,
         "seatbelt_available": has_seatbelt,
@@ -248,10 +334,21 @@ def wrap_command(
             profile = build_macos_seatbelt_profile(policy)
             return [str(seatbelt_bin), "-p", profile, *marked], "seatbelt", None
 
+    if sys_name == "linux":
+        bwrap_bin = which("bwrap")
+        if bwrap_bin:
+            if not policy.allow_network_domains or mode != "strict":
+                bwrap_cmd, backend = build_bwrap_argv(argv, policy, bwrap_bin=str(bwrap_bin))
+                return bwrap_cmd, backend, None
+            raise SandboxUnavailableError(
+                "Strict sandbox mode with domain-allowlisted network access requires 'srt' "
+                "(@anthropic-ai/sandbox-runtime); 'bwrap' alone cannot enforce per-domain egress rules."
+            )
+
     if mode == "strict":
         raise SandboxUnavailableError(
-            "Strict sandbox mode is enabled, but neither 'srt' (@anthropic-ai/sandbox-runtime) "
-            "nor macOS 'sandbox-exec' is available on this host."
+            "Strict sandbox mode is enabled, but neither 'srt' (@anthropic-ai/sandbox-runtime), "
+            "macOS 'sandbox-exec', nor Linux 'bwrap' is available on this host."
         )
 
     return list(argv), "unsandboxed-fallback", None

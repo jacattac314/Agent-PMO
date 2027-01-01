@@ -14,6 +14,7 @@ from hermes.kernel.redaction import bound_text, redact_text
 from hermes.kernel.sandbox import (
     CLAUDE_CONFINED,
     CODEX_CONFINED,
+    GEMINI_PROVIDER_DOMAINS,
     SandboxPolicy,
     SandboxUnavailableError,
     resolve_sandbox_mode,
@@ -65,12 +66,7 @@ def build_agent_argv(agent: str, prompt: str, *, exec_argv: list[str] | None = N
 PROVIDER_NETWORK_DOMAINS: dict[str, tuple[str, ...]] = {
     "claude": ("api.anthropic.com",),
     "codex": ("api.openai.com", "chatgpt.com"),
-    "gemini": (
-        "generativelanguage.googleapis.com",
-        "oauth2.googleapis.com",
-        "cloudcode-pa.googleapis.com",
-        "accounts.google.com",
-    ),
+    "gemini": GEMINI_PROVIDER_DOMAINS,
 }
 
 

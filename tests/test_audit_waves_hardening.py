@@ -291,5 +291,150 @@ class Wave2CycleBoundaryAndVersionTests(unittest.TestCase):
         self.assertEqual(worker_app.version, "2.4.0")
 
 
+class Wave3BwrapSandboxAndGeminiParityTests(unittest.TestCase):
+    def test_detect_sandbox_runtime_prefers_srt_then_seatbelt_then_bwrap(self) -> None:
+        from hermes.kernel.sandbox import detect_sandbox_runtime
+
+        linux_bwrap_only = detect_sandbox_runtime(
+            which_fn=lambda name: "/usr/bin/bwrap" if name == "bwrap" else None,
+            system_name="Linux",
+        )
+        self.assertEqual(linux_bwrap_only["preferred"], "bwrap")
+        self.assertTrue(linux_bwrap_only["bwrap_available"])
+        self.assertFalse(linux_bwrap_only["srt_available"])
+
+        linux_both = detect_sandbox_runtime(
+            which_fn=lambda name: f"/usr/bin/{name}" if name in ("srt", "bwrap") else None,
+            system_name="Linux",
+        )
+        self.assertEqual(linux_both["preferred"], "srt")
+
+        linux_none = detect_sandbox_runtime(which_fn=lambda _: None, system_name="Linux")
+        self.assertEqual(linux_none["preferred"], "none")
+
+    def test_bwrap_wraps_airgapped_command_masks_secrets_protects_git_and_handles_strict(self) -> None:
+        from hermes.kernel.sandbox import SandboxPolicy, SandboxUnavailableError, wrap_command
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            wt = root / "wt"
+            (wt / ".git").mkdir(parents=True)
+            (wt / "sub").mkdir(parents=True)
+            env_file = wt / ".env"
+            env_file.write_text("SECRET=123\n", encoding="utf-8")
+            sub_env = wt / "sub" / ".env.local"
+            sub_env.write_text("TOKEN=abc\n", encoding="utf-8")
+            secret_dir = root / "fake_ssh"
+            secret_dir.mkdir()
+            secret_file = root / "fake_token"
+            secret_file.write_text("tok\n", encoding="utf-8")
+
+            policy = SandboxPolicy(
+                worktree_path=wt,
+                mode="strict",
+                allow_network_domains=(),
+                deny_read_paths=(str(secret_dir), str(secret_file), "**/.env", "**/.env.*"),
+            )
+            which_bwrap = lambda name: "/usr/bin/bwrap" if name == "bwrap" else None
+            wrapped, backend, cfg_path = wrap_command(
+                ["python3", "-m", "unittest"],
+                policy,
+                which_fn=which_bwrap,
+                system_name="Linux",
+            )
+            self.assertEqual(backend, "bwrap")
+            self.assertIsNone(cfg_path)
+            self.assertEqual(wrapped[0], "/usr/bin/bwrap")
+            self.assertIn("--die-with-parent", wrapped)
+            self.assertIn("--unshare-net", wrapped)
+            self.assertIn("--ro-bind", wrapped)
+            self.assertIn("--bind", wrapped)
+            self.assertIn("--tmpfs", wrapped)
+            wt_res = str(wt.resolve())
+            self.assertIn(wt_res, wrapped)
+            # .git protected read-only
+            git_idx = [i for i, tok in enumerate(wrapped) if tok == "--ro-bind" and wrapped[i + 1] == f"{wt_res}/.git"]
+            self.assertTrue(git_idx, wrapped)
+            # secret dir masked with tmpfs, secret file and .env files masked with /dev/null
+            tmpfs_targets = [wrapped[i + 1] for i, tok in enumerate(wrapped) if tok == "--tmpfs"]
+            self.assertIn(str(secret_dir.resolve()), tmpfs_targets)
+            null_targets = [
+                wrapped[i + 2]
+                for i, tok in enumerate(wrapped)
+                if tok == "--ro-bind" and i + 2 < len(wrapped) and wrapped[i + 1] == "/dev/null"
+            ]
+            self.assertIn(str(secret_file.resolve()), null_targets)
+            self.assertIn(str(env_file.resolve()), null_targets)
+            self.assertIn(str(sub_env.resolve()), null_targets)
+            # Command appears after --
+            sep = wrapped.index("--")
+            self.assertEqual(wrapped[sep + 1 :], ["python3", "-m", "unittest"])
+
+            # Domain-allowlisted request: best_effort uses bwrap-fs (no --unshare-net); strict fails closed
+            net_policy_be = SandboxPolicy(
+                worktree_path=wt,
+                mode="best_effort",
+                allow_network_domains=("generativelanguage.googleapis.com",),
+            )
+            w_fs, b_fs, _ = wrap_command(["gemini", "-p", "hi"], net_policy_be, which_fn=which_bwrap, system_name="Linux")
+            self.assertEqual(b_fs, "bwrap-fs")
+            self.assertNotIn("--unshare-net", w_fs)
+
+            net_policy_strict = SandboxPolicy(
+                worktree_path=wt,
+                mode="strict",
+                allow_network_domains=("generativelanguage.googleapis.com",),
+            )
+            with self.assertRaises(SandboxUnavailableError):
+                wrap_command(["gemini", "-p", "hi"], net_policy_strict, which_fn=which_bwrap, system_name="Linux")
+
+    def test_gemini_provider_has_confinement_parity_in_hub_worker_and_runner(self) -> None:
+        from hermes.hub import create_hub_app
+        from hermes.kernel.sandbox import GEMINI_PROVIDER_DOMAINS, SandboxPolicy
+        from hermes.providers import SubscriptionCLIProvider
+        from hermes.storage import HermesStore
+        from hermes.worker import create_worker_app
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            hub_app = create_hub_app(
+                store=HermesStore(":memory:"),
+                operator_token="tok-123",
+                allowed_roots=[root],
+                heartbeat_scheduler_enabled=False,
+            )
+            worker_app = create_worker_app(node_id="w1", allowed_roots=[root], auth_token="tok-123")
+
+            for label, prov in (
+                ("hub", hub_app.state.router.providers["gemini"]),
+                ("worker", worker_app.state.router.providers["gemini"]),
+            ):
+                self.assertIsInstance(prov, SubscriptionCLIProvider, label)
+                self.assertEqual(prov.base_args, ["-p"], label)
+                self.assertEqual(prov.sandbox_domains, GEMINI_PROVIDER_DOMAINS, label)
+
+            captured: dict[str, Any] = {}
+
+            def _fake_runner(argv: list[str], env: dict[str, str], cwd: str, timeout: int, ev: Any, *, sandbox_policy: Any = None) -> tuple[int, str, str]:
+                captured["argv"] = argv
+                captured["cwd"] = cwd
+                captured["sandbox_policy"] = sandbox_policy
+                return 0, "ok output", ""
+
+            prov = SubscriptionCLIProvider(
+                name="gemini",
+                binary="gemini",
+                base_args=["-p"],
+                sandbox_domains=GEMINI_PROVIDER_DOMAINS,
+                runner=_fake_runner,
+            )
+            res = prov.execute("check status", project="Demo", cwd=str(root))
+            self.assertTrue(res.ok, res.error)
+            self.assertEqual(captured["argv"][:2], ["gemini", "-p"])
+            self.assertIsInstance(captured["sandbox_policy"], SandboxPolicy)
+            self.assertEqual(captured["sandbox_policy"].allow_network_domains, GEMINI_PROVIDER_DOMAINS)
+            self.assertEqual(captured["sandbox_policy"].worktree_path, root)
+
+
 if __name__ == "__main__":
     unittest.main()

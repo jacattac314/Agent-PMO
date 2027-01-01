@@ -5,6 +5,7 @@ claims, dispatch commands, or grant permissions.
 """
 from dataclasses import dataclass
 from typing import Literal
+import re
 
 STAGES = ("repository_read", "python_execution", "repository_write", "commit_readback")
 State = Literal["pass", "failed", "missing"]
@@ -22,6 +23,11 @@ class Diagnosis:
     passed: bool
     first_blocked_stage: str | None
     reason: str
+
+
+def exact_head(expected: str, observed: str) -> bool:
+    """Reject abbreviated, malformed, or mismatched Git SHA-1 receipts."""
+    return bool(re.fullmatch(r"[0-9a-f]{40}", expected) and expected == observed)
 
 
 def diagnose(receipts: list[Receipt]) -> Diagnosis:
@@ -45,4 +51,6 @@ def diagnose(receipts: list[Receipt]) -> Diagnosis:
             return Diagnosis(False, stage, receipt.evidence.strip() or "no error recorded")
         if not receipt.evidence.strip():
             return Diagnosis(False, stage, "missing evidence for claimed pass")
+        if stage == "commit_readback" and not exact_head(indexed["repository_write"].evidence, receipt.evidence):
+            return Diagnosis(False, stage, "commit readback must match the full published SHA")
     return Diagnosis(True, None, "all capability receipts present")

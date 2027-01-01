@@ -215,7 +215,7 @@ def snapshot_worktree(wt_path: Path) -> str:
         git_idx = Path(out("rev-parse", "--git-path", "index"))
         if not git_idx.is_absolute():
             git_idx = wt_path / git_idx
-        shutil.copyfile(git_idx, index)
+        shutil.copy2(git_idx, index)  # with its time, or Git can miss an edit made right after the checkout
         out("add", "-A", index=index)
         # Cache files are never committed, so a check must not see them: a forged one would run in place of the real code.
         noise = sorted(f for f in _names(wt_path, "diff", "-z", "--name-only", "--no-renames", "HEAD") | _names(

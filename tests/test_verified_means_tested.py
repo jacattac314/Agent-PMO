@@ -7,6 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import marshal
+import os
 import shutil
 import subprocess
 import sys
@@ -15,10 +16,10 @@ import unittest
 from pathlib import Path
 
 from hermes.approvals.gate import request_cli_approval
-from hermes.kernel.worktree import count_tests
+from hermes.kernel.worktree import count_tests, snapshot_worktree
 from hermes.storage import HermesStore
 from hermes.verify.checks import verify_worktree
-from hermes.worktree import WorktreeManager
+from hermes.worktree import WorktreeManager, _snapshot
 
 UNITTEST = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."]
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
@@ -109,6 +110,20 @@ class VerifiedMeansTested(unittest.TestCase):
         forge_cache(self.repo)
         self.assert_rejected({"notes.txt": "done"}, UNITTEST, "checks failed")
 
+    def test_an_edit_made_right_after_the_checkout_is_not_missed(self) -> None:
+        # Git compares size and time first. Only the time of its index tells it that an equal pair may still hide an edit.
+        self.git("config", "core.trustctime", "false")
+        code = self.repo / "calc.py"
+        os.utime(code, (1000, 1000))
+        self.git("update-index", "--refresh")
+        code.write_text(FIXED, encoding="utf-8")
+        for path in (code, self.repo / ".git" / "index"):
+            os.utime(path, (1000, 1000))
+        for snapshot in (snapshot_worktree, _snapshot):
+            with self.subTest(snapshot.__module__):
+                shown = subprocess.run(["git", "show", f"{snapshot(self.repo)}:calc.py"], cwd=self.repo, capture_output=True, text=True, check=True)
+                self.assertEqual(shown.stdout, FIXED)
+
     def test_pytest_settings_that_skip_the_work_are_rejected(self) -> None:
         for name, text, why in (
             ("pytest.ini", "[pytest]\naddopts = --collect-only\n", "original tests"),
@@ -147,6 +162,15 @@ class VerifiedMeansTested(unittest.TestCase):
                 self.assertEqual(checked["status"], status, checked["check_evidence"])
 
     # Honest changes
+
+    def test_cache_files_left_by_an_agents_own_tools_do_no_harm(self) -> None:
+        # This project does not ignore them, and running the tests writes them again.
+        self.write({"calc.py": FIXED})
+        os.utime(self.repo / "calc.py", (1, 1))  # a cache file is only reused while the time matches
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
+        subprocess.run(UNITTEST, cwd=self.repo, env=env, check=True, capture_output=True)
+        self.assertTrue((self.repo / "__pycache__").is_dir())
+        self.assert_verified({"notes.txt": "done"}, UNITTEST)
 
     def test_honest_fixes_are_verified(self) -> None:
         more = TESTS.replace("test_zero", "test_more").replace("add(7, 0), 7", "add(1, 1), 2")

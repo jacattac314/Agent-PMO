@@ -1,0 +1,42 @@
+{
+  "name": "hermes-runs",
+  "include": ["code"],
+  "kinds": {
+    "Agent": {"about": "An AI agent that works on the project.", "hub": true},
+    "Job": {"about": "Work given to an agent with `hermes run`.", "mention": "\\brun-[0-9a-f]{8}\\b"},
+    "Agent run": {"about": "One attempt by an agent, in its own copy of the project."},
+    "Check": {"about": "What Hermes found when it ran the original tests on the agent's work."},
+    "Approval": {"about": "A person's yes or no to one exact change."}
+  },
+  "links": {
+    "works on": {"about": "The run was an attempt at the job.", "from": "Agent run", "to": "Job", "reverse": "attempted by", "proof": "to"},
+    "done by": {"about": "The agent that did it.", "from": "Agent run", "to": "Agent", "reverse": "did"},
+    "checks": {"about": "The check tested what the run produced.", "from": "Check", "to": "Agent run", "reverse": "checked by", "proof": "to"},
+    "decides on": {"about": "The person decided after seeing this check.", "from": "Approval", "to": "Check", "reverse": "decided by", "proof": "to"},
+    "merged as": {"about": "The approved change became this commit.", "from": "Approval", "to": "Commit", "reverse": "approved by", "proof": "from"}
+  },
+  "sources": [
+    {"read": "json", "files": ".hermes/ontology.jsonl", "local": true, "make": [
+      {"thing": "Job", "id": "{n}", "title": "{properties.title}", "match": {"object_type": "^Task$", "object_id": "^task:(?P<n>.+)"}},
+      {"thing": "Agent run", "id": "{n}", "title": "{properties.agent}, exit code {properties.exit_code}", "keep": ["properties.sandbox_backend"],
+       "match": {"object_type": "^AgentRun$", "object_id": "^agent-run:(?P<n>.+)"}},
+      {"thing": "Agent", "id": "{properties.agent}", "match": {"object_type": "^AgentRun$"}},
+      {"thing": "Check", "id": "{n}", "title": "{properties.status}", "keep": ["properties.problems", "properties.secret_findings"],
+       "match": {"object_type": "^VerificationVerdict$", "object_id": "^verdict:(?P<n>.+)"}},
+      {"thing": "Approval", "id": "{n}", "title": "{properties.action_type} by {properties.actor}", "keep": ["properties.approved", "properties.reason"],
+       "match": {"object_type": "^ApprovalAction$", "object_id": "^approval:(?P<n>.+)"}},
+      {"thing": "Commit", "id": "{properties.sha}", "match": {"object_type": "^MergedCommit$"}},
+      {"link": "works on", "from": "Agent run:{n}", "to": "Job:{n}", "match": {"object_type": "^AgentRun$", "object_id": "^agent-run:(?P<n>.+)"}},
+      {"link": "done by", "from": "Agent run:{n}", "to": "Agent:{properties.agent}",
+       "match": {"object_type": "^AgentRun$", "object_id": "^agent-run:(?P<n>.+)"}},
+      {"link": "checks", "from": "Check:{a}", "to": "Agent run:{b}",
+       "match": {"link_type": "^verifies$", "source_id": "^verdict:(?P<a>.+)", "target_id": "^agent-run:(?P<b>.+)"}},
+      {"link": "decides on", "from": "Approval:{a}", "to": "Check:{b}",
+       "match": {"link_type": "^authorizes$", "source_id": "^approval:(?P<a>.+)", "target_id": "^verdict:(?P<b>.+)"}},
+      {"link": "merged as", "from": "Approval:{a}", "to": "Commit:{b}",
+       "match": {"link_type": "^produces$", "source_id": "^approval:(?P<a>.+)", "target_id": "^commit:(?P<b>.+)"}},
+      {"link": "mentions", "from": "Job:{n}", "to": ["File", "Pull request"], "mentions_in": ["properties.title"],
+       "match": {"object_type": "^Task$", "object_id": "^task:(?P<n>.+)"}}
+    ]}
+  ]
+}

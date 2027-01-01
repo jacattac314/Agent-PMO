@@ -1,0 +1,65 @@
+{
+  "name": "Agent PMO",
+  "include": ["code", "hermes-runs"],
+  "kinds": {
+    "Finding": {"is_a": "File", "about": "One thing an agent learned and wrote down. It is never edited, only replaced.", "claim": true},
+    "Topic": {"about": "What findings are about. Agents can agree or disagree on it.", "mention": "[a-z0-9]+(?:[.-][a-z0-9]+)+"},
+    "Task": {"is_a": "Topic", "about": "Work to do, under way or done."},
+    "Decision": {"is_a": "Topic", "about": "A choice that was made."},
+    "Requirement": {"is_a": "Topic", "about": "Something the owner asked for."},
+    "Defect": {"is_a": "Topic", "about": "Something that is known to be wrong."},
+    "Fact": {"is_a": "Topic", "about": "Something that was checked and holds."},
+    "Failure": {"is_a": "Topic", "about": "An approach that was tried and did not work."},
+    "Research": {"is_a": "Topic", "about": "An option that was looked into."},
+    "Decision record": {"is_a": "Document", "about": "An ADR: a design decision with its reasons."},
+    "Runbook": {"is_a": "Document", "about": "Steps for running or repairing the system."},
+    "Test": {"is_a": "File", "about": "A file of automated tests."},
+    "Layer": {"about": "A part of the code with its own rules on what it may use.", "hub": true},
+    "Web page": {"about": "A page outside the repository that a finding refers to."}
+  },
+  "links": {
+    "is about": {"about": "The finding says something about the topic.", "from": "Finding", "to": "Topic", "reverse": "has finding", "affects": "to", "proof": "from"},
+    "backed by": {
+      "about": "Evidence the agent gathered itself.",
+      "from": "Finding", "to": ["Commit", "Pull request", "File", "Web page"], "reverse": "is evidence for", "proof": "to"
+    },
+    "comes from": {"about": "Where the agent read it.", "from": "Finding", "to": ["Commit", "Pull request", "File", "Web page"], "reverse": "is the source of"},
+    "recorded by": {"about": "The agent that wrote it down.", "from": "Finding", "to": "Agent", "reverse": "recorded"},
+    "replaces": {"about": "The older finding no longer counts.", "from": "Finding", "to": "Finding", "reverse": "replaced by", "retires": true},
+    "depends on": {"about": "If the other topic changes, look at this one again.", "from": "Topic", "to": "Topic", "reverse": "needed by", "affects": "from"},
+    "belongs to": {"about": "The file is part of the layer.", "from": "File", "to": "Layer", "reverse": "has file"}
+  },
+  "sources": [
+    {"read": "json", "files": "knowledge/records/*.json", "make": [
+      {"thing": "Finding", "id": "{_path}", "title": "{claim}", "keep": ["value", "confidence", "recorded_at"]},
+      {"thing": "Agent", "id": "{agent}"},
+      {"thing": "Web page", "id": "{item.ref}", "each": "evidence", "match": {"item.ref": "^https://(?!github\\.com/jacattac314/Agent-PMO/(?:blob|pull|commit)/)"}},
+      {"thing": "Web page", "id": "{source}", "match": {"source": "^https://(?!github\\.com/jacattac314/Agent-PMO/(?:blob|pull|commit)/)\\S+$"}},
+      {"thing": "Pull request", "id": "{n}", "match": {"source": "^https://github\\.com/jacattac314/Agent-PMO/pull/(?P<n>\\d+)"}},
+      {"link": "recorded by", "from": "Finding:{_path}", "to": "Agent:{agent}"},
+      {"link": "replaces", "from": "Finding:{_path}", "to": "Finding:knowledge/records/{item}.json", "each": "supersedes"},
+      {"link": "backed by", "from": "Finding:{_path}", "to": "Commit:{item.ref}", "each": "evidence", "match": {"item.ref": "^[0-9a-f]{7,40}$"}},
+      {"link": "backed by", "from": "Finding:{_path}", "to": "Web page:{item.ref}", "each": "evidence",
+       "match": {"item.ref": "^https://(?!github\\.com/jacattac314/Agent-PMO/(?:blob|pull|commit)/)"}},
+      {"link": "comes from", "from": "Finding:{_path}", "to": "Web page:{source}",
+       "match": {"source": "^https://(?!github\\.com/jacattac314/Agent-PMO/(?:blob|pull|commit)/)\\S+$"}},
+      {"link": "comes from", "from": "Finding:{_path}", "to": "Pull request:{n}", "match": {"source": "^https://github\\.com/jacattac314/Agent-PMO/pull/(?P<n>\\d+)"}},
+      {"link": "comes from", "from": "Finding:{_path}", "to": "Commit:{sha}", "match": {"source": "^https://github\\.com/jacattac314/Agent-PMO/commit/(?P<sha>\\w+)"}},
+      {"link": "comes from", "from": "Finding:{_path}", "to": "File:{file}", "optional": true,
+       "match": {"source": "^https://github\\.com/jacattac314/Agent-PMO/blob/[^/]+/(?P<file>[^#?]+)"}}
+    ]},
+    {"read": "json", "files": "knowledge/records/*.json", "sort": "recorded_at", "skip_listed_in": "supersedes", "make": [
+      {"thing": "{kind}", "id": "{topic}", "title": "{topic}"},
+      {"link": "is about", "from": "Finding:{_path}", "to": "Topic:{topic}"},
+      {"link": "depends on", "from": "Topic:{topic}", "to": "Topic:{item}", "each": "depends_on"},
+      {"link": "mentions", "from": "Finding:{_path}", "to": ["File", "Pull request", "Job", "Topic"], "mentions_in": ["claim", "value", "evidence"]}
+    ]},
+    {"read": "text", "files": "adrs/[0-9]*.md", "make": [{"thing": "Decision record", "id": "{_path}", "title": "{_title}"}]},
+    {"read": "text", "files": "runbooks/*.md", "make": [{"thing": "Runbook", "id": "{_path}", "title": "{_title}"}]},
+    {"read": "files", "files": ["tests/test_*.py", "hermes_exec/tests/test_*.py"], "make": [{"thing": "Test", "id": "{_path}"}]},
+    {"read": "files", "files": "hermes/**/*.py", "make": [
+      {"thing": "Layer", "id": "{layer}", "match": {"_path": "^hermes/(?P<layer>kernel|policy|verify|adapters|approvals|control|cli)/"}},
+      {"link": "belongs to", "from": "File:{_path}", "to": "Layer:{layer}", "match": {"_path": "^hermes/(?P<layer>kernel|policy|verify|adapters|approvals|control|cli)/"}}
+    ]}
+  ]
+}

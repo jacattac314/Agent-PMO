@@ -22,6 +22,32 @@ from hermes.kernel.sandbox import (
 from hermes.policy.guardrails import FORBIDDEN_CLI_FLAGS
 
 
+# `acceptEdits` allows edits inside the copy. Naming Edit or Write here would allow them everywhere.
+CLAUDE_ALLOWED_TOOLS = ",".join(
+    [
+        "Read",
+        "Glob",
+        "Grep",
+        "Bash(python3 *)",
+        "Bash(pytest *)",
+        "Bash(node *)",
+        "Bash(git status*)",
+        "Bash(git diff*)",
+    ]
+)
+
+CLAUDE_DISALLOWED_TOOLS = ",".join(
+    [
+        "Bash(rm -rf *)",
+        "Bash(sudo *)",
+        "Bash(osascript *)",
+        "Bash(git push *)",
+        "Bash(git reset --hard*)",
+        "Bash(launchctl *)",
+    ]
+)
+
+
 @dataclass(frozen=True)
 class AdapterResult:
     agent: str
@@ -54,7 +80,9 @@ def build_agent_argv(agent: str, prompt: str, *, exec_argv: list[str] | None = N
         return list(exec_argv)
     name = (agent or "").strip().lower()
     if name == "claude":
-        return ["claude", "-p", prompt, *CLAUDE_CONFINED]
+        # Nobody is there to answer a permission question, so without these Claude can change nothing.
+        return ["claude", "-p", prompt, *CLAUDE_CONFINED, "--permission-mode", "acceptEdits",
+                f"--allowedTools={CLAUDE_ALLOWED_TOOLS}", f"--disallowedTools={CLAUDE_DISALLOWED_TOOLS}"]
     if name == "codex":
         return ["codex", "exec", *CODEX_CONFINED, prompt]
     if name == "gemini":

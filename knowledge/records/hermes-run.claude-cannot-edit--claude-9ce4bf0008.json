@@ -1,0 +1,19 @@
+{
+  "topic": "hermes-run.claude-cannot-edit",
+  "kind": "defect",
+  "value": "fix proposed",
+  "agent": "claude",
+  "confidence": "high",
+  "claim": "hermes run starts Claude without permission to edit, so it can change nothing and every run is rejected. The controller already passed the right arguments. The hub and worker default Claude provider still lacks them.",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/69e7351820d1194dec2d967fcd01141a9cb94696/hermes/adapters/base.py#L57",
+  "recorded_at": "2027-01-01T02:13:29Z",
+  "evidence": [
+    {
+      "check": "tests.test_agent_confinement.RealHermesRun.test_claude_can_fix_a_file_and_run_the_tests, real Claude Code with a stand-in model",
+      "result": "fails on this commit: Write and the test command are both refused",
+      "ref": "69e7351"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

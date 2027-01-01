@@ -93,6 +93,12 @@ def _first_error_line(text: str) -> str:
     return ""
 
 
+def _printable(text: str, limit: int = 600) -> str:
+    """One line that cannot move the cursor or clear the operator's terminal."""
+    flat = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return flat if len(flat) <= limit else f"{flat[:limit]}..."
+
+
 def run_task_command(
     *,
     task: str,
@@ -222,7 +228,7 @@ def run_task_command(
                 "changed_files": changed_files,
                 "diff_stat": diff_stat,
                 "agent": {"name": agent_res.agent, "exit_code": agent_res.exit_code,
-                          "sandbox": agent_res.sandbox_backend, "stderr": agent_res.stderr},
+                          "sandbox": agent_res.sandbox_backend, "stdout": agent_res.stdout, "stderr": agent_res.stderr},
                 "verification": verification.to_dict(),
             }
             if warnings:
@@ -341,4 +347,7 @@ def _emit(payload: dict[str, Any], as_json: bool, code: int) -> int:
         ver = payload.get("verification") or {}
         for prob in ver.get("problems") or []:
             print(f"  - REJECTED: {prob}")
+        said = _printable((payload.get("agent") or {}).get("stdout", ""))
+        if said and not payload.get("changed_files"):
+            print(f"  Agent said: {said}")
     return code

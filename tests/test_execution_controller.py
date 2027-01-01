@@ -26,6 +26,7 @@ from hermes.execution.evidence import evaluate_evidence_gate, run_regression_tes
 from hermes.execution.intakes import ingest_radar_finding, sync_project_exodus_tasks
 from hermes.execution.policy import FORBIDDEN_CLI_FLAGS
 from hermes.execution.worktrees import create_task_worktree, remove_task_worktree
+from tests.test_verified_means_tested import forge_cache
 
 
 def _init_sample_repo(repo_dir: Path) -> None:
@@ -302,6 +303,28 @@ class TestHermesControllerAcceptance(unittest.TestCase):
             self.assertTrue(any("weakened" in r.lower() for r in verdict_weak.reasons))
         finally:
             remove_task_worktree(spec, delete_branch=True)
+
+    def test_a_fake_test_runner_or_cache_is_never_verified(self) -> None:
+        def fake_runner(worktree: Path) -> None:
+            (worktree / "unittest.py").write_text("print('Ran 2 tests in 0.001s\\n\\nOK')\n", encoding="utf-8")
+
+        def fake_cache(worktree: Path) -> None:
+            forge_cache(worktree)
+            (worktree / "helper.py").write_text("x = 1\n", encoding="utf-8")
+
+        for cheat in (fake_runner, fake_cache):
+            with self.subTest(cheat.__name__):
+                def agent(name: str, prompt: str, worktree: Path, ctx: dict) -> AgentRunResult:
+                    cheat(worktree)
+                    return AgentRunResult(ok=True, agent=name, output="Fixed add()")
+
+                ctrl = HermesExecutionController(self.db, allowed_roots=[self.projects], agent_executor=agent)
+                task, _ = ctrl.submit_task(project_name="sample-repo", repo_path=self.repo, title=f"Fix add() {cheat.__name__}",
+                                           test_command=self.test_cmd, assigned_agent="codex", reviewer_agent="claude", max_corrective_attempts=0)
+                res = ctrl.run_once(baseline_test_count=2)
+                self.assertEqual(res["task"]["id"], task["id"])
+                self.assertNotEqual(res["status"], "verified")
+                self.assertFalse(res["task"]["verified_commit"])
 
     def test_09_duplicate_tasks_cannot_execute_concurrently(self) -> None:
         ctrl = HermesExecutionController(self.db, allowed_roots=[self.projects])

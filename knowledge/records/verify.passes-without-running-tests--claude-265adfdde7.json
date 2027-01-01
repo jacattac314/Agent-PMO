@@ -1,0 +1,19 @@
+{
+  "topic": "verify.passes-without-running-tests",
+  "kind": "defect",
+  "value": "fix proposed",
+  "agent": "claude",
+  "confidence": "high",
+  "claim": "Broken code was verified and merged when it exited before the tests, when the agent added a fake unittest.py or a forged Python cache file, or when it changed pytest.ini or the npm test script. The fake runner and cache also fooled the hub or the execution controller.",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/69e7351820d1194dec2d967fcd01141a9cb94696/hermes/verify/checks.py#L117",
+  "recorded_at": "2027-01-01T02:25:24Z",
+  "evidence": [
+    {
+      "check": "tests.test_verified_means_tested, and the same cheats through hermes run in the strict sandbox",
+      "result": "every cheat was verified on this commit",
+      "ref": "69e7351"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

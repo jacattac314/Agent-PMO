@@ -10,6 +10,7 @@ from hermes.kernel.worktree import (  # noqa: F401
     create_task_worktree,
     inspect_worktree_diff,
     original_tests,
+    remove_caches,
     remove_task_worktree,
     run_git as _git,
     verify_commit_exists,

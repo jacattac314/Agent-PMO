@@ -5,7 +5,8 @@ Nothing here trusts what an agent says about its own work:
 2. If any test files were modified, added, or deleted relative to `base_ref`, restores
    the original unmodified test files from `base_ref` in a fresh checkout and re-runs
    the checks against the agent's production code.
-3. Runs an offline secret scan (`hermes.verify.secret_scan`).
+3. Rejects a check that passed without running the project's tests.
+4. Runs an offline secret scan (`hermes.verify.secret_scan`).
 """
 
 from __future__ import annotations
@@ -26,6 +27,9 @@ from hermes.kernel.sandbox import SandboxPolicy, SandboxUnavailableError, resolv
 from hermes.kernel.worktree import count_tests, original_tests, run_git, snapshot_worktree
 from hermes.policy.guardrails import FORBIDDEN_CLI_FLAGS
 from hermes.verify.secret_scan import scan_diff_for_secrets
+
+_COUNTED_RUNNERS = {"unittest", "pytest", "py.test"}  # these always say how many tests ran
+_MIXED_SETTINGS = {"pyproject.toml", "setup.cfg", "tox.ini", "package.json", "makefile"}  # can choose tests, among other things
 
 
 def _tail(text: str, max_chars: int = 1500) -> str:
@@ -157,8 +161,27 @@ def rerun_original_tests(
         return ran, ""
     return (
         ran,
-        f"check '{name}' passes with the agent's tests and fails with the original tests. Leave existing tests as they are",
+        f"check '{name}' passes with the agent's tests and fails with the original tests and test settings. Leave both as they are",
     )
+
+
+def missing_tests(repo: Path, base: str, sha: str, argv: list[str], ran: dict[str, Any], **options: Any) -> str:
+    """Why the passing check `ran` proves too little: it ran no tests, or fewer than the project has. Empty when it is fine."""
+    name, count = " ".join(argv), int(ran.get("tests_run") or 0)
+    if not count and _COUNTED_RUNNERS & {Path(word).name for word in argv}:
+        return f"check '{name}' passed but ran no tests"
+    edited = run_git(repo, "diff", "-z", "--name-only", "--no-renames", base, sha).stdout.split("\0")
+    if count and not any(Path(f).name.lower() in _MIXED_SETTINGS for f in edited):
+        return ""
+    # Other checks, such as a linter, have no tests to count. The project itself shows how many to expect.
+    try:
+        with fresh_checkout(repo, base) as src:
+            before = count_tests(run_trusted_checks(src, [argv], **options)["checks"][0]["output"], failed=True)
+    except RuntimeError as exc:
+        return f"the tests of check '{name}' could not be counted: {exc}"
+    if count >= before:
+        return ""
+    return f"check '{name}' passed but ran {'no tests' if not count else '1 test' if count == 1 else f'{count} tests'}, and the project has {before}"
 
 
 @dataclass
@@ -174,6 +197,10 @@ class VerificationReport:
     diff_stat: str = ""
     sandbox_mode: str = "best_effort"
     sandbox_backend: str = "none"
+
+    @property
+    def tests_run(self) -> int:
+        return sum(int(c.get("tests_run") or 0) for c in self.checks)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -229,7 +256,7 @@ def verify_worktree(
 
     orig_checks: list[dict[str, Any]] = []
     if not problems:
-        for cmd in check_commands:
+        for cmd, ran_cmd in zip(check_commands, checks):
             orig_res, problem = rerun_original_tests(
                 repo,
                 effective_base,
@@ -241,6 +268,9 @@ def verify_worktree(
             )
             if orig_res is not None:
                 orig_checks.append(orig_res)
+            problem = problem or missing_tests(
+                repo, effective_base, candidate_sha, cmd, orig_res or ran_cmd, timeout=timeout, sandbox_mode=sandbox_mode
+            )
             if problem:
                 problems.append(problem)
 

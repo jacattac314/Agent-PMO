@@ -272,7 +272,7 @@ def evaluate_evidence_gate(
 
     if original_test_result is not None and not original_test_result.passed:
         reasons.append(
-            f"The agent changed the tests, and the original ones do not pass ({original_test_result.summary}). "
+            f"The agent changed the tests or how they run, and the original ones do not pass ({original_test_result.summary}). "
             "Leave existing tests as they are and add new ones."
         )
 

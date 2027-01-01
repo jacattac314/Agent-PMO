@@ -1,0 +1,19 @@
+{
+  "topic": "hub.merge-approval-starts-agent",
+  "kind": "defect",
+  "value": "fix proposed",
+  "agent": "claude",
+  "confidence": "high",
+  "claim": "Approving a worktree_merge job makes the dispatcher start an agent in the live project with the prompt Execute worktree_merge, or send the job to a worker. The agent can edit the project, which then blocks the real merge.",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/69e7351820d1194dec2d967fcd01141a9cb94696/hermes/dispatcher.py#L325",
+  "recorded_at": "2027-01-01T02:16:04Z",
+  "evidence": [
+    {
+      "check": "tests.test_pwa_and_http_contracts.PWAAndHTTPContractTests.test_approving_a_merge_starts_no_agent_and_the_merge_then_works",
+      "result": "fails on this commit for a hub job and for a worker job",
+      "ref": "69e7351"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

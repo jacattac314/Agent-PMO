@@ -316,6 +316,12 @@ class NodeDispatcher:
                 )
                 return {"job": job, "dispatched": False, "reason": apr_reason}
 
+        if job["action"] == "worktree_merge":
+            # Hermes merges the checked copy itself. An agent asked to "execute" the merge would work in the live project.
+            job = self.store.update_job(job_id, state=State.READY.value) or job
+            route = f"/worktrees/{job['payload'].get('worktree_id', '<worktree_id>')}/merge"
+            return {"job": job, "dispatched": False, "reason": f"approved, finish with POST {route}"}
+
         node = self.store.get_node(job["node_id"])
         if not node:
             job = self.store.update_job(job_id, state=State.DENIED.value, error="unknown node") or job

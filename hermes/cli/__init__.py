@@ -1,10 +1,11 @@
-"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `verify`, `lineage`, `packet`, `status`)."""
+"""Developer-first zero-dependency `hermes` CLI (`init`, `run`, `verify`, `lineage`, `graph`, `packet`, `status`)."""
 
 from __future__ import annotations
 
 import argparse
 from typing import Sequence
 
+from hermes.cli.graph_cmd import QUESTIONS, run_graph_command
 from hermes.cli.init_cmd import run_init_command
 from hermes.cli.lineage_cmd import run_lineage_command
 from hermes.cli.packet_cmd import run_packet_command
@@ -58,6 +59,17 @@ def build_parser() -> argparse.ArgumentParser:
     lin_p.add_argument("--ontology", default=None, help="Explicit ontology JSONL file path")
     lin_p.add_argument("--json", dest="as_json", action="store_true")
 
+    gr_p = sub.add_parser("graph", help="Ask how findings, code, commits and runs are connected, in any Git repository.")
+    gr_p.add_argument("question", nargs="?", default="summary", choices=(*QUESTIONS, "page"),
+                      help="summary; show, impact (what depends on it) or why (its proof) of one thing; path between two; page writes it all as HTML")
+    gr_p.add_argument("thing", nargs="?", default="", help="A name or id, e.g. worktree.py, #27, a commit or a topic")
+    gr_p.add_argument("other", nargs="?", default="", help="The second thing, for path")
+    gr_p.add_argument("--repo", default=".", help="Any folder inside the Git repository (default: current directory)")
+    gr_p.add_argument("--ontology", default=None, help="Setup file (default: knowledge/ontology.json; without one, code and Git history only)")
+    gr_p.add_argument("--depth", type=int, choices=range(1, 100), metavar="N", default=None, help="Steps to follow (default: 2 for impact, 8 for why)")
+    gr_p.add_argument("--out", default=None, help="Where page writes (default: .hermes/graph.html)")
+    gr_p.add_argument("--json", dest="as_json", action="store_true")
+
     pkt_p = sub.add_parser("packet", help="Build a bounded <=8 KB context packet for a fresh agent window.")
     pkt_p.add_argument("goal", help="Task goal or objective description")
     pkt_p.add_argument("--repo", default=".", help="Target git repository path")
@@ -104,6 +116,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             target_id=args.target_id,
             repo=args.repo,
             ontology_file=args.ontology,
+            as_json=args.as_json,
+        )
+    if args.command == "graph":
+        return run_graph_command(
+            question=args.question,
+            thing=args.thing,
+            other=args.other,
+            repo=args.repo,
+            ontology_file=args.ontology,
+            depth=args.depth,
+            out=args.out,
             as_json=args.as_json,
         )
     if args.command == "packet":

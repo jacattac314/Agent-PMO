@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Knowledge graph (`hermes graph`):** ask what depends on a file, why a finding is believed, or how two things are related. It connects findings, files, commits, pull requests and agent runs, and works in any Git repository with one setup file. See the [guide](docs/knowledge-graph.md) and [ADR 0010](adrs/0010-reusable-knowledge-graph.md).
 - **Remote Control MVP (`remote-control/`):** Claude Code permission settings, a read-only `devstat.py` device checker with tests, device notes, a launchd example, [ADR 0009](adrs/0009-remote-control-as-mvp-control-path.md) and [runbook 0006](runbooks/0006-remote-control-mvp.md).
 - **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
 - **Shared project memory (`AGENTS.md`, `knowledge/`):** Claude, Gemini and ChatGPT add one file per finding, with its source and evidence. A script generates `STATE.json` and `MEMORY.md`, shows disagreements, and refuses duplicate findings, tasks another agent holds, and private information.

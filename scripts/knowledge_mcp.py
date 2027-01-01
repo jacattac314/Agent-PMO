@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.append(str(Path(__file__).resolve().parent.parent))  # for hermes
 from knowledge import AGENTS, KINDS, Refused, Store  # noqa: E402
 
 TEXT = {"type": "string"}
@@ -26,6 +27,10 @@ TOOLS = {
     "knowledge_state": ("Read the shared project memory. Agents that see the same state_id see the same memory.", {}, []),
     "knowledge_search": ("Find findings, decisions and tasks by word.", {"words": TEXT}, ["words"]),
     "knowledge_history": ("Read every record on one topic, including replaced ones.", {"topic": TEXT}, ["topic"]),
+    "knowledge_graph": (
+        "Ask how findings, files, commits, pull requests and runs are connected. impact: what depends on a thing. why: its proof. "
+        "show: its links. path: how two things are related. summary: what there is.",
+        {"question": {"type": "string", "enum": ["summary", "show", "impact", "why", "path"]}, "thing": TEXT, "other": TEXT}, ["question"]),
     "knowledge_record": (
         "Save one finding. Trust comes from evidence you gathered yourself. Commit the new files afterwards.",
         {"topic": TEXT, "kind": {"type": "string", "enum": list(KINDS)}, "value": TEXT, "claim": TEXT, "source": TEXT,
@@ -61,6 +66,12 @@ def call(store: Store, agent: str, name: str, args: dict) -> str:
     if name == "knowledge_history":
         found = {rid: r for rid, r in store.load().items() if r["topic"] == args["topic"]}
         return json.dumps(found, indent=2, ensure_ascii=False)
+    if name == "knowledge_graph":
+        from hermes.cli.graph_cmd import ask, open_graph  # only when asked, so the other tools work without it
+        try:
+            return ask(open_graph(store.root), **args)[0]
+        except (ValueError, LookupError) as exc:
+            raise Refused(str(exc)) from None
     if name == "task_claim":
         return "Claimed as " + store.claim(args["topic"], agent, args.get("claim", ""))[0]
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

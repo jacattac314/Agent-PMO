@@ -1,0 +1,43 @@
+{
+  "name": "code",
+  "kinds": {
+    "File": {
+      "about": "A file in the repository.",
+      "mention": "[\\w.-]+(?:/[\\w.-]+)*",
+      "paths": true
+    },
+    "Document": {"is_a": "File", "about": "A file written for people to read."},
+    "Commit": {
+      "about": "A saved change in Git.",
+      "mention": "\\b[0-9a-f]{7,40}\\b",
+      "short_ids": true
+    },
+    "Pull request": {
+      "about": "A set of commits that was reviewed together.",
+      "mention": "(?:\\bPRs? #?|\\b[Pp]ull request #?|(?<![\\w/&])#)(\\d+)\\b"
+    }
+  },
+  "links": {
+    "changes": {"about": "The commit added, edited or removed the file.", "from": "Commit", "to": "File", "reverse": "changed in"},
+    "part of": {"about": "The commit was merged with the pull request.", "from": "Commit", "to": "Pull request", "reverse": "contains"},
+    "imports": {"about": "The code loads the other file, so it may break when that changes.", "from": "File", "to": "File", "reverse": "imported by", "affects": "from"},
+    "mentions": {
+      "about": "The text names it exactly, so the text may be wrong once it changes.",
+      "from": "Thing", "to": "Thing", "reverse": "mentioned in", "affects": "from"
+    }
+  },
+  "sources": [
+    {"read": "files", "files": "**", "make": [{"thing": "File", "id": "{_path}"}]},
+    {"read": "python", "files": "**/*.py", "make": [{"link": "imports", "from": "File:{_path}", "to": "File:{item}", "each": "_imports"}]},
+    {"read": "commits", "limit": 5000, "make": [
+      {"thing": "Commit", "id": "{sha}", "title": "{subject}", "keep": ["date"]},
+      {"thing": "Pull request", "id": "{pull_request}", "title": "{pull_title}"},
+      {"link": "part of", "from": "Commit:{sha}", "to": "Pull request:{pull_request}"},
+      {"link": "changes", "from": "Commit:{sha}", "to": "File:{item}", "each": "files", "optional": true}
+    ]},
+    {"read": "text", "files": "**/*.md", "make": [
+      {"thing": "Document", "id": "{_path}", "title": "{_title}"},
+      {"link": "mentions", "from": "Document:{_path}", "to": ["File", "Commit", "Pull request"], "mentions_in": ["_text"]}
+    ]}
+  ]
+}

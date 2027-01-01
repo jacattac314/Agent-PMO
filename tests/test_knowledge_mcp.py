@@ -39,9 +39,9 @@ class McpTests(unittest.TestCase):
                                  {"jsonrpc": "2.0", "method": "notifications/initialized"}, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(hello["result"]["protocolVersion"], "2025-06-18")
         self.assertEqual({t["name"] for t in tools["result"]["tools"]},
-                         {"knowledge_state", "knowledge_search", "knowledge_history", "knowledge_record", "task_claim"})
+                         {"knowledge_state", "knowledge_search", "knowledge_history", "knowledge_graph", "knowledge_record", "task_claim"})
         read_only = {t["name"] for t in tools["result"]["tools"] if t["annotations"]["readOnlyHint"]}
-        self.assertEqual(read_only, {"knowledge_state", "knowledge_search", "knowledge_history"})
+        self.assertEqual(read_only, {"knowledge_state", "knowledge_search", "knowledge_history", "knowledge_graph"})
 
     def test_what_one_agent_records_the_others_read_with_the_same_state_id(self) -> None:
         self.assertTrue(self.call("claude", "knowledge_record", **FINDING)[0])

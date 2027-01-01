@@ -10,6 +10,7 @@ import contextlib
 import datetime as dt
 import json
 import re
+import shutil
 import threading
 import uuid
 from collections.abc import Callable, Iterator
@@ -40,6 +41,35 @@ class DecisionError(RuntimeError):
         super().__init__(detail)
         self.status_code = int(status_code)
         self.detail = str(detail)
+
+
+def _slugify_source(source_label: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (source_label or "").strip().lower()).strip("-") or "cli"
+
+
+def _cleanup_linked_branch_worktrees(target_repo: Path, branch: str) -> None:
+    """Remove any linked git worktree checked out on `refs/heads/<branch>` before branch deletion."""
+    proc = run_git(target_repo, "worktree", "list", "--porcelain")
+    if proc.returncode != 0:
+        return
+    repo_resolved = target_repo.resolve()
+    want_ref = f"refs/heads/{branch}"
+    cur_wt: Path | None = None
+    to_remove: list[Path] = []
+    for line in proc.stdout.splitlines() + [""]:
+        if line.startswith("worktree "):
+            cur_wt = Path(line.split(" ", 1)[1].strip()).resolve()
+        elif line.startswith("branch ") and cur_wt is not None:
+            if line.split(" ", 1)[1].strip() == want_ref and cur_wt != repo_resolved:
+                to_remove.append(cur_wt)
+        elif not line.strip():
+            cur_wt = None
+    for wt in to_remove:
+        run_git(target_repo, "worktree", "remove", "--force", str(wt))
+        if wt.exists():
+            shutil.rmtree(wt, ignore_errors=True)
+    if to_remove:
+        run_git(target_repo, "worktree", "prune")
 
 
 @contextlib.contextmanager
@@ -97,6 +127,8 @@ def list_pending_runs(
     pending_only: bool = False,
 ) -> dict[str, Any]:
     """Read runs from `ledger_path` and annotate live branch & pinned-commit eligibility."""
+    if limit < 1:
+        raise DecisionError(400, "limit must be a positive integer (>= 1)")
     all_runs: list[dict[str, Any]] = []
     if ledger_path.is_file():
         try:
@@ -219,7 +251,7 @@ def approve_and_merge_task(
             pass
 
         target_repo = _resolve_target_repo(repo_path, repo_name, repo_resolver)
-        pol_decision, pol_reason = evaluate_merge_policy(project=target_repo.name, repo_path=target_repo)
+        pol_decision, pol_reason = evaluate_merge_policy(project=target_repo.name, repo_path=target_repo, actor=actor)
         if pol_decision == Decision.DENY:
             raise DecisionError(403, pol_reason)
 
@@ -249,7 +281,8 @@ def approve_and_merge_task(
                 f"repository is currently on '{current_branch}', but this run targets '{eff_base_branch}'; "
                 f"checkout '{eff_base_branch}' before approving",
             )
-        if run_git(target_repo, "status", "--porcelain").stdout.strip():
+        st_proc = run_git(target_repo, "status", "--porcelain")
+        if st_proc.returncode != 0 or st_proc.stdout.strip():
             raise DecisionError(409, "base repository has uncommitted changes; commit or stash before merging")
 
         preflight = merge_preflight(target_repo, eff_base_branch, verified_commit)
@@ -265,10 +298,11 @@ def approve_and_merge_task(
             raise DecisionError(500, f"post-merge check failed: {eff_base_branch} does not contain verified commit {verified_commit[:12]}")
 
         head_sha = run_git(target_repo, "rev-parse", "HEAD").stdout.strip()
+        _cleanup_linked_branch_worktrees(target_repo, branch)
         run_git(target_repo, "update-ref", "-d", f"refs/heads/{branch}", verified_commit)
 
         apr_reason = reason.strip() or f"approved via {source_label}"
-        apr_id = f"approval:{source_label.lower()}-{uuid.uuid4().hex[:8]}"
+        apr_id = f"approval:{_slugify_source(source_label)}-{uuid.uuid4().hex[:8]}"
         ont.put_object(OntologyObject("ApprovalAction", apr_id, {
             "action_type": "ApproveAndMerge", "actor": actor, "approved": True,
             "verified_commit": verified_commit, "base_branch": eff_base_branch, "reason": apr_reason,
@@ -332,6 +366,7 @@ def discard_task_branch(
         target_repo = _resolve_target_repo(repo_path, repo_name, repo_resolver)
         if run_git(target_repo, "rev-parse", "--verify", f"refs/heads/{branch}").returncode != 0:
             raise DecisionError(404, f"branch '{branch}' does not exist locally (already discarded or merged)")
+        _cleanup_linked_branch_worktrees(target_repo, branch)
         del_res = run_git(target_repo, "branch", "-D", branch)
         if del_res.returncode != 0:
             raise DecisionError(409, f"failed to delete branch {branch}: {del_res.stderr.strip()[:200]}")

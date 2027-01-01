@@ -88,10 +88,11 @@ def run_list_command(
         for rec in runs:
             tid = rec.get("task_id") or "-"
             status = rec.get("status") or rec.get("outcome") or "-"
+            base_br = rec.get("base_branch") or "-"
             branch = rec.get("branch") or "-"
             vsha = str(rec.get("verified_commit") or "-")[:10]
             flag = " [ready]" if rec.get("can_approve_merge") else ""
-            print(f"  {tid:<14} {status:<18} {branch:<36} {vsha}{flag}")
+            print(f"  {tid:<14} {status:<18} {base_br:<12} {branch:<34} {vsha}{flag}")
     return 0
 
 

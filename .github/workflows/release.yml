@@ -11,8 +11,9 @@ permissions:
 
 jobs:
   build-and-verify:
-    name: Build, Verify Wheel & Run Core Tests
+    name: Build, Verify Wheel & Run Full Test Suite
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,15 +23,34 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify release tag matches pyproject.toml version
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import tomllib
+          from pathlib import Path
+
+          tag = os.environ["RELEASE_TAG"].lstrip("v")
+          meta = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+          pkg_version = meta["project"]["version"]
+          assert tag == pkg_version, f"Tag v{tag} does not match pyproject.toml version {pkg_version}"
+          print(f"Verified tag v{tag} matches pyproject.toml version {pkg_version}")
+          PY
+
       - name: Install build and test tools
         run: |
           python -m pip install --upgrade pip
           python -m pip install build twine
-          python -m pip install -e ".[hub]"
+          python -m pip install -e ".[dev]"
 
-      - name: Run core verification & boundary tests
+      - name: Run full verification & hygiene suite
+        env:
+          HERMES_INSIDE_SANDBOX: "1"
         run: |
-          python -m unittest tests/test_architecture_boundaries.py tests/test_hermes_cli.py tests/test_repo_config.py tests/test_pillar1_capabilities.py tests/test_palantir_ontology.py -v
+          python -m unittest discover -s tests -p "test_*.py" -v
           python scripts/check_repo_hygiene.py
 
       - name: Build sdist and wheel
@@ -38,11 +58,14 @@ jobs:
           python -m build
           twine check dist/*
 
-      - name: Verify wheel bundles Ops Console static HTML
+      - name: Verify wheel bundles Ops Console static HTML and installs cleanly
         run: |
           python - <<'PY'
           import glob
+          import subprocess
+          import tempfile
           import zipfile
+          from pathlib import Path
 
           wheels = glob.glob("dist/*.whl")
           assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
@@ -50,6 +73,15 @@ jobs:
               names = set(zf.namelist())
           assert "hermes/static/ops.html" in names, "Wheel missing hermes/static/ops.html"
           print(f"Verified wheel contents ({len(names)} files) including hermes/static/ops.html")
+
+          with tempfile.TemporaryDirectory(prefix="hermes-wheel-smoke-") as td:
+              venv_dir = Path(td) / "venv"
+              subprocess.run(["python", "-m", "venv", str(venv_dir)], check=True)
+              pip = venv_dir / "bin" / "pip"
+              hermes = venv_dir / "bin" / "hermes"
+              subprocess.run([str(pip), "install", "--no-deps", wheels[0]], check=True)
+              subprocess.run([str(hermes), "--help"], check=True)
+              subprocess.run([str(hermes), "verify", "--help"], check=True)
           PY
 
       - name: Upload release distributions
@@ -63,9 +95,10 @@ jobs:
     needs: build-and-verify
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
-      url: https://pypi.org/p/hermes-agent
+      url: https://pypi.org/p/hermes-pmo
     permissions:
       id-token: write
     steps:
@@ -77,3 +110,25 @@ jobs:
 
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    name: Create GitHub Release
+    needs: publish-pypi
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: hermes-dist
+          path: dist/
+
+      - name: Publish GitHub Release with wheel & sdist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$RELEASE_TAG" dist/* --title "$RELEASE_TAG" --generate-notes

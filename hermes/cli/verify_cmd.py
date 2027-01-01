@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import sys
 from pathlib import Path
 
 from hermes.kernel.config import RepoConfig, load_repo_config, load_repo_config_from_ref
@@ -31,8 +32,8 @@ def _emit_verify_error(msg: str, output_format: str, report_file: str | None = N
     print(rendered)
     try:
         _write_report_file(report_file, rendered + ("\n" if not rendered.endswith("\n") else ""))
-    except OSError:
-        pass
+    except OSError as exc:
+        print(f"Warning: failed to write report file {report_file}: {exc}", file=sys.stderr)
     return 1
 
 
@@ -107,7 +108,7 @@ def run_verify_command(
     try:
         _write_report_file(report_file, rendered + ("\n" if not rendered.endswith("\n") else ""))
     except OSError as exc:
-        print(f"Warning: failed to write report file {report_file}: {exc}")
+        print(f"Warning: failed to write report file {report_file}: {exc}", file=sys.stderr)
     return 0 if report.passed else 1
 
 

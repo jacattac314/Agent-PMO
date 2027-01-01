@@ -14,13 +14,18 @@ def _md_code_cell(text: str) -> str:
     return f"`{cleaned}`"
 
 
+def _md_single_line(text: str) -> str:
+    return " ".join(str(text or "").splitlines()).strip()
+
+
 def format_github_pr_markdown(report: VerificationReport, *, base_ref: str = "") -> str:
     """Render a deterministic GitHub-Flavored Markdown verification card for PR comments and step summaries."""
     verdict = "VERIFIED" if report.passed else "REJECTED"
     badge = "PASS" if report.passed else "FAIL"
     base_short = (report.base_sha or "-")[:12]
     cand_short = (report.candidate_sha or "-")[:12]
-    base_label = f"`{base_ref}` (`{base_short}`)" if base_ref else f"`{base_short}`"
+    safe_base_ref = _md_single_line(base_ref).replace("`", "'")
+    base_label = f"`{safe_base_ref}` (`{base_short}`)" if safe_base_ref else f"`{base_short}`"
 
     lines: list[str] = [
         HERMES_PR_MARKER,
@@ -53,19 +58,39 @@ def format_github_pr_markdown(report: VerificationReport, *, base_ref: str = "")
                 f"- **Original Tests Re-Run:** **{ostate}** for {_md_code_cell(ochk.get('command', ''))} "
                 f"(exit `{ochk.get('exit_code', '-')}`)"
             )
-    else:
+    elif report.passed:
         lines.append("- **Original Tests Re-Run:** No existing test files were modified in this diff.")
+    else:
+        lines.append("- **Original Tests Re-Run:** Skipped (earlier verification checks or setup failed).")
 
     sc: dict[str, Any] = report.secret_scan or {}
-    sc_state = "PASS" if sc.get("passed", True) else "FAIL"
-    engine = sc.get("engine") or sc.get("scanner") or "builtin"
-    findings = int(sc.get("finding_count", 0))
-    lines.append(f"- **Secret Scan:** **{sc_state}** (`engine={engine}`, `findings={findings}`)")
+    if not sc:
+        lines.append("- **Secret Scan:** **NOT RUN** (verification did not reach secret scanning)")
+    else:
+        engine = str(sc.get("engine") or sc.get("scanner") or "builtin")
+        findings = int(sc.get("finding_count", 0))
+        files_scanned = sc.get("files_scanned")
+        files_part = f", `files_scanned={int(files_scanned)}`" if isinstance(files_scanned, int) else ""
+        if engine == "skipped":
+            lines.append(f"- **Secret Scan:** **SKIPPED** (`engine=skipped`{files_part}, `findings={findings}`)")
+        else:
+            sc_state = "PASS" if sc.get("passed", True) else "FAIL"
+            lines.append(f"- **Secret Scan:** **{sc_state}** (`engine={engine}`{files_part}, `findings={findings}`)")
+        finding_items = sc.get("findings") or []
+        if isinstance(finding_items, list) and finding_items:
+            for item in finding_items[:10]:
+                if not isinstance(item, dict):
+                    continue
+                loc = f"{item.get('file', '?')}:{item.get('line', '?')}"
+                rule = str(item.get("rule") or "secret")
+                lines.append(f"  - {_md_code_cell(loc)} ({_md_code_cell(rule)})")
+            if len(finding_items) > 10:
+                lines.append(f"  - _...and {len(finding_items) - 10} more redacted finding(s)_")
 
     if report.problems:
         lines.extend(["", "### Blocking Problems", ""])
         for prob in report.problems:
-            lines.append(f"- {prob}")
+            lines.append(f"- {_md_single_line(prob)}")
 
     if report.diff_stat:
         safe_stat = str(report.diff_stat).replace("```", "'''")

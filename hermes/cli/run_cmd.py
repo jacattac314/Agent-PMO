@@ -12,6 +12,12 @@ from typing import Any
 from hermes.adapters.base import build_agent_argv, run_confined_subprocess
 from hermes.approvals.decision import append_run_ledger
 from hermes.approvals.gate import evaluate_merge_policy, request_cli_approval
+from hermes.cli.retry_helper import (
+    MAX_ALLOWED_RETRIES,
+    collect_failure_output,
+    is_non_retryable_rejection,
+    record_intermediate_attempt,
+)
 from hermes.kernel.config import load_repo_config
 from hermes.kernel.ontology import record_run_lineage
 from hermes.kernel.packet import build_task_packet
@@ -28,8 +34,6 @@ from hermes.policy.actions import ActionProposal, evaluate_action
 from hermes.policy.engine import Decision
 from hermes.policy.guardrails import check_task_authorization
 from hermes.verify.checks import verify_worktree
-
-MAX_ALLOWED_RETRIES = 3
 
 
 def _append_jsonl_ledger(ledger_path: Path | None, entry: dict[str, Any]) -> str | None:
@@ -78,33 +82,6 @@ def _first_error_line(text: str) -> str:
         if cleaned:
             return cleaned[:240]
     return ""
-
-
-def _is_non_retryable_rejection(verification: Any) -> bool:
-    """Never auto-retry anti-cheat test-weakening or secret leakage."""
-    secret_scan = verification.secret_scan or {}
-    if int(secret_scan.get("finding_count", 0)) > 0 or not secret_scan.get("passed", True):
-        return True
-    if any(not chk.get("passed", True) for chk in (verification.original_test_checks or [])):
-        return True
-    for prob in verification.problems or []:
-        low = str(prob).lower()
-        if "original tests" in low or "secret scan" in low:
-            return True
-    return False
-
-
-def _collect_failure_output(verification: Any, agent_stderr: str) -> str:
-    parts: list[str] = []
-    if verification.problems:
-        parts.append("Problems:\n" + "\n".join(f"- {p}" for p in verification.problems))
-    for chk in verification.checks or []:
-        if not chk.get("passed", True):
-            out = str(chk.get("output") or "").strip()
-            parts.append(f"Failed check `{chk.get('command', '')}` (exit {chk.get('exit_code')}):\n{out}")
-    if agent_stderr.strip():
-        parts.append(f"Agent stderr:\n{agent_stderr.strip()}")
-    return "\n\n".join(parts)
 
 
 def run_task_command(
@@ -231,9 +208,24 @@ def run_task_command(
 
             if verification.passed:
                 break
-            if attempt_no >= max_attempts or _is_non_retryable_rejection(verification):
+            if attempt_no >= max_attempts or is_non_retryable_rejection(verification, agent_exit_code=agent_res.exit_code):
                 break
-            failure_text = _collect_failure_output(verification, agent_res.stderr)
+            att_warn = record_intermediate_attempt(
+                ontology_path,
+                task_id=task_id,
+                task_title=task,
+                attempt_no=attempt_no,
+                wt_branch=spec.branch_name,
+                agent_name=agent_res.agent,
+                agent_exit=agent_res.exit_code,
+                sandbox_backend=agent_res.sandbox_backend,
+                verdict_status=verification.status,
+                secret_findings=int((verification.secret_scan or {}).get("finding_count", 0)),
+                problems=verification.problems,
+            )
+            if att_warn:
+                warnings.append(att_warn)
+            failure_text = collect_failure_output(verification, agent_res.stderr)
             if exec_argv is None:
                 pkt = build_task_packet(
                     repo_path=repo_path,
@@ -286,7 +278,7 @@ def run_task_command(
             commit_sha = verified_commit_sha
         except Exception as exc:
             preserve_branch = True
-            return _emit({"task_id": task_id, "status": "rejected", "merged": False,
+            return _emit({"task_id": task_id, "status": "rejected", "merged": False, "attempts": attempts,
                           "branch_preserved": True, "error": f"commit failed: {exc}"}, as_json, 1)
 
         decision, pol_reason = evaluate_merge_policy(project=repo_path.name, repo_path=repo_path)
@@ -295,7 +287,7 @@ def run_task_command(
                 _append_jsonl_ledger(
                     ledger_path,
                     {"task_id": task_id, "repo": repo_path.name, "base_branch": base_branch, "started_at": started_at,
-                     "outcome": "denied", "status": "denied", "commit_sha": commit_sha,
+                     "outcome": "denied", "status": "denied", "attempts": attempts, "commit_sha": commit_sha,
                      "verified_commit": verified_commit_sha, "error": pol_reason, "changed_files": changed_files},
                 ),
                 _safe_record_lineage(

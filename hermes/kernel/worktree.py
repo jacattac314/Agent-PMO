@@ -19,12 +19,15 @@ from hermes.kernel.redaction import redact_text
 _NOISE_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".DS_Store"}
 _NOISE_SUFFIXES = {".pyc", ".pyo"}
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "__specs__"}
+_NON_CODE_SUFFIXES = frozenset({
+    ".md", ".txt", ".json", ".yaml", ".yml", ".toml", ".xml", ".proto", ".sql", ".csv", ".lock", ".ini", ".cfg",
+})
 _TEST_NAME = re.compile(
     r"(?:tests?_.+|.+_(?:tests?|specs?)|tests?|.+\.(?:test|spec|cy|e2e-spec))\.\w+|conftest\.py",
     re.I,
 )
 _CAMEL_TEST_NAME = re.compile(
-    r"(?:[A-Z][A-Za-z0-9]*)?(?:Tests?|Spec|IT)\.(?:java|kt|kts|scala|cs|swift|dart)"
+    r"(?:Test[A-Z][A-Za-z0-9]*|(?:[A-Z][A-Za-z0-9]*)?(?:TestCase|Tests?|Spec|IT))\.(?:java|kt|kts|scala|cs|swift|dart)"
 )
 
 
@@ -96,6 +99,9 @@ def count_tests(output: str) -> int:
     go_passed = re.findall(r"^\s*--- PASS:\s+", output, re.M)
     if go_passed:
         return len(go_passed)
+    cargo_passed = re.findall(r"test result:\s+ok\.\s+(\d+)\s+passed;", output)
+    if cargo_passed:
+        return sum(int(n) for n in cargo_passed)
     passed = re.findall(r"(?<!\S)(\d+) passed\b", output)
     return int(passed[-1]) if passed else 0
 
@@ -118,7 +124,11 @@ def _is_test_file(rel_path: str, command: list[str]) -> bool:
     p = Path(rel_path)
     in_test_dir = any(part.lower() in _TEST_DIRS for part in p.parts[:-1])
     in_command = rel_path in {os.path.normpath(word) for word in command}
-    return in_test_dir or in_command or bool(_TEST_NAME.fullmatch(p.name)) or bool(_CAMEL_TEST_NAME.fullmatch(p.name))
+    if in_test_dir or in_command:
+        return True
+    if p.suffix.lower() in _NON_CODE_SUFFIXES:
+        return False
+    return bool(_TEST_NAME.fullmatch(p.name)) or bool(_CAMEL_TEST_NAME.fullmatch(p.name))
 
 
 def _holds_no_tests(rel_path: str) -> bool:

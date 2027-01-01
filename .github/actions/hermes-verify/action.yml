@@ -143,27 +143,47 @@ runs:
                 }
                 comments_url = f"{api_url}/repos/{repo_slug}/issues/{pr_num}/comments?per_page=100"
                 try:
-                    req = urllib.request.Request(comments_url, headers=headers, method="GET")
-                    with urllib.request.urlopen(req, timeout=15) as resp:
-                        existing = json.loads(resp.read().decode("utf-8"))
                     sticky_id = None
-                    for item in existing if isinstance(existing, list) else []:
-                        if HERMES_PR_MARKER in str(item.get("body") or ""):
-                            sticky_id = item.get("id")
+                    next_url = comments_url
+                    for _ in range(5):
+                        if not next_url:
                             break
+                        req = urllib.request.Request(next_url, headers=headers, method="GET")
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            existing = json.loads(resp.read().decode("utf-8"))
+                            link_hdr = resp.headers.get("Link") or ""
+                        for item in existing if isinstance(existing, list) else []:
+                            author = item.get("user") if isinstance(item, dict) else None
+                            if (
+                                isinstance(author, dict)
+                                and author.get("type") == "Bot"
+                                and isinstance(item.get("id"), int)
+                                and HERMES_PR_MARKER in str(item.get("body") or "")
+                            ):
+                                sticky_id = item["id"]
+                                break
+                        if sticky_id is not None:
+                            break
+                        next_url = ""
+                        for part in link_hdr.split(","):
+                            if 'rel="next"' in part and "<" in part and ">" in part:
+                                next_url = part.split("<", 1)[1].split(">", 1)[0].strip()
+                                break
                     payload = json.dumps({"body": card_md}).encode("utf-8")
                     if sticky_id is not None:
                         upd_url = f"{api_url}/repos/{repo_slug}/issues/comments/{sticky_id}"
-                        urllib.request.urlopen(
+                        with urllib.request.urlopen(
                             urllib.request.Request(upd_url, data=payload, headers=headers, method="PATCH"),
                             timeout=15,
-                        ).read()
+                        ) as resp:
+                            resp.read()
                     else:
                         post_url = f"{api_url}/repos/{repo_slug}/issues/{pr_num}/comments"
-                        urllib.request.urlopen(
+                        with urllib.request.urlopen(
                             urllib.request.Request(post_url, data=payload, headers=headers, method="POST"),
                             timeout=15,
-                        ).read()
+                        ) as resp:
+                            resp.read()
                 except (urllib.error.URLError, OSError, ValueError) as exc:
                     print(f"Warning: could not post PR verification comment: {exc}", file=sys.stderr)
 

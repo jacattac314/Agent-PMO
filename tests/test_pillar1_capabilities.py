@@ -406,5 +406,225 @@ class Task4PolyglotTestDetectionTests(unittest.TestCase):
         self.assertTrue(any("original tests" in p.lower() for p in report.problems), report.problems)
 
 
+class ReviewHardeningTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="hermes-p1-rev-")
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def test_pr_card_never_prints_false_pass_on_skipped_or_failed_and_lists_redacted_findings(self) -> None:
+        from hermes.verify.checks import VerificationReport
+        from hermes.verify.formatters import format_github_pr_markdown
+
+        # 1. Errored / empty secret_scan + failed run must NOT claim PASS or "No existing test files were modified"
+        err_rep = VerificationReport(
+            passed=False, status="rejected", base_sha="", candidate_sha="",
+            problems=["invalid base ref\nline2"],
+        )
+        err_md = format_github_pr_markdown(err_rep, base_ref="origin/main")
+        self.assertIn("NOT RUN", err_md)
+        self.assertNotIn("Secret Scan:** **PASS", err_md)
+        self.assertNotIn("No existing test files were modified", err_md)
+        self.assertIn("Skipped", err_md)
+
+        # 2. Explicitly skipped secret scan must show SKIPPED, not PASS
+        skip_rep = VerificationReport(
+            passed=True, status="verified", base_sha="a" * 40, candidate_sha="b" * 40,
+            checks=[{"command": "pytest", "passed": True, "exit_code": 0, "tests_run": 1, "duration_ms": 5}],
+            secret_scan={"passed": True, "finding_count": 0, "files_scanned": 0, "engine": "skipped"},
+        )
+        skip_md = format_github_pr_markdown(skip_rep, base_ref="origin/main")
+        self.assertIn("SKIPPED", skip_md)
+        self.assertNotIn("Secret Scan:** **PASS", skip_md)
+
+        # 3. Failed secret scan shows files_scanned and redacted file:line + rule (never raw secret)
+        leak_rep = VerificationReport(
+            passed=False, status="rejected", base_sha="a" * 40, candidate_sha="b" * 40,
+            checks=[{"command": "pytest", "passed": True, "exit_code": 0, "tests_run": 1, "duration_ms": 5}],
+            secret_scan={
+                "passed": False,
+                "finding_count": 1,
+                "files_scanned": 3,
+                "engine": "builtin-diff",
+                "findings": [{"file": "cfg.py", "line": 42, "rule": "aws_access_key"}],
+            },
+            problems=["pre-merge secret scan detected 1 potential secret(s)"],
+        )
+        leak_md = format_github_pr_markdown(leak_rep, base_ref="origin/main")
+        self.assertIn("files_scanned=3", leak_md)
+        self.assertIn("cfg.py:42", leak_md)
+        self.assertIn("aws_access_key", leak_md)
+
+    def test_release_workflow_installs_dev_checks_hermes_pmo_version_and_github_release(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        rel = (root / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertNotIn(".[hub]", rel)
+        self.assertIn(".[dev]", rel)
+        self.assertIn("https://pypi.org/p/hermes-pmo", rel)
+        self.assertNotIn("hermes-agent", rel)
+        self.assertIn("unittest discover -s tests", rel)
+        self.assertIn("timeout-minutes:", rel)
+        self.assertIn("gh release create", rel)
+        self.assertIn("pyproject.toml", rel)
+
+    def test_non_code_spec_files_not_misclassified_as_tests_and_cargo_sums_passed(self) -> None:
+        from hermes.kernel.worktree import _is_test_file, count_tests
+
+        for prod in ("schemas/openapi_spec.yaml", "api_spec.json", "docs/design_spec.md", "config_specs.toml", "proto/order_spec.proto"):
+            self.assertFalse(_is_test_file(prod, []), f"non-code spec misclassified as test: {prod}")
+        self.assertTrue(_is_test_file("TestCalculator.java", []))
+        self.assertTrue(_is_test_file("OrderTestCase.java", []))
+        cargo_out = (
+            "test result: ok. 7 passed; 0 failed; 0 ignored;\n"
+            "test result: ok. 3 passed; 0 failed; 0 ignored;\n"
+            "   Doc-tests demo\n"
+            "test result: ok. 0 passed; 0 failed; 0 ignored;\n"
+        )
+        self.assertEqual(count_tests(cargo_out), 10)
+
+    def test_action_sticky_comment_requires_bot_author_and_closes_streams(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        act = (root / ".github" / "actions" / "hermes-verify" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn('"Bot"', act)
+        self.assertIn("with urllib.request.urlopen(", act)
+
+    def test_decision_slugifies_approval_id_and_cleans_up_kept_worktrees(self) -> None:
+        import sys
+        from hermes.approvals.decision import approve_and_merge_task
+
+        repo = self.tmp / "keep_wt_repo"
+        repo.mkdir()
+        (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        (repo / "test_calc.py").write_text(
+            "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self): self.assertEqual(add(2, 3), 5)\n",
+            encoding="utf-8",
+        )
+        (repo / ".gitignore").write_text(".hermes/\n", encoding="utf-8")
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", "init")
+
+        fix = self.tmp / "fix_keep.py"
+        fix.write_text("from pathlib import Path\nPath('calc.py').write_text('def add(a, b):\\n    return a + b\\n')\n", encoding="utf-8")
+        ont = repo / ".hermes" / "ontology.jsonl"
+        led = repo / ".hermes" / "runs.jsonl"
+
+        # Deferred run with --keep-worktree leaves linked worktree on disk
+        c1, out1, _ = _run_cli([
+            "run", "Keep wt discard", "--repo", str(repo), "--exec", f"{sys.executable} {fix}",
+            "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+            "--sandbox", "off", "--approve", "no", "--keep-worktree",
+            "--ledger", str(led), "--ontology", str(ont), "--json",
+        ])
+        self.assertEqual(c1, 0, out1)
+        r1 = json.loads(out1)
+
+        # Discarding a kept-worktree branch must succeed (remove linked worktree + branch)
+        cd, outd, _ = _run_cli([
+            "discard", r1["task_id"], "--repo", str(repo), "--ledger", str(led), "--ontology", str(ont), "--json",
+        ])
+        self.assertEqual(cd, 0, outd)
+
+        # Second kept-worktree run approved via "Ops Console" source_label must slugify approval_id and clean worktree
+        c2, out2, _ = _run_cli([
+            "run", "Keep wt approve", "--repo", str(repo), "--exec", f"{sys.executable} {fix}",
+            "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+            "--sandbox", "off", "--approve", "no", "--keep-worktree",
+            "--ledger", str(led), "--ontology", str(ont), "--json",
+        ])
+        self.assertEqual(c2, 0, out2)
+        r2 = json.loads(out2)
+        res = approve_and_merge_task(repo, ont, led, r2["task_id"], actor="operator", source_label="Ops Console")
+        self.assertNotIn(" ", res["approval_id"])
+        self.assertTrue(res["approval_id"].startswith("approval:ops-console-"))
+        wt_list = _git(repo, "worktree", "list", "--porcelain").stdout
+        self.assertNotIn(r2["branch"], wt_list)
+
+    def test_agent_retry_injects_failure_packet_records_attempt_lineage_and_never_retries_secrets(self) -> None:
+        import sys
+        from unittest.mock import patch
+        from hermes.adapters.base import AdapterResult
+
+        repo = self.tmp / "agent_retry_repo"
+        repo.mkdir()
+        (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8")
+        (repo / "test_calc.py").write_text(
+            "import unittest\nfrom calc import add\nclass T(unittest.TestCase):\n    def test_add(self): self.assertEqual(add(2, 3), 5)\n",
+            encoding="utf-8",
+        )
+        (repo / ".gitignore").write_text(".hermes/\n", encoding="utf-8")
+        _git(repo, "init", "-q", "-b", "main")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-qm", "init")
+        ont = repo / ".hermes" / "ontology.jsonl"
+        led = repo / ".hermes" / "runs.jsonl"
+
+        seen_prompts: list[str] = []
+
+        def fake_agent(argv, *, cwd, agent="exec", timeout=300, sandbox_mode=None):
+            seen_prompts.append(" ".join(argv))
+            if len(seen_prompts) == 1:
+                (Path(cwd) / "calc.py").write_text("def add(a, b):\n    return a * b\n", encoding="utf-8")
+            else:
+                (Path(cwd) / "calc.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+            return AdapterResult(agent=agent, ok=True, exit_code=0, stdout="", stderr="", duration_ms=1.0, sandbox_backend="none", command=list(argv))
+
+        with patch("hermes.cli.run_cmd.run_confined_subprocess", side_effect=fake_agent):
+            c, out, _ = _run_cli([
+                "run", "Fix add bug", "--repo", str(repo), "--agent", "claude",
+                "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+                "--sandbox", "off", "--approve", "no", "--max-retries", "2",
+                "--ledger", str(led), "--ontology", str(ont), "--json",
+            ])
+        self.assertEqual(c, 0, out)
+        res = json.loads(out)
+        self.assertEqual(res["attempts"], 2)
+        self.assertEqual(len(seen_prompts), 2)
+        self.assertIn("Prior Attempt Failure Tail", seen_prompts[1])
+        # Ontology links intermediate attempt 1 to the same Task
+        graph = OntologyStore(ont).lineage(f"task:{res['task_id']}")
+        ids = {o["object_id"] for o in graph["objects"]}
+        self.assertIn(f"agent-run:{res['task_id']}:a1", ids)
+
+        # Secret leakage MUST NOT be retried even with --max-retries 2
+        leak_calls = 0
+        aws_key = "AKIA" + "IOSFODNN7EXAMPLE"
+
+        def leak_agent(argv, *, cwd, agent="exec", timeout=300, sandbox_mode=None):
+            nonlocal leak_calls
+            leak_calls += 1
+            (Path(cwd) / "calc.py").write_text(f"TOKEN = '{aws_key}'\ndef add(a, b):\n    return a + b\n", encoding="utf-8")
+            return AdapterResult(agent=agent, ok=True, exit_code=0, stdout="", stderr="", duration_ms=1.0, sandbox_backend="none", command=list(argv))
+
+        with patch("hermes.cli.run_cmd.run_confined_subprocess", side_effect=leak_agent):
+            c_l, out_l, _ = _run_cli([
+                "run", "Fix add with leak", "--repo", str(repo), "--agent", "claude",
+                "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+                "--sandbox", "off", "--approve", "no", "--max-retries", "2",
+                "--ledger", str(led), "--ontology", str(ont), "--json",
+            ])
+        self.assertEqual(c_l, 1)
+        self.assertEqual(leak_calls, 1)
+        self.assertEqual(json.loads(out_l)["attempts"], 1)
+
+    def test_verify_report_file_write_error_warns_on_stderr_not_stdout(self) -> None:
+        import sys
+
+        repo, base_sha, _ = _make_verified_repo(self.tmp, "warn_stderr")
+        _git(repo, "checkout", "-q", "hermes/exec-run-t1-a1")
+        # Pass an existing directory as --report-file to force OSError on write
+        bad_target = self.tmp / "is_a_dir"
+        bad_target.mkdir()
+        code, stdout, stderr = _run_cli([
+            "verify", "--repo", str(repo), "--base", base_sha,
+            "--check", f"{sys.executable} -m unittest discover -s . -p test_*.py",
+            "--sandbox", "off", "--json", "--report-file", str(bad_target),
+        ])
+        self.assertEqual(code, 0)
+        parsed = json.loads(stdout)  # stdout must remain valid JSON!
+        self.assertTrue(parsed["passed"])
+        self.assertIn("Warning:", stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,9 @@ One request goes in. Hermes picks the agent and the device, holds anything conse
 ![SQLite](https://img.shields.io/badge/State-SQLite%20WAL%20%2B%20FTS5-0b1727?logo=sqlite&logoColor=white)
 ![Network](https://img.shields.io/badge/Network-Tailscale%20only-0b1727?logo=tailscale&logoColor=white)
 
-![Architecture: an iPhone or desktop operator sends a request to a local-first coordinator. A policy gate routes approved work to a selected project device. A durable record holds approvals, jobs and results for the operator.](docs/architecture.svg)
+![Hermes target architecture: request, authorize, delegate, execute, verify, approve and deliver, with a module map and unified storage.](docs/media/hermes-architecture.png)
+
+**Target architecture · illustrative execution lifecycle.** [Watch the 22-second walkthrough](docs/media/hermes-architecture-walkthrough.mp4) · [Original deployment diagram](docs/architecture.svg). Not a live run or proof of deployed capabilities.
 
 [Example run](docs/walkthrough.md) · [Architecture](docs/architecture.md) · [Hermes v2 spec](docs/hermes-agent-v2.md) · [Decisions](adrs/README.md) · [Runbooks](runbooks/README.md) · [Roadmap](ROADMAP.md)
 

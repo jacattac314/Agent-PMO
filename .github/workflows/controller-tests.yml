@@ -45,3 +45,9 @@ jobs:
           print(ran["sandbox_backend"], ran["duration_ms"], "ms", ran["output"], sep="\n")
           sys.exit(ran["exit_code"])
           EOF
+      - name: Independently repeat the controlled acceptance fixtures
+        env:
+          HERMES_DISABLE_LOCAL_PROBE: "1"
+        run: |
+          sha="$(git rev-parse HEAD)"
+          python3 -m acceptance.certification --repo . --candidate "$sha" --trusted-fixtures "$sha"

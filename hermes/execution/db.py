@@ -560,6 +560,7 @@ class ControllerDB:
         conversation_id: str | None = None,
         trace_events: list[dict[str, Any]] | None = None,
         error: str | None = None,
+        environment_blocked: bool = False,
         now_ts: float | None = None,
     ) -> dict[str, Any]:
         ts = float(now_ts if now_ts is not None else time.time())
@@ -590,6 +591,8 @@ class ControllerDB:
                 )
             elif evidence_gate_passed:
                 raise TransitionConflict("A failed or interrupted run cannot pass the evidence gate")
+            if environment_blocked and (status != "interrupted" or test_count != 0 or test_exit_code != 127):
+                raise TransitionConflict("Environmental pause requires an interrupted, unexecuted test")
             conn.execute(
                 """
                 UPDATE executions
@@ -634,6 +637,16 @@ class ControllerDB:
                     WHERE id = ?
                     """,
                     (commit_sha, conversation_id, now_iso(), task["id"]),
+                )
+            if environment_blocked:
+                history = json.loads(task["strategy_history_json"] or "[]")
+                if history and history[-1] == run["strategy"]:
+                    history.pop()
+                conn.execute(
+                    """UPDATE tasks SET status = 'queued', last_error = ?,
+                       strategy_history_json = ?, agent_conversation_id = NULL, updated_at = ?
+                       WHERE id = ?""",
+                    (error, json.dumps(history), now_iso(), task["id"]),
                 )
             row = conn.execute("SELECT * FROM executions WHERE run_id = ?", (run_id,)).fetchone()
             return self._row_to_execution(row)

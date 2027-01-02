@@ -37,6 +37,7 @@ class TestExecutionResult:
     summary: str
     output: str
     command: str
+    environment_blocked: bool = False
 
 
 @dataclass
@@ -117,6 +118,7 @@ def run_regression_tests(worktree_dir: Path, test_command: str, *, timeout: int 
             summary=f"Failed to launch test command: {exc}",
             output=str(exc),
             command=cmd_str,
+            environment_blocked=isinstance(exc, SandboxUnavailableError),
         )
     finally:
         if settings is not None:

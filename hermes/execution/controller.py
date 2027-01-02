@@ -22,6 +22,7 @@ from .evidence import (
     run_regression_tests,
 )
 from .policy import check_task_authorization
+from .preflight import probe_execution_sandbox
 from .watchdog import DEFAULT_STALL_TIMEOUT_SECONDS, ExecutionWatchdog
 from .worktrees import (
     WorktreeSpec,
@@ -261,9 +262,6 @@ class HermesExecutionController:
             if next_conv_id and next_conv_id != prior_conv_id:
                 self.db.update_task(task["id"], expected_attempt=attempt_no, agent_conversation_id=next_conv_id)
 
-            if pending_correctives:
-                self.db.mark_corrective_actions(task["id"], "consumed", expected_attempt=attempt_no)
-
             # Independently execute real regression tests inside the isolated worktree
             test_res = run_regression_tests(spec.worktree_dir, task["test_command"], timeout=timeout)
             changed_files, _ = inspect_worktree_diff(spec)
@@ -282,6 +280,19 @@ class HermesExecutionController:
                         self.db.touch_execution_heartbeat(run_id)
                         original_res = run_regression_tests(spec.worktree_dir, task["test_command"], timeout=timeout)
             self.db.touch_execution_heartbeat(run_id)
+
+            blocked_check = next((r for r in (test_res, original_res)
+                                  if r is not None and r.environment_blocked), None)
+            if blocked_check is not None:
+                self.db.finish_execution(
+                    run_id, status="interrupted", test_exit_code=127, test_count=0,
+                    test_summary=blocked_check.summary, error=blocked_check.summary,
+                    evidence_reasons=[blocked_check.summary], environment_blocked=True,
+                )
+                return {"task": self.db.get_task(task["id"]), "verified": False,
+                        "blocked_environment": True, "reason": blocked_check.summary}
+            if pending_correctives:
+                self.db.mark_corrective_actions(task["id"], "consumed", expected_attempt=attempt_no)
 
             effective_review_fn = self.review_fn
             req_reviewer = (task.get("reviewer_agent") or "").strip().lower()
@@ -406,6 +417,19 @@ class HermesExecutionController:
         """Run one watchdog sweep and execute the next eligible queued task through its bounded AEIL loop."""
         self.db.record_controller_heartbeat(status="running", note="Executing tick")
         wd = self.watchdog.sweep()
+        # A missing sandbox is a host blocker, not a failed coding attempt.
+        # Do not claim a task or consume corrective actions until it can run.
+        candidate = self.db.get_task(task_id) if task_id else next(
+            iter(self.db.list_tasks(status="queued", limit=1)), None
+        )
+        if not candidate or candidate["status"] != "queued" or not candidate["approved"]:
+            self.db.record_controller_heartbeat(status="idle", note="No queued tasks")
+            return {"status": "idle", "watchdog": wd, "attempts": []}
+        readiness = probe_execution_sandbox()
+        if not readiness["ready"]:
+            self.db.record_controller_heartbeat(status="idle", note=readiness["reason"])
+            return {"status": "blocked_environment", "task": candidate,
+                    "readiness": readiness, "watchdog": wd, "attempts": []}
         claimed = self.db.claim_next_queued_task(task_id=task_id)
         if claimed is None:
             self.db.record_controller_heartbeat(status="idle", note="No queued tasks")
@@ -419,8 +443,18 @@ class HermesExecutionController:
             except Exception as exc:  # noqa: BLE001 - recorded on the task
                 res = self._record_crash(current, exc)
             attempts.append(res)
+            if res.get("blocked_environment"):
+                self.db.record_controller_heartbeat(status="idle", note=res["reason"])
+                return {"status": "blocked_environment", "task": res["task"],
+                        "readiness": {"ready": False, "reason": res["reason"]},
+                        "watchdog": wd, "attempts": attempts}
             if not run_corrective_loop or not res.get("retry_scheduled"):
                 break
+            readiness = probe_execution_sandbox()
+            if not readiness["ready"]:
+                self.db.record_controller_heartbeat(status="idle", note=readiness["reason"])
+                return {"status": "blocked_environment", "task": self.db.get_task(claimed["id"]),
+                        "readiness": readiness, "watchdog": wd, "attempts": attempts}
             current = self.db.claim_next_queued_task(task_id=claimed["id"])
 
         final_task = self.db.get_task(claimed["id"])

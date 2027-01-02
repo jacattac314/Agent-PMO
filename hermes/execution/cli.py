@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "tick":
         ctrl = HermesExecutionController(db)
         res = ctrl.run_once(task_id=args.task_id)
-        print(json.dumps({"status": res["status"], "task": res.get("task"), "watchdog": res["watchdog"]}, indent=2, default=str))
+        print(json.dumps({"status": res["status"], "task": res.get("task"), "watchdog": res["watchdog"], "readiness": res.get("readiness")}, indent=2, default=str))
         return 0
 
     if args.cmd == "start":

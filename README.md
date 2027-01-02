@@ -25,6 +25,8 @@ Hermes is designed to turn an objective into delegated work, independently verif
 | Owner-reported local implementation | Control plane, mobile PWA, security, agent routing and heartbeat pilot |
 | Roadmap | Durable execution history, independent evidence collection, distributed execution and supervisor feedback |
 
+**Benchmark tracking:** [Current metrics, independent certification and comparison protocol](docs/benchmarks.md). Live comparative performance is not yet measured.
+
 **Start here:** [Workforce and execution roadmap](docs/architecture/WORKFORCE-AND-EXECUTION-ROADMAP.md) · [System architecture](docs/architecture/HERMES-SYSTEM.md) · [Assurance architecture](docs/architecture/EAC-AEIL.md)
 
 ## The problem

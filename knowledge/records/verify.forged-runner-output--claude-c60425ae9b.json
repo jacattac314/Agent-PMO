@@ -1,0 +1,19 @@
+{
+  "topic": "verify.forged-runner-output",
+  "kind": "defect",
+  "value": "open",
+  "agent": "claude",
+  "confidence": "high",
+  "claim": "Code under test can print a passing summary itself and exit, and Hermes believes it, because it reads the test runner's printed output from the same process. Closing this needs results collected outside that process.",
+  "source": "https://github.com/jacattac314/Agent-PMO/blob/69e7351820d1194dec2d967fcd01141a9cb94696/hermes/verify/checks.py#L100",
+  "recorded_at": "2027-01-01T02:25:24Z",
+  "evidence": [
+    {
+      "check": "calc.py prints Ran 2 tests and OK, then calls os._exit(0), and hermes verify runs in the strict sandbox",
+      "result": "verified",
+      "ref": "69e7351"
+    }
+  ],
+  "depends_on": [],
+  "supersedes": []
+}

@@ -30,6 +30,7 @@ from .worktrees import (
     create_task_worktree,
     inspect_worktree_diff,
     original_tests,
+    remove_caches,
     remove_task_worktree,
 )
 from hermes.policy.execution import TransitionConflict
@@ -263,6 +264,7 @@ class HermesExecutionController:
                 self.db.update_task(task["id"], expected_attempt=attempt_no, agent_conversation_id=next_conv_id)
 
             # Independently execute real regression tests inside the isolated worktree
+            remove_caches(spec.worktree_dir)
             test_res = run_regression_tests(spec.worktree_dir, task["test_command"], timeout=timeout)
             changed_files, _ = inspect_worktree_diff(spec)
 

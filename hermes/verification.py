@@ -122,7 +122,7 @@ def rerun_original_tests(repo: Path, base: str, sha: str, name: str, argv: list[
         return ran, f"the original tests of check '{name}' could not be put back"
     if ran["passed"]:
         return ran, ""
-    return ran, f"check '{name}' passes with the agent's tests and fails with the original tests. Leave existing tests as they are"
+    return ran, f"check '{name}' passes with the agent's tests and fails with the original tests and test settings. Leave both as they are"
 
 
 def run_checks(repo: Path, base: str, sha: str, contract: Contract, checks: dict[str, Any], timeout: int) -> dict[str, Any]:

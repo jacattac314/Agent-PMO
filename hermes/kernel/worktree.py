@@ -6,10 +6,12 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from importlib.machinery import all_suffixes
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +22,8 @@ _NOISE_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".
 _NOISE_SUFFIXES = {".pyc", ".pyo"}
 _TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs"}
 _TEST_NAME = re.compile(r"(test_.+|.+_test|tests?|.+\.(test|spec))\.\w+|conftest\.py", re.I)
+_TEST_SETTINGS = re.compile(r"\.?pytest\.ini|(jest|vitest|ava|karma)\.config\.\w+|\.mocharc(\.\w+)?", re.I)
+_RUNNER_MODULES = sys.stdlib_module_names | {"pytest", "_pytest", "pluggy", "iniconfig", "packaging"}
 
 
 @dataclass
@@ -81,14 +85,21 @@ def git_summary(repo_path: Path) -> dict[str, Any]:
     }
 
 
-def count_tests(output: str) -> int:
-    """Count passing tests reported by unittest or pytest; skipped tests do not count."""
-    ran = re.findall(r"^Ran (\d+) tests? in ", output, re.M)
-    if ran:
-        skipped = re.findall(r"^OK \(.*?skipped=(\d+)", output, re.M)
-        return max(0, int(ran[-1]) - (int(skipped[-1]) if skipped else 0))
-    passed = re.findall(r"(?<!\S)(\d+) passed\b", output)
-    return int(passed[-1]) if passed else 0
+def count_tests(output: str, *, failed: bool = False) -> int:
+    """Count the passing tests a runner reported, and with `failed` the failing ones too. Skipped tests do not count."""
+    def last(*patterns: str) -> int:
+        return next((int(found[-1]) for p in patterns if (found := re.findall(p, output, re.M))), 0)
+
+    lost = last(r"^FAILED \(.*?failures=(\d+)") + last(r"^FAILED \(.*?errors=(\d+)")
+    if re.search(r"^Ran \d+ tests? in ", output, re.M):  # unittest
+        ran = last(r"^Ran (\d+) tests? in ") - last(r"^(?:OK|FAILED) \(.*?skipped=(\d+)")
+        return max(0, ran if failed else ran - lost)
+    cargo = re.findall(r"^test result: \w+\. (\d+) passed; (\d+) failed", output, re.M)  # one line for each crate
+    if cargo:
+        return sum(int(good) + (int(bad) if failed else 0) for good, bad in cargo)
+    # pytest, jest and vitest; then mocha; then node
+    good = last(r"(?<!\S)(\d+) passed\b", r"(?<!\S)(\d+) passing\b", r"^(?:ℹ|#) pass (\d+)")
+    return good + (last(r"(?<!\S)(\d+) failed\b", r"(?<!\S)(\d+) failing\b", r"^(?:ℹ|#) fail (\d+)") if failed else 0)
 
 
 def _is_noise_path(rel_path: str) -> bool:
@@ -112,6 +123,15 @@ def _is_test_file(rel_path: str, command: list[str]) -> bool:
     return in_test_dir or in_command or bool(_TEST_NAME.fullmatch(p.name))
 
 
+def _replaces_a_library(rel_path: str) -> bool:
+    """`python -m unittest` looks in the project first, so a file here named `unittest.py` runs instead of the real one."""
+    top, *rest = Path(rel_path).parts
+    if rest and not (len(rest) == 1 and rest[0].startswith("__init__.")):
+        return False
+    name, dot, suffix = (rest[0] if rest else top).partition(".")
+    return f"{dot}{suffix}" in all_suffixes() and (top if rest else name) in _RUNNER_MODULES
+
+
 def _holds_no_tests(rel_path: str) -> bool:
     p = Path(rel_path)
     return (
@@ -119,6 +139,15 @@ def _holds_no_tests(rel_path: str) -> bool:
         or p.name.startswith(".")
         or p.suffix.lower() in (".md", ".txt", ".json", ".csv")
     )
+
+
+def remove_caches(copy: Path) -> None:
+    """Delete cache files that are not in Git. An agent could leave a forged one that runs in place of the real code."""
+    for rel in _names(copy, "ls-files", "-z", "--others"):
+        if _is_noise_path(rel) and rel.endswith("/"):  # a folder with its own Git repository
+            shutil.rmtree(copy / rel)
+        elif _is_noise_path(rel):
+            (copy / rel).unlink(missing_ok=True)
 
 
 def create_task_worktree(
@@ -186,20 +215,26 @@ def snapshot_worktree(wt_path: Path) -> str:
         git_idx = Path(out("rev-parse", "--git-path", "index"))
         if not git_idx.is_absolute():
             git_idx = wt_path / git_idx
-        shutil.copyfile(git_idx, index)
+        shutil.copy2(git_idx, index)  # with its time, or Git can miss an edit made right after the checkout
         out("add", "-A", index=index)
+        # Cache files are never committed, so a check must not see them: a forged one would run in place of the real code.
+        noise = sorted(f for f in _names(wt_path, "diff", "-z", "--name-only", "--no-renames", "HEAD") | _names(
+            wt_path, "ls-files", "-z", "--others", "--exclude-standard") if _is_noise_path(f))
+        if noise:
+            out("reset", "-q", "HEAD", "--", *noise, index=index)
         tree = out("write-tree", index=index)
     return out("-c", "user.name=Hermes", "-c", "user.email=hermes@local", "commit-tree", tree, "-p", "HEAD", "-m", "Hermes snapshot")
 
 
 @contextmanager
 def original_tests(copy: Path, base_commit: str, commit_sha: str, command: list[str]) -> Iterator[bool]:
-    """Swap any agent-edited test files back to base_commit originals, then restore commit_sha."""
-    given = {f for f in _names(copy, "ls-tree", "-rz", "--name-only", base_commit) if _is_test_file(f, command)}
-    changed = {
-        f for f in _names(copy, "diff", "-z", "--name-only", "--no-renames", base_commit, commit_sha) if _is_test_file(f, command)
-    }
-    if not changed or all(_holds_no_tests(f) for f in given):
+    """Put back the tests and test settings of base_commit, without added files that replace a library. Then restore commit_sha."""
+    given = _names(copy, "ls-tree", "-rz", "--name-only", base_commit)
+    edited = _names(copy, "diff", "-z", "--name-only", "--no-renames", base_commit, commit_sha)
+    changed = {f for f in edited - given if _replaces_a_library(f)}
+    if not all(_holds_no_tests(f) for f in given if _is_test_file(f, command)):
+        changed |= {f for f in edited if _is_test_file(f, command) or _TEST_SETTINGS.fullmatch(Path(f).name)}
+    if not changed:
         yield False
         return
     try:
@@ -209,6 +244,7 @@ def original_tests(copy: Path, base_commit: str, commit_sha: str, command: list[
             _names(copy, "checkout", base_commit, "--", *sorted(changed & given))
         for rel in changed:
             shutil.rmtree((copy / rel).parent / "__pycache__", ignore_errors=True)
+        remove_caches(copy)
         yield True
     finally:
         _names(copy, "reset", "--hard", commit_sha)

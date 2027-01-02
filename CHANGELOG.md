@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Seven review findings fixed:** the original tests must pass even if an agent changes them; stalls use up the retry limit; a task is not taken over while its tests run; one failing task no longer stops the loop; a failed commit keeps the work instead of deleting it; a job sent twice runs once; and hub jobs run in their project's folder.
 - An agent's reply no longer counts as verification, and heartbeat alerts are now sent.
 - Claude Code, Codex and the tests they write can no longer write, push or use the network outside their own copy. Antigravity and Gemini can plan and review but not edit. See [How agents stay in their copy](docs/execution-controller.md#how-agents-stay-in-their-copy).
+- **"Verified" means the tests ran:** broken code could pass if it exited before the tests, or if the agent added a fake `unittest.py`, a forged Python cache file, or settings that skip tests. Hermes now puts the original test settings back, ignores such files, and rejects a check that ran no tests or fewer than the project has. The approval prompt shows how many passed. An edit made within a second of the checkout is no longer left out of what is tested.
 - `GET /jobs` and `GET /approvals` need the operator token.
 - A merge also stops and keeps the work if a commit leaves changes out, if Git cannot read the project, or if the project does not contain the work afterwards. The hub answers 409 with the reason.
 - Hermes no longer hangs when it starts Codex with an open pipe as its input.

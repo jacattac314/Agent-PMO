@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import re
 import shutil
 import subprocess
 import tempfile
@@ -13,6 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from hermes.kernel.worktree import count_tests, remove_caches
 from hermes.policy import PolicyEngine
 from hermes.providers import clean_env
 from hermes.redaction import redact_text
@@ -59,16 +59,6 @@ def git_summary(repo_path: Path) -> dict[str, Any]:
         "dirty": bool(dirty_lines),
         "dirty_files": len(dirty_lines),
     }
-
-
-def count_tests(output: str) -> int:
-    """Passing tests reported by unittest or pytest. Skipped tests do not count."""
-    ran = re.findall(r"^Ran (\d+) tests? in ", output, re.M)
-    if ran:
-        skipped = re.findall(r"^OK \(.*?skipped=(\d+)", output, re.M)
-        return max(0, int(ran[-1]) - (int(skipped[-1]) if skipped else 0))
-    passed = re.findall(r"(?<!\S)(\d+) passed\b", output)
-    return int(passed[-1]) if passed else 0
 
 
 def _tail(text: str, max_chars: int) -> str:
@@ -205,7 +195,7 @@ def _snapshot(wt_path: Path) -> str:
 
     with tempfile.TemporaryDirectory(prefix="hermes-index-") as folder:
         index = Path(folder) / "index"
-        shutil.copyfile(wt_path / out("rev-parse", "--git-path", "index"), index)
+        shutil.copy2(wt_path / out("rev-parse", "--git-path", "index"), index)  # with its time, or Git can miss an edit made right after the checkout
         out("add", "-A", index=index)
         tree = out("write-tree", index=index)
     return out("-c", "user.name=Hermes", "-c", "user.email=hermes@local", "commit-tree", tree, "-p", "HEAD", "-m", "Hermes snapshot")
@@ -280,6 +270,7 @@ class WorktreeManager:
         diff_proc = _run_git(wt_path, "diff", "--stat", wt["base_branch"])
         status_proc = _run_git(wt_path, "status", "--short")
         diff_text = "\n".join(p for p in (diff_proc.stdout.strip(), status_proc.stdout.strip()) if p)
+        remove_caches(wt_path)
         evidence = run_trusted_checks(wt_path, check_commands, sandbox_mode=sandbox_mode)
         if evidence["passed"]:
             self._check_original_tests(wt, check_commands, evidence, sandbox_mode)
@@ -313,6 +304,7 @@ class WorktreeManager:
     def _check_original_tests(wt: dict[str, Any], commands: list[list[str]], evidence: dict[str, Any], sandbox_mode: str | None) -> None:
         """Passing is not enough if the agent changed the tests: the ones it was given must pass on its code too."""
         from hermes.verification import git_out, rerun_original_tests
+        from hermes.verify.checks import missing_tests
 
         wt_path, problems = Path(wt["path"]), []
         try:
@@ -321,10 +313,11 @@ class WorktreeManager:
         except (OSError, RuntimeError) as exc:
             evidence.update(passed=False, reason=f"the original tests could not be put back: {redact_text(str(exc))[:300]}")
             return
-        for command in commands:
+        for command, first in zip(commands, list(evidence["checks"])):
             ran, problem = rerun_original_tests(wt_path, base, sha, " ".join(command), command, sandbox_mode=sandbox_mode)
             if ran:
                 evidence["checks"].append({**ran, "command": f"{ran['command']} (original tests)"})
+            problem = problem or missing_tests(wt_path, base, sha, command, ran or first, sandbox_mode=sandbox_mode)
             if problem:
                 problems.append(problem)
         evidence["total_count"] = len(evidence["checks"])

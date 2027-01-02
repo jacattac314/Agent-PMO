@@ -46,6 +46,7 @@ def request_cli_approval(
     mode: str,
     worktree_branch: str,
     diff_stat: str,
+    tests_run: int | None = None,
     actor: str = "operator",
     input_fn: Callable[[str], str] | None = None,
 ) -> ApprovalDecision:
@@ -67,6 +68,9 @@ def request_cli_approval(
 
     ask = input_fn or (lambda prompt: input(prompt) if sys.stdin.isatty() else "n")
     summary = diff_stat or "(no diff stat)"
+    if tests_run is not None:
+        seen = f"{tests_run} test{'s' if tests_run != 1 else ''} passed" if tests_run else "no tests were counted, so read the change closely"
+        summary = f"{summary}\nChecks: {seen}"
     answer = ask(f"\nApprove & Merge {worktree_branch}?\n{summary}\nType 'yes' to merge [y/N]: ").strip().lower()
     if answer in ("y", "yes"):
         return ApprovalDecision(approved=True, actor=actor, approval_id=decision_id, reason="operator confirmed at prompt")

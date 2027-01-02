@@ -260,7 +260,7 @@ def run_task_command(
                 payload_den["warnings"] = warnings
             return _emit(payload_den, as_json, 1)
 
-        approval = request_cli_approval(mode=eff_approve, worktree_branch=spec.branch_name, diff_stat=diff_stat)
+        approval = request_cli_approval(mode=eff_approve, worktree_branch=spec.branch_name, diff_stat=diff_stat, tests_run=verification.tests_run)
         action_dec = evaluate_action(
             ActionProposal(
                 action_type="ApproveAndMerge",

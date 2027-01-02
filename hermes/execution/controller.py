@@ -23,6 +23,7 @@ from .evidence import (
 )
 from .policy import check_task_authorization
 from .preflight import probe_execution_sandbox
+from .provenance import dispatch_context
 from .watchdog import DEFAULT_STALL_TIMEOUT_SECONDS, ExecutionWatchdog
 from .worktrees import (
     WorktreeSpec,
@@ -243,6 +244,14 @@ class HermesExecutionController:
                 "effort": effort,
                 "heartbeat": lambda pid=None: self.db.touch_execution_heartbeat(run_id, worker_pid=pid),
             }
+
+            self.db.record_dispatch_context(run_id, dispatch_context(
+                agent=agent, strategy=strategy, effort=effort, timeout=timeout,
+                reviewer=task["reviewer_agent"], automatic_auditor=self.use_agy_auditor,
+                shared_server=self.use_agy_shared_server, injected_executor=self.agent_executor is not None,
+                resumed=bool(prior_conv_id), base_commit=spec.base_commit,
+                prompt=prompt, test_command=task["test_command"],
+            ))
 
             if self.agent_executor is not None:
                 agent_res = self.agent_executor(agent, prompt, spec.worktree_dir, context)

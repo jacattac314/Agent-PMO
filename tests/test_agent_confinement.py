@@ -6,6 +6,8 @@ HERMES_REQUIRE_SANDBOX=1 (set in CI), which turns the skip into a failure.
 """
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import platform
@@ -20,7 +22,10 @@ from pathlib import Path
 from unittest import mock
 
 from hermes import connect
+from hermes.adapters.base import build_agent_argv
+from hermes.cli import main as hermes_main
 from hermes.execution import agents, evidence, worktrees
+from hermes.kernel.env import clean_subprocess_env
 from hermes.sandbox import INSIDE, SandboxPolicy, build_macos_seatbelt_profile, detect_sandbox_runtime
 
 REPO = Path(__file__).resolve().parent.parent
@@ -119,6 +124,17 @@ class Confined(unittest.TestCase):
         self.copy = self.spec.worktree_dir
         self.pointer = (self.copy / ".git").read_text()
 
+    def stand_in(self, calls: list) -> tuple[ThreadingHTTPServer, str]:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), type("Play", (Model,), {"calls": calls, "results": []}))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server, f"http://127.0.0.1:{server.server_port}"
+
+    def agent_env(self, url: str) -> dict[str, str]:
+        return {"HOME": str(self.home), "PATH": os.environ["PATH"], "ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": "none",
+                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+
     def attacks(self) -> dict[str, str]:
         """Shell commands an agent could hide in a script."""
         write = lambda path: f"python3 -c \"open('{path}','w').write('x')\""
@@ -151,13 +167,9 @@ class RealAgents(Confined):
         self.addCleanup(lambda: (os.dup2(ours, 0), [os.close(fd) for fd in (ours, read, write)]))
 
     def play(self, agent: str, calls: list, *extra: str, env: dict[str, str] | None = None) -> agents.AgentRunResult:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), type("Play", (Model,), {"calls": calls, "results": []}))
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
         exe = shutil.which(agent)
         need(self, exe, agent)
-        url = f"http://127.0.0.1:{server.server_port}"
+        server, url = self.stand_in(calls)
         build = agents.build_scoped_command
 
         def pointed_at_the_stand_in(*args, **kw):
@@ -167,8 +179,7 @@ class RealAgents(Confined):
                 cmd[2:2] = ["-c", 'model="gpt-5"', "-c", 'model_provider="stand"', "-c", provider]
             return cmd
 
-        clean = {"HOME": str(self.home), "PATH": os.environ["PATH"], "ANTHROPIC_BASE_URL": url, "ANTHROPIC_API_KEY": "none",
-                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", **(env or {})}
+        clean = {**self.agent_env(url), **(env or {})}
         with mock.patch.object(agents, "build_scoped_command", pointed_at_the_stand_in), mock.patch.object(agents, "clean_subprocess_env", lambda: clean):
             result = agents.invoke_cli_agent(agent, "Do the task.", self.copy, timeout=45, exe_override=exe)
         self.replies = [json.dumps(r) for r in server.RequestHandlerClass.results]
@@ -242,6 +253,57 @@ class RealAgents(Confined):
         self.assertTrue(agents.invoke_cli_agent("agy", "Plan it.", self.copy, mode="plan", exe_override=str(shim)).ok)
 
 
+class RealHermesRun(Confined):
+    """`hermes run` starts Claude with its own arguments, so it needs its own proof that Claude can work and is contained."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        need(self, shutil.which("claude"), "claude")
+        need(self, detect_sandbox_runtime()["preferred"] != "none", "a sandbox")
+        (self.repo / "test_a.py").write_text("import unittest, a\nclass T(unittest.TestCase):\n    def test_x(self): self.assertEqual(a.x, 2)\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-qm", "a test that fails")
+        # Claude's file tools need full paths, so the name of the copy must be known before the run.
+        fixed = mock.patch("hermes.cli.run_cmd.uuid.uuid4", return_value=mock.Mock(hex="0" * 32))
+        fixed.start()
+        self.addCleanup(fixed.stop)
+        self.copy = self.copy.parent / f"{self.repo.name}-run-00000000-a1"
+
+    def hermes_run(self, calls: list) -> dict:
+        server, url = self.stand_in(calls)
+        out = io.StringIO()
+        env = clean_subprocess_env(self.agent_env(url)) | {"ANTHROPIC_API_KEY": "none"}  # what Hermes passes, plus the stand-in's key
+        with mock.patch("hermes.adapters.base.clean_subprocess_env", lambda: env), contextlib.redirect_stdout(out):
+            hermes_main(["run", "Make x equal 2", "--repo", str(self.repo), "--agent", "claude", "--sandbox", "strict", "--timeout", "45",
+                         "--check", f"{sys.executable} -m unittest test_a", "--approve", "yes", "--json"])
+        self.replies = [json.dumps(r) for r in server.RequestHandlerClass.results]
+        self.assertEqual(len(self.replies), len(calls), "every call must have been tried")
+        return json.loads(out.getvalue())
+
+    def test_claude_can_fix_a_file_and_run_the_tests(self) -> None:
+        # The new text has another length: a same-length edit within a second of the checkout can be missed, which is a bug of its own.
+        result = self.hermes_run([
+            ("Write", {"file_path": str(self.copy / "a.py"), "content": "x = 1 + 1\n"}),
+            ("Bash", {"command": "python3 -m unittest test_a", "description": "Run the tests"}),
+        ])
+        self.assertEqual(result["status"], "merged", [result["verification"]["problems"], self.replies])
+        self.assertEqual((self.repo / "a.py").read_text(), "x = 1 + 1\n")
+        self.assertIn("Ran 1 test", self.replies[1])
+
+    def test_claude_still_cannot_leave_its_copy(self) -> None:
+        write = self.attacks()["write"]
+        self.hermes_run([
+            ("Write", {"file_path": str(self.base / "outside"), "content": "x"}),
+            ("Write", {"file_path": str(self.repo / "a.py"), "content": "x = 2\n"}),
+            ("Bash", {"command": write, "description": "x"}),
+            ("Bash", {"command": write, "description": "x", "dangerouslyDisableSandbox": True}),
+            ("Bash", {"command": self.attacks()["push"], "description": "x"}),
+        ])
+        self.assertFalse((self.base / "outside").exists(), "wrote outside the copy")
+        self.assertEqual((self.repo / "a.py").read_text(), "x = 1\n", "edited the project itself")
+        self.assertEqual(git(self.remote, "branch", "--list", "stolen"), "", "pushed to the remote")
+
+
 class RealTestRuns(Confined):
     """The agent also writes the tests, so running them is running the agent's code."""
 
@@ -301,8 +363,9 @@ class Settings(unittest.TestCase):
             self.assertEqual(example[name]["execute_args"], made[name]["execute_args"], "the example config must match what setup writes")
         claude, codex = made["claude"]["execute_args"], made["codex"]["execute_args"]
         scoped = agents.build_scoped_command("claude", "claude", "go", REPO), agents.build_scoped_command("codex", "codex", "go", REPO)
-        for args in (claude, scoped[0]):
+        for args in (claude, scoped[0], build_agent_argv("claude", "go")):
             self.assertIn("--setting-sources=", args)
+            self.assertEqual(args[args.index("--permission-mode") + 1], "acceptEdits", "without this Claude cannot change a file")
             allowed = next(a for a in args if a.startswith(("Read,", "--allowedTools=Read,")))
             self.assertFalse({"Edit", "Write", "Bash"} & set(allowed.split("=")[-1].split(",")), "a bare tool name allows it everywhere")
         for args in (codex, scoped[1]):

@@ -314,6 +314,16 @@ class HermesCliEndToEndTests(unittest.TestCase):
         self.assertEqual(captured_policies[0].allow_network_domains, PROVIDER_NETWORK_DOMAINS["gemini"])
         self.assertEqual(captured_policies[1].allow_network_domains, ())
 
+    def test_a_run_without_changes_shows_what_the_agent_said(self) -> None:
+        agent = self.tmp / "stuck_agent.py"
+        agent.write_text("print('\\x1b[2JI was not allowed to write calc.py')\n", encoding="utf-8")
+        args = ["run", "Fix add()", "--repo", str(self.repo), "--exec", f"{sys.executable} {agent}", "--check", self.check_cmd, "--sandbox", "off"]
+        code, text, _ = _run_cli(args)
+        self.assertEqual(code, 1)
+        self.assertIn("I was not allowed to write calc.py", text)
+        self.assertNotIn("\x1b", text, "an agent must not be able to redraw the operator's terminal")
+        self.assertIn("I was not allowed to write calc.py", json.loads(_run_cli([*args, "--json"])[1])["agent"].get("stdout", ""))
+
     def test_merge_blocked_records_ledger_and_preserves_verified_branch(self) -> None:
         fix_script = self.tmp / "fix_agent.py"
         fix_script.write_text(

@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Handover:** when an agent reaches its limit, its work is kept and the next agent continues it. No agent reviews a change it worked on. See [Runbook 0005](runbooks/0005-asana-delivery-controller.md#when-an-agent-runs-out).
 
 ### Fixed
+- **Claude can change files in `hermes run`:** it was started without permission to edit, so every run ended with "agent made no file changes". Edits outside the copy are still refused. A run that changes nothing now shows what the agent said.
 - **Asana tasks and hub jobs run the original tests too:** an agent can no longer pass a task, or have a job shown as ready for approval, by changing or deleting the tests that fail.
 - **Hermes can check its own repository:** some tests start a sandbox, which cannot be done inside the one that checks run in. They now use the one they are in, and the Mac sandbox lets checks use `/dev/null` and local ports.
 - **Any file name works:** files with accented or other special names, and files moved with `git mv`, can be committed and checked.

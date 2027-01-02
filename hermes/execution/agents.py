@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from hermes.adapters.base import CLAUDE_ALLOWED_TOOLS, CLAUDE_DISALLOWED_TOOLS
 from hermes.sandbox import CLAUDE_CONFINED, CODEX_CONFINED
 
 from .policy import FORBIDDEN_CLI_FLAGS, clean_subprocess_env
@@ -62,31 +63,6 @@ AUDIT_VERDICT_JSON_SCHEMA = json.dumps(
         },
     },
     separators=(",", ":"),
-)
-
-# `acceptEdits` already allows edits inside the copy. Naming Edit or Write here would allow them everywhere.
-CLAUDE_ALLOWED_TOOLS = ",".join(
-    [
-        "Read",
-        "Glob",
-        "Grep",
-        "Bash(python3 *)",
-        "Bash(pytest *)",
-        "Bash(node *)",
-        "Bash(git status*)",
-        "Bash(git diff*)",
-    ]
-)
-
-CLAUDE_DISALLOWED_TOOLS = ",".join(
-    [
-        "Bash(rm -rf *)",
-        "Bash(sudo *)",
-        "Bash(osascript *)",
-        "Bash(git push *)",
-        "Bash(git reset --hard*)",
-        "Bash(launchctl *)",
-    ]
 )
 
 

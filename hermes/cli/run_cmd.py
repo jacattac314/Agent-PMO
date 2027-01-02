@@ -230,7 +230,8 @@ def run_task_command(
             return _emit(payload_rej, as_json, 1)
 
         try:
-            commit_sha = commit_worktree_changes(spec, f"Hermes verified task {task_id}: {task[:72]}")
+            verified_commit_sha = commit_worktree_changes(spec, f"Hermes verified task {task_id}: {task[:72]}")
+            commit_sha = verified_commit_sha
         except Exception as exc:
             preserve_branch = True
             return _emit({"task_id": task_id, "status": "rejected", "merged": False,
@@ -241,8 +242,9 @@ def run_task_command(
             for w in (
                 _append_jsonl_ledger(
                     ledger_path,
-                    {"task_id": task_id, "repo": repo_path.name, "started_at": started_at, "outcome": "denied",
-                     "status": "denied", "commit_sha": commit_sha, "error": pol_reason, "changed_files": changed_files},
+                    {"task_id": task_id, "repo": repo_path.name, "base_branch": base_branch, "started_at": started_at,
+                     "outcome": "denied", "status": "denied", "commit_sha": commit_sha,
+                     "verified_commit": verified_commit_sha, "error": pol_reason, "changed_files": changed_files},
                 ),
                 _safe_record_lineage(
                     ontology_path, repo_name=repo_path.name, base_branch=base_branch, task_id=task_id, task_title=task,
@@ -250,7 +252,7 @@ def run_task_command(
                     agent_exit=agent_res.exit_code, sandbox_backend=agent_res.sandbox_backend,
                     verdict_status=verification.status, secret_findings=secret_findings, problems=verification.problems,
                     approval_id=f"policy-deny-{task_id}", approved=False, approval_actor="policy",
-                    approval_reason=pol_reason, commit_sha=commit_sha, merged=False,
+                    approval_reason=pol_reason, commit_sha=commit_sha, verified_commit=verified_commit_sha, merged=False,
                 ),
             ):
                 if w:
@@ -281,13 +283,17 @@ def run_task_command(
                 preserve_branch = True
                 status = "merge_blocked"
                 exit_code = 1
+        else:
+            # Keep the verified commit branch intact so the operator can inspect and approve/merge or discard later.
+            preserve_branch = True
 
         branch_preserved = (not merged) and (preserve_branch or keep_worktree)
         for w in (
             _append_jsonl_ledger(
                 ledger_path,
-                {"task_id": task_id, "repo": repo_path.name, "started_at": started_at, "outcome": "verified",
-                 "status": status, "commit_sha": commit_sha, "branch": spec.branch_name,
+                {"task_id": task_id, "repo": repo_path.name, "base_branch": base_branch, "started_at": started_at,
+                 "outcome": "verified", "status": status, "commit_sha": commit_sha,
+                 "verified_commit": verified_commit_sha, "branch": spec.branch_name,
                  "branch_preserved": branch_preserved, "approval_id": approval.approval_id,
                  "changed_files": changed_files},
             ),
@@ -297,7 +303,7 @@ def run_task_command(
                 agent_exit=agent_res.exit_code, sandbox_backend=agent_res.sandbox_backend,
                 verdict_status=verification.status, secret_findings=secret_findings, problems=verification.problems,
                 approval_id=approval.approval_id, approved=approval.approved, approval_actor=approval.actor,
-                approval_reason=merge_note, commit_sha=commit_sha, merged=merged,
+                approval_reason=merge_note, commit_sha=commit_sha, verified_commit=verified_commit_sha, merged=merged,
             ),
         ):
             if w:
@@ -308,7 +314,9 @@ def run_task_command(
             "status": status,
             "merged": merged,
             "branch_preserved": branch_preserved,
+            "base_branch": base_branch,
             "commit_sha": commit_sha,
+            "verified_commit": verified_commit_sha,
             "branch": spec.branch_name,
             "changed_files": changed_files,
             "diff_stat": diff_stat,

@@ -15,15 +15,44 @@ One request goes in. Hermes picks the agent and the device, holds anything conse
 
 ---
 
+## Quickstart (60 seconds)
+
+Install the zero-dependency CLI (add `[server]` for the live Foundry Operations Console):
+
+```sh
+pip install "git+https://github.com/jacattac314/Agent-PMO.git"
+# Optional: include FastAPI/Uvicorn for `hermes console`
+pip install "hermes-pmo[server] @ git+https://github.com/jacattac314/Agent-PMO.git"
+```
+
+Initialize any git repository and run your first verified agent task:
+
+```sh
+hermes init                                         # writes .hermes.toml and gitignores .hermes/
+hermes run "Fix failing test in calc.py"            # runs confined agent -> verifies against original tests -> asks approval
+hermes verify --base origin/main                    # standalone anti-test-weakening + diff secret scan gate
+hermes lineage                                      # inspect Task -> Worktree -> Verdict -> Commit ontology
+HERMES_ACCESS_TOKEN=dev-secret hermes console       # launch live Foundry Operations Console at http://127.0.0.1:8765/ops
+```
+
+Drop-in GitHub Actions PR gate (`.github/workflows/hermes-verify.yml`):
+
+```yaml
+- uses: jacattac314/Agent-PMO/.github/actions/hermes-verify@main
+  with:
+    base: origin/${{ github.base_ref }}
+    checks: python3 -m unittest discover -s tests
+```
+
 ## Project at a glance
 
-Hermes is designed to turn an objective into delegated work, independently verified results and measurable operational improvements. The public repository is a documentation-first portfolio with selected assurance code; the private application is not distributed here.
+Hermes turns an objective into confined agent work, independently verified evidence, and human-gated merges. The public repository includes the runnable zero-dependency `hermes` CLI, Palantir-style operational ontology, live Foundry Operations Console (`/ops`), and reusable `hermes-verify` GitHub Action.
 
 | Evidence level | Current scope |
 | --- | --- |
-| Public implementation | Assurance gate, research intake and CI workflow |
-| Owner-reported local implementation | Control plane, mobile PWA, security, agent routing and heartbeat pilot |
-| Roadmap | Durable execution history, independent evidence collection, distributed execution and supervisor feedback |
+| Public implementation (CI-verified) | `hermes` CLI (`init`, `run`, `verify`, `lineage`, `console`, `packet`, `status`), Palantir Operational Ontology & Governed Actions, Live `/ops` Console (`Approve & Merge` / `Discard`), `hermes-verify` GitHub Action, and assurance gate |
+| Owner-reported local implementation | Mobile PWA (`/chat`), Tailscale multi-node dispatch, local voice (`mlx-whisper`), and heartbeat pilot |
+| Roadmap | Distributed multi-node scheduling, richer supervisor feedback, and hosted package registry publishing |
 
 **Benchmark tracking:** [Current metrics, independent certification and comparison protocol](docs/benchmarks.md). Live comparative performance is not yet measured.
 

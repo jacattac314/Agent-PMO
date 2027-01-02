@@ -1,0 +1,11 @@
+# Hermes verifiable execution configuration
+# Note: `approve = "yes"` and `sandbox = "off"` are intentionally disallowed in repo config.
+[hermes]
+agent = "claude"
+checks = ["python3 -m unittest tests/test_architecture_boundaries.py tests/test_router_verification.py tests/test_hermes_cli.py tests/test_repo_config.py tests/test_palantir_ontology.py"]
+sandbox = "best_effort"
+approve = "prompt"
+timeout = 300
+base = "HEAD"
+ledger = ".hermes/runs.jsonl"
+ontology = ".hermes/ontology.jsonl"

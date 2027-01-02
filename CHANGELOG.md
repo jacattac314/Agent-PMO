@@ -6,7 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-31
+
 ### Added
+- **Zero-dependency repo config & `hermes init` (`hermes/kernel/config.py`, `hermes/cli/init_cmd.py`):** Auto-detects repo test commands, scaffolds `.hermes.toml`, gitignores `.hermes/`, and enforces fail-closed security guardrails (disallows `approve = "yes"`, `sandbox = "off"`, `exec`, symlinks, out-of-`.hermes/` paths, forbidden bypass CLI flags, and PR-branch config tampering).
+- **Palantir Operational Ontology & Governed Actions (`hermes/kernel/ontology.py`, `hermes/policy/actions.py`, `hermes/cli/lineage_cmd.py`):** Append-only `OntologyStore` with 8 typed objects, 7 referential links, hub-isolated `Task → MergedCommit` lineage, deep secret redaction, POSIX `fcntl.flock` locking, and 5 fail-closed Governed Action Types.
+- **Live Foundry Operations Console (`hermes console`, `hermes/hub.py`, `hermes/static/ops.html`):** Standalone Blueprint/Workshop `/ops` UI working without Asana, live `/api/ontology`, `/api/runs`, `/api/actions/evaluate` (with authoritative ontology anti-spoofing), and interactive governed `POST /api/runs/{task_id}/approve-merge` & `/discard` controls.
+- **Reusable `hermes-verify` GitHub Action (`.github/actions/hermes-verify/action.yml`, `.github/workflows/hermes-verify.yml`):** Anti-test-weakening fresh-checkout verification plus diff-only secret scanning (`scan_diff_for_secrets` with quoted UTF-8 path support) and fail-closed base-ref resolution.
+- **Packaging (`pyproject.toml`):** Bundled `hermes/static/*.html` via `[tool.setuptools.package-data]` and dogfooded `.hermes.toml` in `Agent-PMO`.
+
+### Earlier Unreleased Notes
 - **Remote Control MVP (`remote-control/`):** Claude Code permission settings, a read-only `devstat.py` device checker with tests, device notes, a launchd example, [ADR 0009](adrs/0009-remote-control-as-mvp-control-path.md) and [runbook 0006](runbooks/0006-remote-control-mvp.md).
 - **Hermes Exec (`hermes_exec/`):** ask for a command by dictation, approve that exact command with Face ID, and hear the real result. Each approval is a passkey signature over the full command, works once and expires. "Open Safari" also shows a small live view of that window, which fades once the app is up.
 - **Shared project memory (`AGENTS.md`, `knowledge/`):** Claude, Gemini and ChatGPT add one file per finding, with its source and evidence. A script generates `STATE.json` and `MEMORY.md`, shows disagreements, and refuses duplicate findings, tasks another agent holds, and private information.

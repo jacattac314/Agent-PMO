@@ -183,10 +183,10 @@ def snapshot_worktree(wt_path: Path) -> str:
 
     with tempfile.TemporaryDirectory(prefix="hermes-index-") as folder:
         index = Path(folder) / "index"
-        git_idx = Path(out("rev-parse", "--git-path", "index"))
-        if not git_idx.is_absolute():
-            git_idx = wt_path / git_idx
-        shutil.copyfile(git_idx, index)
+        # Populate the scratch index from HEAD without copying cached stat entries
+        # (copying `.git/index` updates its mtime and defeats Git's racy-git check
+        # for same-size, same-tick edits).
+        out("read-tree", "HEAD", index=index)
         out("add", "-A", index=index)
         tree = out("write-tree", index=index)
     return out("-c", "user.name=Hermes", "-c", "user.email=hermes@local", "commit-tree", tree, "-p", "HEAD", "-m", "Hermes snapshot")

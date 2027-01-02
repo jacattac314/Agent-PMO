@@ -274,6 +274,7 @@ def record_run_lineage(
     approval_actor: str = "operator",
     approval_reason: str = "",
     commit_sha: str = "",
+    verified_commit: str = "",
     merged: bool = False,
 ) -> None:
     """Persist a complete Task -> Worktree -> AgentRun -> Verdict -> Approval -> Commit lineage graph."""
@@ -290,7 +291,14 @@ def record_run_lineage(
     if not existing_repo or existing_repo.get("properties") != repo_props:
         store.put_object(OntologyObject("Repository", repo_id, repo_props))
     store.put_object(OntologyObject("Task", t_id, {"title": task_title, "task_id": task_id}))
-    store.put_object(OntologyObject("Worktree", wt_id, {"branch": wt_branch, "base_commit": base_commit}))
+    wt_props: dict[str, Any] = {
+        "branch": wt_branch,
+        "base_commit": base_commit,
+        "base_branch": base_branch,
+    }
+    if verified_commit:
+        wt_props["verified_commit"] = verified_commit
+    store.put_object(OntologyObject("Worktree", wt_id, wt_props))
     store.put_object(
         OntologyObject(
             "AgentRun",
@@ -298,13 +306,10 @@ def record_run_lineage(
             {"agent": agent_name, "exit_code": agent_exit, "sandbox_backend": sandbox_backend},
         )
     )
-    store.put_object(
-        OntologyObject(
-            "VerificationVerdict",
-            ver_id,
-            {"status": verdict_status, "secret_findings": secret_findings, "problems": list(problems)},
-        )
-    )
+    ver_props: dict[str, Any] = {"status": verdict_status, "secret_findings": secret_findings, "problems": list(problems)}
+    if verified_commit:
+        ver_props["verified_commit"] = verified_commit
+    store.put_object(OntologyObject("VerificationVerdict", ver_id, ver_props))
     store.put_link(OntologyLink("targets", t_id, repo_id))
     store.put_link(OntologyLink("isolates", t_id, wt_id))
     store.put_link(OntologyLink("executes_in", run_id, wt_id))

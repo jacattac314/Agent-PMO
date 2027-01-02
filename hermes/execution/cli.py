@@ -64,6 +64,9 @@ def main(argv: list[str] | None = None) -> int:
     p_status = sub.add_parser("status", parents=[common], help="Show live controller, queue, evidence, and agent health")
     p_status.add_argument("--json", action="store_true", help="Emit JSON snapshot")
 
+    p_run = sub.add_parser("inspect-run", parents=[common], help="Inspect one durable execution record")
+    p_run.add_argument("run_id")
+
     p_tick = sub.add_parser("tick", parents=[common], help="Run watchdog sweep and execute one bounded AEIL cycle")
     p_tick.add_argument("--task-id", default=None, help="Optional specific task ID to execute")
 
@@ -110,6 +113,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "status":
         snap = build_health_snapshot(db)
         print(json.dumps(snap, indent=2) if args.json else format_status_text(snap))
+        return 0
+
+    if args.cmd == "inspect-run":
+        run = db.get_execution(args.run_id)
+        if run is None:
+            print(json.dumps({"error": "unknown run"}), file=sys.stderr)
+            return 1
+        keys = ("run_id", "task_id", "attempt_no", "agent", "strategy", "status",
+                "dispatch_context", "started_at", "finished_at", "commit_sha",
+                "test_exit_code", "test_count", "reviewer", "review_commit",
+                "evidence_gate_passed")
+        print(json.dumps({key: run[key] for key in keys}, indent=2))
         return 0
 
     if args.cmd == "tick":

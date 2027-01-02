@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from hermes.policy.execution import TransitionConflict, require_attempt, require_verified_evidence
+from .provenance import validate_dispatch_context
 
 DEFAULT_DB_PATH = Path.home() / ".overseer" / "hermes_controller.sqlite3"
 ACTIVE_TASK_STATUSES = ("queued", "approval_required", "running")
@@ -130,6 +131,7 @@ class ControllerDB:
                     evidence_reasons_json TEXT NOT NULL DEFAULT '[]',
                     conversation_id TEXT,
                     trace_events_json TEXT NOT NULL DEFAULT '[]',
+                    dispatch_context_json TEXT,
                     error TEXT,
                     FOREIGN KEY(task_id) REFERENCES tasks(id) ON DELETE CASCADE
                 );
@@ -189,6 +191,8 @@ class ControllerDB:
                 conn.execute("ALTER TABLE executions ADD COLUMN review_commit TEXT")
             if "trace_events_json" not in exec_cols:
                 conn.execute("ALTER TABLE executions ADD COLUMN trace_events_json TEXT NOT NULL DEFAULT '[]'")
+            if "dispatch_context_json" not in exec_cols:
+                conn.execute("ALTER TABLE executions ADD COLUMN dispatch_context_json TEXT")
 
     # --- Task Queue ---
 
@@ -483,6 +487,7 @@ class ControllerDB:
             "evidence_reasons": json.loads(row["evidence_reasons_json"] or "[]"),
             "conversation_id": row["conversation_id"],
             "trace_events": json.loads(row["trace_events_json"] or "[]"),
+            "dispatch_context": json.loads(row["dispatch_context_json"]) if row["dispatch_context_json"] else None,
             "error": row["error"],
         }
 
@@ -517,6 +522,27 @@ class ControllerDB:
             )
             row = conn.execute("SELECT * FROM executions WHERE run_id = ?", (run_id,)).fetchone()
             return self._row_to_execution(row)
+
+    def record_dispatch_context(self, run_id: str, context: dict[str, Any]) -> None:
+        """Persist the declared configuration once, before invoking the worker."""
+        payload = json.dumps(context, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        with self.transaction(immediate=True) as conn:
+            run = conn.execute("SELECT * FROM executions WHERE run_id = ?", (run_id,)).fetchone()
+            if run is None or run["status"] != "running":
+                raise TransitionConflict("Execution is no longer active")
+            task = conn.execute("SELECT * FROM tasks WHERE id = ?", (run["task_id"],)).fetchone()
+            require_attempt(task, run["attempt_no"])
+            if run["dispatch_context_json"] is not None:
+                raise TransitionConflict("Dispatch context is already recorded")
+            validate_dispatch_context(context, agent=run["agent"], strategy=run["strategy"],
+                                      reviewer=task["reviewer_agent"], base_commit=task["base_commit"],
+                                      test_command=task["test_command"])
+            conn.execute("UPDATE executions SET dispatch_context_json = ? WHERE run_id = ?", (payload, run_id))
+
+    def get_execution(self, run_id: str) -> dict[str, Any] | None:
+        with self.read_conn() as conn:
+            row = conn.execute("SELECT * FROM executions WHERE run_id = ?", (run_id,)).fetchone()
+            return self._row_to_execution(row) if row is not None else None
 
     def touch_execution_heartbeat(self, run_id: str, *, worker_pid: int | None = None, now_ts: float | None = None) -> None:
         """Say that the run is alive. Without a worker_pid, no agent process is running at the moment."""

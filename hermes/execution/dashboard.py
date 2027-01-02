@@ -63,6 +63,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
     for ex in snapshot.get("recent_executions") or []:
         gate = "PASS" if ex.get("evidence_gate_passed") else "FAIL"
         files = ", ".join(ex.get("changed_files") or [])[:60] or "none"
+        version = (ex.get("dispatch_context") or {}).get("configuration_sha256", "")[:12] or "unknown"
         trace_cnt = len(ex.get("trace_events") or [])
         test_info = ex.get("test_summary") or "—"
         if trace_cnt:
@@ -71,7 +72,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
             "<tr>"
             f"<td><code>{esc(ex['run_id'])}</code></td>"
             f"<td><code>{esc(ex['task_id'])}</code></td>"
-            f"<td>@{esc(ex['agent'])}</td>"
+            f"<td>@{esc(ex['agent'])}<br><code>{esc(version)}</code></td>"
             f"<td>{esc(ex['strategy'])}</td>"
             f"<td><span class='badge {esc(ex['status'])}'>{esc(ex['status'])}</span></td>"
             f"<td>{esc(gate)}</td>"
@@ -142,7 +143,7 @@ def render_dashboard_html(snapshot: dict[str, Any]) -> str:
     <div class="card">
       <strong>Recent Executions &amp; Evidence Gate</strong>
       <table>
-        <thead><tr><th>Run</th><th>Task</th><th>Agent</th><th>Strategy</th><th>Status</th><th>Evidence</th><th>Files</th><th>Tests</th></tr></thead>
+        <thead><tr><th>Run</th><th>Task</th><th>Agent / config</th><th>Strategy</th><th>Status</th><th>Evidence</th><th>Files</th><th>Tests</th></tr></thead>
         <tbody>{''.join(exec_rows) or '<tr><td colspan="8" class="sub">No executions recorded yet.</td></tr>'}</tbody>
       </table>
     </div>

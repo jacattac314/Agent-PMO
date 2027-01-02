@@ -8,9 +8,9 @@ claim, a skipped test or a blocked execution as a completed live task.
 
 | Metric | Latest verified result | Target |
 | --- | --- | --- |
-| Linux regression suite | 339 passed / 341 cases; 2 skipped | All applicable tests pass |
+| Linux regression suite | 349 passed / 351 cases; 2 skipped (prior PR head) | All applicable tests pass |
 | macOS runner | Cancelled twice before tests | Passing native execution suite |
-| Controlled certification rounds | 0/3; strict sandbox unavailable locally | 3/3 independent fixture rounds |
+| Controlled certification rounds | Linux CI 3/3; local 0/3 (sandbox unavailable) | 3/3 independent fixture rounds |
 | Unattended live intake-to-delivery | 0/3 certified | 3 consecutive real runs |
 | Historical benchmark references | 30/30 old-fail / known-fix-pass | Development regression coverage |
 | Fresh paired live tasks | 0/30 executed | 30 matched tasks minimum |
@@ -19,8 +19,11 @@ claim, a skipped test or a blocked execution as a completed live task.
 | Human interventions / task | Not measured | Fewer than single-agent baseline |
 | Fault recovery rate | Controlled tests only | Measured across live fault trials |
 
-Linux evidence: [controller CI job](https://github.com/jacattac314/Agent-PMO/actions/runs/53194507673/job/164737442103)
-on the documentation PR; code baseline `69e7351820d1194dec2d967fcd01141a9cb94696`.
+Linux evidence: [PR #41 controller CI job](https://github.com/jacattac314/Agent-PMO/actions/runs/53222239150/job/164815415854)
+verified 349 of 351 full-suite checks and 3/3 controlled rounds (five tests each)
+on PR head `eeef75c795e279179ee9ec7dcfc9326d8fd013be`, merge-test commit
+`436b488224b22e63d08b0b645400cb4ab3ce680c`. The benchmark calculator follow-up
+requires its own CI run; these earlier results are not claimed for a new commit.
 A separate local reproduction ran 351 tests and recorded 21 failures, 8 setup
 errors and 1 skip, largely attributable to the unavailable strict sandbox and
 read-only home. These are not counted as passing tests. The new preflight
@@ -60,6 +63,41 @@ budget before each comparison. External leaderboard scores are not Hermes scores
   estimate. A comparative claim requires fresh matched results and uncertainty.
 - Keep the dedicated evaluator on a separate trusted machine/process. The public
   fixture tests are not an adversarial proof against arbitrary candidate code.
+
+## Generate a scorecard from live receipts
+
+The standard-library calculator, `acceptance/benchmark_metrics.py`, calculates
+paired wins, losses, ties, observed completion, a seeded paired-bootstrap 95%
+interval, exact McNemar test, median elapsed time, human interventions, cost
+per verified task and fault-trial completion. Missing costs remain unknown;
+blocked cases remain in the denominator. No comparative inference is emitted
+for incomplete pairs, unknown or unequal run budgets, unsafe or blocked runs, any recorded or unknown human intervention,
+or an explicitly non-held-out dataset.
+
+The **evaluator**, not the worker, writes these files:
+
+- Manifest JSON: `case_ids`, `model`, `limits` (positive integers `tokens` and
+  `seconds`), `held_out` (boolean), and optional `fault_case_ids`.
+- JSONL receipt index: one record per terminal case/arm with relative `receipt`
+  filename and full `receipt_sha256`. Never point it at an agent-writable folder.
+- Each evaluator receipt JSON: `case_id`, `arm` (`single` or `hermes`),
+  `model`, identical `limits`, `outcome` (`verified`, `failed`, `timeout` or
+  `blocked`), `elapsed_seconds`, `tokens_used`, `cost_usd`,
+  `human_interventions`, `safety_violations` (unknown fields are null).
+  Verified outcomes require `evidence` containing full `commit_sha`,
+  `test_exit_code=0`, positive `tests_run`, `skipped=0` and `independent=true`.
+  The metric calculator verifies artifact digests and consistency, not the
+  provenance of an untrusted evaluator's claims.
+
+```sh
+python3 -m acceptance.benchmark_metrics --manifest holdout.json \
+  --records receipts.jsonl --receipt-dir evaluator-artifacts > scorecard.json
+```
+
+No live receipts exist yet. The calculator's unit tests use synthetic records
+to validate calculations and fail-closed behavior; these are not benchmark
+results. A statistically positive effect is scoped to the tested population
+and assumes the evaluator and sample selection are trustworthy.
 
 ## Reproduce controlled certification
 

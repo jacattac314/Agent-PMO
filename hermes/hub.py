@@ -1001,6 +1001,7 @@ def create_hub_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        hub_store.update_job(job_id, state=State.VERIFIED.value, evidence={"worktree_id": worktree_id, "merged": True})
         return {"worktree": merged}
 
     @app.post("/worktrees/{worktree_id}/discard")

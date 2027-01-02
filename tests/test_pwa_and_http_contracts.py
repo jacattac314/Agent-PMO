@@ -11,7 +11,7 @@ import urllib.request
 from pathlib import Path
 
 from hermes.hub import STATIC_DIR, create_hub_app
-from hermes.providers import FakeProvider
+from hermes.providers import FakeProvider, ProviderResult
 from hermes.storage import HermesStore
 from hermes.worktree import WorktreeManager
 from tests.test_voice_ntfy_github_e2e import _LiveASGI, _http_json
@@ -53,6 +53,51 @@ class PWAAndHTTPContractTests(unittest.TestCase):
             self.assertIn("uncommitted changes", body["detail"])
             self.assertTrue((Path(wt["path"]) / "feature.txt").exists())
             store.close()
+
+    def test_approving_a_merge_starts_no_agent_and_the_merge_then_works(self) -> None:
+        for node in ("mac-studio", "macbook"):
+            with self.subTest(node=node), tempfile.TemporaryDirectory() as td:
+                base = Path(td)
+                repo = base / "Projects" / "Demo"
+                _init_git_repo(repo)
+
+                def edits_the_project(mode: str, prompt: str, project: str) -> ProviderResult:
+                    (repo / "README.md").write_text("an agent was here", encoding="utf-8")
+                    return ProviderResult(agent="claude", ok=True, exit_code=0, output="merged it")
+
+                agent = FakeProvider("claude", handler=edits_the_project)
+                sent: list[str] = []
+
+                def worker(method: str, url: str, *_args: object) -> tuple[int, dict]:
+                    sent.append(url)
+                    return 200, {"ok": True, "state": "unverified", "evidence": {}}
+
+                store = HermesStore(base / "hub.sqlite")
+                self.addCleanup(store.close)
+                wtm = WorktreeManager(store=store, worktree_root=base / "worktrees")
+                wt = wtm.create_worktree(project="Demo", repo_path=repo)
+                (Path(wt["path"]) / "feature.txt").write_text("work", encoding="utf-8")
+                wtm.inspect_and_check(wt["worktree_id"], check_commands=[[sys.executable, "-c", "pass"]])
+                app = create_hub_app(store=store, allowed_roots=[base / "Projects"], providers={"claude": agent}, dispatcher_http_call=worker,
+                                     operator_token="op-tok", node_auth_token="node-tok", worktree_root=base / "worktrees")
+                auth = {"Authorization": "Bearer op-tok"}
+                with _LiveASGI(app) as srv:
+                    _, sub, _ = _http_json("POST", f"{srv.url}/jobs/submit", headers=auth, body={
+                        "project": "Demo", "node_id": node, "action": "worktree_merge", "payload": {"worktree_id": wt["worktree_id"]}})
+                    apr, job_id = sub["approval"]["approval_id"], sub["job"]["job_id"]
+                    sent.clear()
+                    status, body, _ = _http_json("POST", f"{srv.url}/approvals/{apr}/approve", body={"actor": "operator"}, headers=auth)
+                    self.assertEqual(status, 200, body)
+                    self.assertEqual(agent.calls, [], "an approval to merge must not start an agent")
+                    self.assertEqual(sent, [], "or send the merge to a device that does not have the copy")
+                    self.assertEqual((body["dispatched"], body["job"]["state"]), (False, "ready"))
+                    self.assertIn(f"/worktrees/{wt['worktree_id']}/merge", body["reason"])
+
+                    status, body, _ = _http_json("POST", f"{srv.url}/worktrees/{wt['worktree_id']}/merge?approval_id={apr}&job_id={job_id}", headers=auth)
+                    self.assertEqual(status, 200, body)
+                self.assertTrue((repo / "feature.txt").exists())
+                self.assertEqual((repo / "README.md").read_text(encoding="utf-8"), "# Demo\n")
+                self.assertEqual(store.get_job(job_id)["state"], "verified", "a finished merge must not stay open")
 
     def test_http_parallel_checklists_sse_and_path_traversal_rejection(self) -> None:
         with tempfile.TemporaryDirectory() as td:

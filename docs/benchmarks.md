@@ -8,9 +8,9 @@ claim, a skipped test or a blocked execution as a completed live task.
 
 | Metric | Latest verified result | Target |
 | --- | --- | --- |
-| Linux regression suite | 349 passed / 351 cases; 2 skipped (prior PR head) | All applicable tests pass |
-| macOS runner | Cancelled twice before tests | Passing native execution suite |
-| Controlled certification rounds | Linux CI 3/3; local 0/3 (sandbox unavailable) | 3/3 independent fixture rounds |
+| Linux regression suite | 354 passed / 356 cases; 2 skipped | All applicable tests pass |
+| macOS runner | 354 passed / 356 cases; 2 skipped | Passing native execution suite |
+| Controlled certification rounds | Linux CI 3/3; macOS CI 3/3; local 0/3 (sandbox unavailable) | 3/3 independent fixture rounds |
 | Unattended live intake-to-delivery | 0/3 certified | 3 consecutive real runs |
 | Historical benchmark references | 30/30 old-fail / known-fix-pass | Development regression coverage |
 | Fresh paired live tasks | 0/30 executed | 30 matched tasks minimum |
@@ -19,12 +19,9 @@ claim, a skipped test or a blocked execution as a completed live task.
 | Human interventions / task | Not measured | Fewer than single-agent baseline |
 | Fault recovery rate | Controlled tests only | Measured across live fault trials |
 
-Linux evidence: [PR #41 controller CI job](https://github.com/jacattac314/Agent-PMO/actions/runs/53222239150/job/164815415854)
-verified 349 of 351 full-suite checks and 3/3 controlled rounds (five tests each)
-on PR head `eeef75c795e279179ee9ec7dcfc9326d8fd013be`, merge-test commit
-`436b488224b22e63d08b0b645400cb4ab3ce680c`. The benchmark calculator follow-up
-requires its own CI run; these earlier results are not claimed for a new commit.
-A separate local reproduction ran 351 tests and recorded 21 failures, 8 setup
+Release evidence: [PR #41](https://github.com/jacattac314/Agent-PMO/pull/41) passed all four PR workflows and was merged. The [main-branch controller CI run](https://github.com/jacattac314/Agent-PMO/actions/runs/53223807214) on release commit `3cd5d60434436a243df82d587a62a55d0b46eb55` verified 354 of 356 full-suite checks (two skipped) and 3/3 controlled rounds (five tests each) on both [Ubuntu](https://github.com/jacattac314/Agent-PMO/actions/runs/53223807214/job/164820511971) and [macOS](https://github.com/jacattac314/Agent-PMO/actions/runs/53223807214/job/164820511558). Both report zero live agent runs. The [main CI workflow](https://github.com/jacattac314/Agent-PMO/actions/runs/53223807146) also passed. These are results for that exact release commit, not an assertion about future commits.
+
+A separate earlier local reproduction ran 351 tests and recorded 21 failures, 8 setup
 errors and 1 skip, largely attributable to the unavailable strict sandbox and
 read-only home. These are not counted as passing tests. The new preflight
 prevents dispatch when strict test execution is unavailable.
@@ -63,6 +60,10 @@ budget before each comparison. External leaderboard scores are not Hermes scores
   estimate. A comparative claim requires fresh matched results and uncertainty.
 - Keep the dedicated evaluator on a separate trusted machine/process. The public
   fixture tests are not an adversarial proof against arbitrary candidate code.
+- Before the 30-task holdout, run a two-pair plumbing pilot on separate cases.
+  Verify aggregate token accounting across retries and agents, evaluator-owned
+  exact-commit receipts, and a terminal timeout record. Do not count pilot cases
+  in the holdout or claim superiority from pilot results.
 
 ## Generate a scorecard from live receipts
 
